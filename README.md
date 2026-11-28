@@ -20,7 +20,7 @@
 
 </div>
 
-Numera Core Browser is a Rust workspace for running browser sessions on behalf of Numera Browser Manager. G01 implements the NCB-2 contract, a headless `numera-core` CLI with a `doctor` command, and checks for schemas, fixtures, and license inventory. Phases G02 through G11 remain in progress. G01 does not run browser sessions or ship browser engines, a daemon, or `numera-core-gui`.
+Numera Core Browser is a Rust workspace for running browser sessions on behalf of Numera Browser Manager. G01 and G02 implement the NCB-2 contract, a headless `numera-core` CLI with a `doctor` command, pinned Chromium source/build/patch manifests, free-runner preflight and bounded verifiable checkpoint tooling, native relocated Chromium smoke tests, and checks for schemas, fixtures, and license inventory. Phases G03 through G11 remain in progress. This revision does not run browser sessions or ship compiled browser binaries, a daemon, or `numera-core-gui`.
 
 ## Platform support
 
@@ -39,8 +39,10 @@ G01 targets Windows x64 and Linux x64. Use PowerShell 7 (`pwsh`) on Windows or a
 | `crates/core-cli/` | Headless `numera-core` entry point and diagnostics |
 | `crates/core-acceptance/` | Cross-crate acceptance tests |
 | `contracts/ncb-2/` | Protocol, schemas, and wire fixtures |
-| `tools/xtask/` | Schema, fixture, and inventory checks |
-| `licenses/inventory.json` | First-party license, direct dependencies, and reference projects |
+| `engines/chromium/` | Pinned Chromium source lock, Windows/Linux GN configs, and patch ledger |
+| `tests/native/` | Relocated native Chromium smoke acceptance harness |
+| `tools/xtask/` | Schema, fixture, inventory, preflight, and bounded checkpoint checks |
+| `licenses/inventory.json` | First-party license, direct dependencies, upstream sources, and reference projects |
 
 ## Build and test
 

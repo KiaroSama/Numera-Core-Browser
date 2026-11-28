@@ -1,0 +1,24 @@
+schema_version = 1
+target = "linux_x86_64"
+min_free_disk_gib = 40
+min_ram_gib = 16
+checkpoint_stages = 2
+
+[branding]
+product_name = "Numera Chromium Core"
+claims_identity_features = false
+
+# Build native Chromium chrome and keep upstream sandbox defaults.
+[gn_args]
+target_os = "linux"
+target_cpu = "x64"
+is_debug = false
+is_official_build = false
+is_chrome_branded = false
+is_component_build = false
+symbol_level = 0
+blink_symbol_level = 0
+enable_nacl = false
+use_official_google_api_keys = false
+google_api_key = ""
+treat_warnings_as_errors = false

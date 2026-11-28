@@ -1,0 +1,223 @@
+//! Verify the staged Chromium source archive before extracting it.
+
+use std::{
+    fs::{self, File},
+    io::{Read, Seek},
+    path::{Path, PathBuf},
+    process::{Command, Stdio},
+};
+
+use serde::Serialize;
+use sha2::{Digest, Sha256, Sha512};
+
+use super::{TargetSourcePin, lower_hex};
+
+#[derive(Debug, PartialEq, Eq, Serialize)]
+pub struct TarballDigests {
+    pub sha256: String,
+    pub sha512: String,
+    pub bytes: u64,
+}
+
+#[derive(Debug, Serialize)]
+pub struct SourceInventory {
+    pub upstream_version: String,
+    pub git_revision: String,
+    pub tarball_url: String,
+    pub source_dir: PathBuf,
+    pub tarball_digests: TarballDigests,
+}
+
+/// The caller stages the archive from the validated source lock in an owned directory.
+pub fn acquire_sources(
+    pin: &TargetSourcePin,
+    archive_path: &Path,
+    extract_dir: &Path,
+) -> Result<SourceInventory, String> {
+    let (mut archive, tarball_digests) =
+        verify_archive(archive_path, &pin.tarball_sha256, &pin.tarball_sha512)?;
+    archive
+        .rewind()
+        .map_err(|error| format!("Cannot rewind verified Chromium archive: {error}"))?;
+    fs::create_dir(extract_dir)
+        .map_err(|error| format!("Cannot create fresh source directory: {error}"))?;
+    let result = extract_archive(pin, archive, extract_dir);
+    if let Err(error) = result {
+        return Err(match fs::remove_dir_all(extract_dir) {
+            Ok(()) => error,
+            Err(cleanup) => {
+                format!("{error}; could not remove the incomplete extraction: {cleanup}")
+            }
+        });
+    }
+    Ok(SourceInventory {
+        upstream_version: pin.upstream_version.clone(),
+        git_revision: pin.git_revision.clone(),
+        tarball_url: pin.tarball_url.clone(),
+        source_dir: extract_dir.to_path_buf(),
+        tarball_digests,
+    })
+}
+
+fn extract_archive(pin: &TargetSourcePin, archive: File, dest: &Path) -> Result<(), String> {
+    // Use the verified file handle, not a second lookup of the archive path.
+    let status = Command::new("tar")
+        .env_remove("TAR_OPTIONS")
+        .env_remove("XZ_OPT")
+        .env_remove("XZ_DEFAULTS")
+        .args(["-xJf", "-", "--strip-components=1", "-C"])
+        .arg(dest)
+        .arg("--")
+        .arg(format!("chromium-{}", pin.upstream_version))
+        .stdin(Stdio::from(archive))
+        .stdout(Stdio::null())
+        .status()
+        .map_err(|error| format!("Cannot run tar to extract Chromium: {error}"))?;
+    if !status.success() {
+        return Err(format!("Chromium extraction failed ({status})."));
+    }
+    for path in ["BUILD.gn", "DEPS", "LICENSE"] {
+        if !fs::symlink_metadata(dest.join(path)).is_ok_and(|entry| entry.is_file()) {
+            return Err(format!("Verified archive did not produce {path}."));
+        }
+    }
+    Ok(())
+}
+
+pub fn verify_tarball_digests(
+    path: &Path,
+    expected_sha256: &str,
+    expected_sha512: &str,
+) -> Result<TarballDigests, String> {
+    verify_archive(path, expected_sha256, expected_sha512).map(|(_, digests)| digests)
+}
+
+fn verify_archive(
+    path: &Path,
+    expected_sha256: &str,
+    expected_sha512: &str,
+) -> Result<(File, TarballDigests), String> {
+    if !lower_hex(expected_sha256, 64) || !lower_hex(expected_sha512, 128) {
+        return Err("Source pin must have canonical SHA-256 and SHA-512 digests.".into());
+    }
+    let metadata = fs::symlink_metadata(path)
+        .map_err(|error| format!("Cannot inspect source archive: {error}"))?;
+    if !metadata.is_file() {
+        return Err("Source archive must be a regular file.".into());
+    }
+    let mut archive =
+        File::open(path).map_err(|error| format!("Cannot open source archive: {error}"))?;
+    let digests = digest_archive(&mut archive)
+        .map_err(|error| format!("Cannot read source archive: {error}"))?;
+    if digests.sha256 != expected_sha256 || digests.sha512 != expected_sha512 {
+        drop(archive);
+        let mismatch = "Chromium archive failed SHA-256 or SHA-512 verification";
+        fs::remove_file(path).map_err(|error| {
+            format!("{mismatch}; could not delete the untrusted archive: {error}")
+        })?;
+        return Err(format!("{mismatch}; deleted the untrusted archive."));
+    }
+    Ok((archive, digests))
+}
+
+fn digest_archive(input: &mut File) -> std::io::Result<TarballDigests> {
+    let (mut sha256, mut sha512) = (Sha256::new(), Sha512::new());
+    let mut buffer = [0; 64 * 1024];
+    let mut bytes = 0u64;
+    loop {
+        let read = input.read(&mut buffer)?;
+        if read == 0 {
+            break;
+        }
+        bytes += read as u64;
+        sha256.update(&buffer[..read]);
+        sha512.update(&buffer[..read]);
+    }
+    Ok(TarballDigests {
+        sha256: hex::encode(sha256.finalize()),
+        sha512: hex::encode(sha512.finalize()),
+        bytes,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SHA256: &str = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+    const SHA512: &str = concat!(
+        "ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a",
+        "2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f"
+    );
+
+    #[test]
+    fn extracts_only_the_verified_source_tree() -> Result<(), Box<dyn std::error::Error>> {
+        let temp = tempfile::tempdir()?;
+        let archive = temp.path().join("staged source.tar.xz");
+        let extracted = temp.path().join("extracted source");
+        let top = "chromium-123.4.5.6";
+        fs::create_dir(temp.path().join(top))?;
+        for file in ["BUILD.gn", "DEPS", "LICENSE"] {
+            fs::write(temp.path().join(top).join(file), file)?;
+        }
+        fs::write(temp.path().join("unrelated"), "outside the Chromium tree")?;
+        let status = Command::new("tar")
+            .args(["-cJf", "-"])
+            .args([top, "unrelated"])
+            .current_dir(temp.path())
+            .stdin(Stdio::null())
+            .stdout(File::create(&archive)?)
+            .status()?;
+        assert!(status.success(), "fixture creation failed: {status}");
+        let bytes = fs::read(&archive)?;
+        let pin = TargetSourcePin {
+            upstream_version: "123.4.5.6".into(),
+            milestone: 123,
+            branch_position: 1,
+            git_revision: "a".repeat(40),
+            tarball_url: format!(
+                "https://commondatastorage.googleapis.com/chromium-browser-official/{top}-lite.tar.xz"
+            ),
+            tarball_sha256: hex::encode(Sha256::digest(&bytes)),
+            tarball_sha512: hex::encode(Sha512::digest(&bytes)),
+            build_config_path: "engines/chromium/build/linux.toml".into(),
+            component_revisions: Default::default(),
+        };
+        let inventory = acquire_sources(&pin, &archive, &extracted)?;
+        assert_eq!(inventory.source_dir, extracted);
+        assert_eq!(fs::read_to_string(extracted.join("BUILD.gn"))?, "BUILD.gn");
+        assert!(!extracted.join("unrelated").exists());
+        assert!(acquire_sources(&pin, &archive, &extracted).is_err());
+        assert!(extracted.join("BUILD.gn").is_file());
+        Ok(())
+    }
+
+    #[test]
+    fn verifies_both_hashes_without_removing_valid_source() -> Result<(), Box<dyn std::error::Error>>
+    {
+        let temp = tempfile::tempdir()?;
+        let archive = temp.path().join("source.tar.xz");
+        std::fs::write(&archive, b"abc")?;
+        let digests = verify_tarball_digests(&archive, SHA256, SHA512)?;
+        assert_eq!(digests.sha256, SHA256);
+        assert_eq!(digests.sha512, SHA512);
+        assert_eq!(digests.bytes, 3);
+        assert!(archive.is_file());
+        Ok(())
+    }
+
+    #[test]
+    fn mismatch_in_either_hash_removes_untrusted_source() -> Result<(), Box<dyn std::error::Error>>
+    {
+        let temp = tempfile::tempdir()?;
+        let archive = temp.path().join("source.tar.xz");
+        let wrong256 = "0".repeat(64);
+        let wrong512 = "0".repeat(128);
+        for (expected256, expected512) in [(&wrong256[..], SHA512), (SHA256, &wrong512[..])] {
+            std::fs::write(&archive, b"abc")?;
+            assert!(verify_tarball_digests(&archive, expected256, expected512).is_err());
+            assert!(!archive.exists());
+        }
+        Ok(())
+    }
+}

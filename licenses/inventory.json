@@ -19,6 +19,20 @@
       "license_git_blob": "373e1b5b82fb98ca689731c206faa0661153941a"
     },
     {
+      "id": "dep-toml",
+      "kind": "dependency",
+      "disposition": "adopt",
+      "purpose": "Build configuration parsing in xtask only.",
+      "license_expression": "MIT OR Apache-2.0",
+      "license_paths": [],
+      "notice_paths": [
+        "THIRD_PARTY_NOTICES"
+      ],
+      "ships_in": [],
+      "source_url": "https://crates.io/crates/toml",
+      "revision": "1.2.3+spec-1.1.0"
+    },
+    {
       "id": "clap",
       "kind": "dependency",
       "disposition": "adopt",
@@ -187,6 +201,22 @@
       ],
       "source_url": "https://crates.io/crates/uuid/1.29.3",
       "revision": "1.29.3"
+    },
+    {
+      "id": "upstream-chromium",
+      "kind": "upstream",
+      "disposition": "adapt",
+      "purpose": "Pinned upstream source for the Chromium development runtime.",
+      "license_expression": "BSD-3-Clause",
+      "license_paths": [],
+      "notice_paths": [
+        "THIRD_PARTY_NOTICES"
+      ],
+      "ships_in": [
+        "dev-unsigned-chromium"
+      ],
+      "source_url": "https://commondatastorage.googleapis.com/chromium-browser-official/",
+      "revision": "windows:159.0.8154.34|linux:158.0.8127.88"
     },
     {
       "id": "numera-brand-logo",
