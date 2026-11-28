@@ -1,0 +1,137 @@
+{
+  "$defs": {
+    "CoreError": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "$ref": "#/$defs/ErrorCode"
+        },
+        "message": {
+          "type": "string"
+        },
+        "operation_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OperationId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "retry_hint": {
+          "$ref": "#/$defs/RetryHint"
+        },
+        "safe_details": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        }
+      },
+      "required": [
+        "code",
+        "message",
+        "retry_hint",
+        "safe_details"
+      ],
+      "type": "object"
+    },
+    "ErrorCode": {
+      "description": "Stable NCB-2 error code taxonomy (21 canonical codes).",
+      "enum": [
+        "protocol_mismatch",
+        "authentication_failed",
+        "authorization_denied",
+        "invalid_configuration",
+        "unsupported_capability",
+        "missing_package",
+        "incompatible_engine",
+        "incompatible_profile_data",
+        "ownership_conflict",
+        "admission_timeout",
+        "insufficient_resources",
+        "proxy_failed",
+        "tls_validation_failed",
+        "launch_failed",
+        "signature_failed",
+        "metadata_expired",
+        "update_blocked",
+        "cancelled",
+        "outcome_unknown",
+        "event_cursor_expired",
+        "recovery_required"
+      ],
+      "type": "string"
+    },
+    "ErrorStatus": {
+      "enum": [
+        "error"
+      ],
+      "type": "string"
+    },
+    "OperationId": {
+      "description": "Identifies a durable asynchronous NCB-2 operation.",
+      "type": "string"
+    },
+    "RequestId": {
+      "description": "Correlates an NCB-2 request and its response.",
+      "type": "string"
+    },
+    "ResponseKind": {
+      "enum": [
+        "response"
+      ],
+      "type": "string"
+    },
+    "RetryHint": {
+      "description": "Retry guidance attached to every `CoreError`.",
+      "enum": [
+        "never",
+        "after_backoff",
+        "reconcile_first"
+      ],
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "error": {
+      "$ref": "#/$defs/CoreError"
+    },
+    "kind": {
+      "$ref": "#/$defs/ResponseKind"
+    },
+    "namespace": {
+      "type": "string"
+    },
+    "request_id": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/RequestId"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "status": {
+      "$ref": "#/$defs/ErrorStatus"
+    },
+    "wire_major": {
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    }
+  },
+  "required": [
+    "kind",
+    "namespace",
+    "wire_major",
+    "status",
+    "error"
+  ],
+  "title": "ErrorEnvelope",
+  "type": "object"
+}

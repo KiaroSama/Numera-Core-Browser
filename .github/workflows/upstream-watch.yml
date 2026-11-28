@@ -1,43 +1,147 @@
-name: Observe upstream releases
-on:
+name: Upstream watch
+
+"on":
   schedule:
     - cron: '17 */6 * * *'
   workflow_dispatch:
-    inputs:
-      refresh_observation:
-        description: Refresh the observation timestamp to verify draft PR publication
-        type: boolean
-        default: false
+
 permissions:
   contents: read
-concurrency:
-  group: upstream-candidate
-  cancel-in-progress: false
+
 jobs:
-  observe:
-    if: github.repository == 'KiaroSama/Numera-Core-Browser'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    permissions:
-      contents: write
-      pull-requests: write
+  versions:
+    name: Compare upstream versions with repository pins
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Verify upstream feeds and candidate publication
-        run: cargo test --locked -p core-tooling --bin numera-upstream --bin numera-upstream-publish
-      - name: Read official version feeds
-        env:
-          REFRESH_OBSERVATION: ${{ inputs.refresh_observation }}
-          GH_TOKEN: ${{ github.token }}
+      - name: Read official release feeds and write the report
+        id: report
+        shell: bash
         run: |
-          if [ "$REFRESH_OBSERVATION" = true ]; then
-            cargo run --quiet --locked -p core-tooling --bin numera-upstream -- --refresh-observation
-          else
-            cargo run --quiet --locked -p core-tooling --bin numera-upstream
-          fi
-      - name: Maintain one review-only candidate PR
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: cargo run --quiet --locked -p core-tooling --bin numera-upstream-publish
+          python3 -I - <<'PY'
+          import json
+          import os
+          import re
+          import tomllib
+          from datetime import UTC, datetime
+          from pathlib import Path
+          from urllib.request import urlopen
+
+          chrome = 'https://versionhistory.googleapis.com/v1/chrome/platforms'
+          mozilla = 'https://product-details.mozilla.org/1.0/firefox_versions.json'
+          rust = 'https://static.rust-lang.org/dist/channel-rust-stable.toml'
+          checked_at = datetime.now(UTC).isoformat(timespec='seconds').replace('+00:00', 'Z')
+          rows = []
+          untracked = object()
+
+          def fetch(url, parse):
+              with urlopen(url, timeout=20) as response:
+                  limit = 4 * 1024 * 1024
+                  data = response.read(limit + 1)
+                  if len(data) > limit:
+                      raise ValueError('Release feed exceeded 4 MiB')
+                  return parse(data.decode('utf-8'))
+
+          def version_key(value):
+              if not isinstance(value, str) or not re.fullmatch(r'[0-9]{1,6}(?:\.[0-9]{1,6}){1,3}(?:esr)?', value):
+                  raise ValueError('Expected a stable version number or Firefox ESR version')
+              parts = tuple(map(int, value.removesuffix('esr').split('.')))
+              return parts + (0,) * (4 - len(parts))
+
+          def read_feed(url, parse):
+              try:
+                  return fetch(url, parse)
+              except (OSError, ValueError, KeyError, IndexError, TypeError):
+                  return {}
+
+          # Engine locks use a top-level version; Firefox may also declare its channel.
+          def engine_pin(path):
+              return json.loads(path.read_text(encoding='utf-8'))['version']
+
+          def compare(component, source, latest, path, load_pin, phase=None):
+              row = dict(component=component, source=source, latest=None, pin_file=str(path), pinned=None)
+              rows.append(row)
+              try:
+                  upstream_version = version_key(latest)
+                  row['latest'] = latest
+              except ValueError:
+                  row.update(status='feed_error', action='Check the official feed or its response format, then rerun.')
+                  return
+              try:
+                  pin = load_pin(path)
+                  if pin is untracked:
+                      row.update(status='not_tracked', action='The Firefox lock tracks the other channel.')
+                      return
+                  pinned_version = version_key(pin)
+                  row['pinned'] = pin
+              except FileNotFoundError:
+                  if phase:
+                      row.update(status='not_pinned', action=f'Add the engine lock when {phase} lands.')
+                  else:
+                      row.update(status='pin_error', action='Restore the required Rust toolchain file.')
+                  return
+              except (OSError, ValueError, KeyError, TypeError):
+                  row.update(status='pin_error', action='Fix the release version in the pin file, then rerun.')
+                  return
+              if upstream_version > pinned_version:
+                  row.update(status='update_available', action='Review the upstream release and test a pin update in a PR.')
+              elif upstream_version < pinned_version:
+                  row.update(status='pin_ahead', action='Check the pinned version and channel before changing the pin.')
+              else:
+                  row.update(status='up_to_date', action='No version change needed.')
+
+          for platform in ('win64', 'linux'):
+              url = f'{chrome}/{platform}/channels/stable/versions?pageSize=1&orderBy=version%20desc'
+              latest = read_feed(url, lambda text: json.loads(text)['versions'][0]['version'])
+              compare(f'Chromium stable ({platform})', url, latest, Path('engines/chromium/lock.json'), engine_pin, 'G02')
+
+          firefox = read_feed(mozilla, lambda text: dict(json.loads(text)))
+          firefox_lock = Path('engines/firefox/lock.json')
+
+          def firefox_pin(path, channel):
+              lock = json.loads(path.read_text(encoding='utf-8'))
+              version = lock['version']
+              version_key(version)
+              tracking = lock.get('channel', 'esr' if version.endswith('esr') else 'stable')
+              if tracking not in ('stable', 'esr'):
+                  raise ValueError('Expected a stable or ESR Firefox channel')
+              if tracking != channel:
+                  return untracked
+              return version
+
+          for channel, field in (('stable', 'LATEST_FIREFOX_VERSION'), ('esr', 'FIREFOX_ESR')):
+              compare(f'Firefox {channel}', mozilla, firefox.get(field), firefox_lock,
+                      lambda path: firefox_pin(path, channel), 'G07')
+
+          latest = read_feed(rust, lambda text: tomllib.loads(text)['pkg']['rust']['version'].split()[0])
+          compare('Rust stable', rust, latest, Path('rust-toolchain.toml'),
+                  lambda path: tomllib.loads(path.read_text(encoding='utf-8'))['toolchain']['channel'])
+
+          report = dict(checked_at_utc=checked_at, revision=os.environ['GITHUB_SHA'], versions=rows)
+          Path('upstream-versions-report.json').write_text(json.dumps(report, indent=2) + '\n', encoding='utf-8')
+          markdown = [f'# Upstream versions ({checked_at})', '',
+                      '| Component | Pinned | Upstream | Status | Next step |',
+                      '| --- | --- | --- | --- | --- |']
+          for row in rows:
+              markdown.append(f"| {row['component']} | {row['pinned'] or 'None'} | {row['latest'] or 'Unknown'} | "
+                              f"{row['status']} | {row['action']} |")
+          summary = '\n'.join(markdown) + '\n'
+          Path('upstream-versions-report.md').write_text(summary, encoding='utf-8')
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as file:
+              file.write(summary)
+          if any(row['status'] in ('feed_error', 'pin_error') for row in rows):
+              raise SystemExit('At least one version comparison failed. See the upstream report.')
+          PY
+      - name: Upload upstream reports
+        if: ${{ !cancelled() && steps.report.outcome != 'skipped' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: upstream-versions-report
+          path: |
+            upstream-versions-report.json
+            upstream-versions-report.md
+          if-no-files-found: error
+          retention-days: 14

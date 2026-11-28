@@ -1,0 +1,35 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+version: 2
+language: en-US
+reviews:
+  profile: assertive
+  high_level_summary: true
+  auto_review:
+    enabled: true
+    drafts: false
+  path_instructions:
+    - path: '**/*.rs'
+      instructions: |
+        Flag unsafe code, unvalidated input, credential or profile data leaks, and fail-open proxy or update behavior.
+        Reject unwrap, expect, panic, todo, and unimplemented in runtime paths; require typed errors and regression tests for failures.
+        Enforce the 800-line ceiling per file, including tests. Split by responsibility rather than adding forwarding layers.
+    - path: 'crates/core-contracts/**'
+      instructions: |
+        Check NCB-2 wire safety: reject duplicate keys, unknown fields or variants, oversized frames, and invalid IDs at the boundary.
+        Require wire behavior to match the schema and fixtures. Flag silent compatibility changes and non-deterministic serialization.
+    - path: 'contracts/ncb-2/**'
+      instructions: |
+        Require schema and fixture changes to match the Rust contract and pass `cargo run --locked -p xtask -- contracts-check`.
+        Keep both positive and negative examples and reject fixtures containing real profile data or credentials.
+    - path: '**/Cargo.toml'
+      instructions: |
+        Check new or changed dependencies against `licenses/inventory.json`, `Cargo.lock`, and the third-party notices.
+        Flag incompatible or unknown terms, unnecessary features, and dependencies from unreviewed sources.
+    - path: 'licenses/**'
+      instructions: |
+        Check license identifiers, source provenance, and redistribution terms against the actual locked dependency or vendored revision.
+        Require notices for bundled code and assets. Do not treat a missing or unreviewed license as approved.
+    - path: '.github/workflows/**'
+      instructions: |
+        Require full-SHA action pins, least-privilege tokens, and failure propagation. Flag any push skip or cancellation for CI or Gitleaks.
+        Keep secrets out of logs and artifacts. Do not interpolate untrusted event values into scripts or add automatic merges.

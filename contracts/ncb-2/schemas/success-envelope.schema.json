@@ -1,0 +1,52 @@
+{
+  "$defs": {
+    "RequestId": {
+      "description": "Correlates an NCB-2 request and its response.",
+      "type": "string"
+    },
+    "ResponseKind": {
+      "enum": [
+        "response"
+      ],
+      "type": "string"
+    },
+    "SuccessStatus": {
+      "enum": [
+        "ok"
+      ],
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "kind": {
+      "$ref": "#/$defs/ResponseKind"
+    },
+    "namespace": {
+      "type": "string"
+    },
+    "request_id": {
+      "$ref": "#/$defs/RequestId"
+    },
+    "result": true,
+    "status": {
+      "$ref": "#/$defs/SuccessStatus"
+    },
+    "wire_major": {
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    }
+  },
+  "required": [
+    "kind",
+    "namespace",
+    "wire_major",
+    "request_id",
+    "status",
+    "result"
+  ],
+  "title": "SuccessEnvelope",
+  "type": "object"
+}

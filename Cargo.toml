@@ -1,46 +1,45 @@
 [workspace]
 resolver = "3"
 members = [
+    "crates/core-domain",
     "crates/core-contracts",
-    "crates/core-identity",
-    "crates/core-engines",
-    "crates/core-process",
-    "crates/core-runtime",
     "crates/core-cli",
-    "crates/core-client",
-    "crates/core-sdk-fixture",
-    "crates/core-tooling",
+    "crates/core-acceptance",
+    "tools/xtask",
 ]
 
 [workspace.package]
-version = "0.1.0-dev.1"
+version = "0.1.0"
 edition = "2024"
-rust-version = "1.99.1"
+rust-version = "1.100.1"
 license = "LicenseRef-Noncommercial-Network-ShareAlike-1.0"
 repository = "https://github.com/KiaroSama/Numera-Core-Browser"
 publish = false
 
 [workspace.dependencies]
-serde = { version = "=1.0.229", features = ["derive"] }
-serde_json = "=1.0.154"
-schemars = "=1.2.3"
-sha2 = "=0.11.1"
-url = "=2.5.9"
-getrandom = "=0.4.3"
+clap = { version = "4.6.10", features = ["derive", "env"] }
+hex = "0.4.3"
+jiff = "1.0.3"
+proptest = "1.12.0"
+schemars = "1.2.3"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+sha2 = "0.11.2"
+tempfile = "3.27.0"
+thiserror = "2.0.21"
+uuid = { version = "1.29.3", features = ["v4", "v7", "serde"] }
+
+core-domain = { path = "crates/core-domain" }
 core-contracts = { path = "crates/core-contracts" }
-core-identity = { path = "crates/core-identity" }
-core-engines = { path = "crates/core-engines" }
-core-process = { path = "crates/core-process" }
-core-runtime = { path = "crates/core-runtime" }
 
 [workspace.lints.rust]
-unsafe_code = "deny"
+unsafe_code = "forbid"
+missing_debug_implementations = "warn"
 
 [workspace.lints.clippy]
-all = "deny"
-undocumented_unsafe_blocks = "deny"
-
-[profile.release]
-lto = "thin"
-codegen-units = 1
-strip = "symbols"
+all = { level = "deny", priority = -1 }
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+unimplemented = "deny"

@@ -1,26 +1,296 @@
 {
-  "schema_revision": 1,
-  "first_party": {
-    "license": "LicenseRef-Noncommercial-Network-ShareAlike-1.0",
-    "source": "https://github.com/KiaroSama/Numera-Browser/blob/migration/native-runtime-checkpoint-20261012/LICENSE",
-    "git_blob": "373e1b5b82fb98ca689731c206faa0661153941a"
-  },
-  "assets": [{"path": "assets/logo.svg", "origin": "user-supplied", "status": "authorized for requested project"}],
-  "upstream_derived_patches": [{"path": "upstream/chromium/patches/0001-product-name.patch", "license": "BSD-3-Clause", "notice": "upstream/chromium/patches/LICENSE.chromium", "scope": "branding only; no engine binary built"}],
-  "rust_dependencies": "licenses/dependencies.json",
-  "automation_fixture_dependencies": {
-    "lock": "tests/native-automation/package-lock.json",
-    "scope": "Hosted headless automation fixtures",
-    "runtime_bundled": false,
-    "license_choices": {"jszip@3.10.2": "MIT"}
-  },
-  "bundled_engine_binaries": [],
-  "chromium_graph_inventory": {
-    "evidence": "docs/evidence/chromium-licenses-44905192477.json",
-    "source_revisions_evidence": "docs/evidence/chromium-source-inventory-44913884524.json",
-    "targets": ["windows-x86_64", "linux-x86_64"],
-    "result": "PASS",
-    "redistribution_approved": false
-  },
-  "engine_redistribution_review": "PENDING: audit the exact packaged runtime and deliver complete corresponding source"
+  "schema_version": 1,
+  "entries": [
+    {
+      "id": "numera-core-browser",
+      "kind": "first_party",
+      "disposition": "adopt",
+      "purpose": "Numera Core Browser workspace and NCB-2 contract.",
+      "license_expression": "LicenseRef-Noncommercial-Network-ShareAlike-1.0",
+      "license_paths": [
+        "LICENSE"
+      ],
+      "notice_paths": [
+        "THIRD_PARTY_NOTICES"
+      ],
+      "ships_in": [
+        "numera-core"
+      ],
+      "license_git_blob": "373e1b5b82fb98ca689731c206faa0661153941a"
+    },
+    {
+      "id": "clap",
+      "kind": "dependency",
+      "disposition": "adopt",
+      "purpose": "CLI and workspace tool argument parsing.",
+      "license_expression": "MIT OR Apache-2.0",
+      "license_paths": [],
+      "notice_paths": [
+        "THIRD_PARTY_NOTICES"
+      ],
+      "ships_in": [
+        "numera-core"
+      ],
+      "source_url": "https://crates.io/crates/clap/4.6.10",
+      "revision": "4.6.10"
+    },
+    {
+      "id": "hex",
+      "kind": "dependency",
+      "disposition": "adopt",
+      "purpose": "Hex encoding and validation for digests and seeds.",
+      "license_expression": "MIT OR Apache-2.0",
+      "license_paths": [],
+      "notice_paths": [
+        "THIRD_PARTY_NOTICES"
+      ],
+      "ships_in": [
+        "numera-core"
+      ],
+      "source_url": "https://crates.io/crates/hex/0.4.3",
+      "revision": "0.4.3"
+    },
+    {
+      "id": "jiff",
+      "kind": "dependency",
+      "disposition": "adopt",
+      "purpose": "UTC timestamps in CLI diagnostics.",
+      "license_expression": "Unlicense OR MIT",
+      "license_paths": [],
+      "notice_paths": [
+        "THIRD_PARTY_NOTICES"
+      ],
+      "ships_in": [
+        "numera-core"
+      ],
+      "source_url": "https://crates.io/crates/jiff/1.0.3",
+      "revision": "1.0.3"
+    },
+    {
+      "id": "proptest",
+      "kind": "dependency",
+      "disposition": "adopt",
+      "purpose": "Development-only property tests for domain and wire invariants.",
+      "license_expression": "MIT OR Apache-2.0",
+      "license_paths": [],
+      "notice_paths": [
+        "THIRD_PARTY_NOTICES"
+      ],
+      "ships_in": [],
+      "source_url": "https://crates.io/crates/proptest/1.12.0",
+      "revision": "1.12.0"
+    },
+    {
+      "id": "schemars",
+      "kind": "dependency",
+      "disposition": "adopt",
+      "purpose": "JSON Schema generation from Rust contract types.",
+      "license_expression": "MIT",
+      "license_paths": [],
+      "notice_paths": [
+        "THIRD_PARTY_NOTICES"
+      ],
+      "ships_in": [],
+      "source_url": "https://crates.io/crates/schemars/1.2.3",
+      "revision": "1.2.3"
+    },
+    {
+      "id": "serde",
+      "kind": "dependency",
+      "disposition": "adopt",
+      "purpose": "Typed NCB-2 serialization.",
+      "license_expression": "MIT OR Apache-2.0",
+      "license_paths": [],
+      "notice_paths": [
+        "THIRD_PARTY_NOTICES"
+      ],
+      "ships_in": [
+        "numera-core"
+      ],
+      "source_url": "https://crates.io/crates/serde/1.0.229",
+      "revision": "1.0.229"
+    },
+    {
+      "id": "serde-json",
+      "kind": "dependency",
+      "disposition": "adopt",
+      "purpose": "JSON encoding and decoding for NCB-2 and CLI reports.",
+      "license_expression": "MIT OR Apache-2.0",
+      "license_paths": [],
+      "notice_paths": [
+        "THIRD_PARTY_NOTICES"
+      ],
+      "ships_in": [
+        "numera-core"
+      ],
+      "source_url": "https://crates.io/crates/serde_json/1.0.154",
+      "revision": "1.0.154"
+    },
+    {
+      "id": "sha2",
+      "kind": "dependency",
+      "disposition": "adopt",
+      "purpose": "SHA-256 package and configuration digests.",
+      "license_expression": "MIT OR Apache-2.0",
+      "license_paths": [],
+      "notice_paths": [
+        "THIRD_PARTY_NOTICES"
+      ],
+      "ships_in": [
+        "numera-core"
+      ],
+      "source_url": "https://crates.io/crates/sha2/0.11.2",
+      "revision": "0.11.2"
+    },
+    {
+      "id": "tempfile",
+      "kind": "dependency",
+      "disposition": "adopt",
+      "purpose": "Development-only temporary directories for isolated tests.",
+      "license_expression": "MIT OR Apache-2.0",
+      "license_paths": [],
+      "notice_paths": [
+        "THIRD_PARTY_NOTICES"
+      ],
+      "ships_in": [],
+      "source_url": "https://crates.io/crates/tempfile/3.27.0",
+      "revision": "3.27.0"
+    },
+    {
+      "id": "thiserror",
+      "kind": "dependency",
+      "disposition": "adopt",
+      "purpose": "Typed errors for the domain and wire codec.",
+      "license_expression": "MIT OR Apache-2.0",
+      "license_paths": [],
+      "notice_paths": [
+        "THIRD_PARTY_NOTICES"
+      ],
+      "ships_in": [
+        "numera-core"
+      ],
+      "source_url": "https://crates.io/crates/thiserror/2.0.21",
+      "revision": "2.0.21"
+    },
+    {
+      "id": "uuid",
+      "kind": "dependency",
+      "disposition": "adopt",
+      "purpose": "Canonical UUIDs in the domain model.",
+      "license_expression": "Apache-2.0 OR MIT",
+      "license_paths": [],
+      "notice_paths": [
+        "THIRD_PARTY_NOTICES"
+      ],
+      "ships_in": [
+        "numera-core"
+      ],
+      "source_url": "https://crates.io/crates/uuid/1.29.3",
+      "revision": "1.29.3"
+    },
+    {
+      "id": "numera-brand-logo",
+      "kind": "asset",
+      "disposition": "adopt",
+      "purpose": "Approved Numera Core Browser logo for application icons and packaging.",
+      "license_expression": "LicenseRef-Noncommercial-Network-ShareAlike-1.0",
+      "license_paths": [
+        "LICENSE"
+      ],
+      "notice_paths": [
+        "THIRD_PARTY_NOTICES"
+      ],
+      "ships_in": [
+        "core-cli",
+        "core-gui",
+        "packaging"
+      ],
+      "source_url": "https://github.com/KiaroSama/Numera-Core-Browser/blob/c546e750ed6ddebb96c9755d59daa409fc4e8ded/assets/logo.svg",
+      "sha256": "93c5f5fd019f84e28d93afc84aef9c193010d099cde25a9b63bae2ae8e4521f2"
+    },
+    {
+      "id": "camoufox",
+      "kind": "reference_only",
+      "disposition": "reference_only",
+      "purpose": "Reference for Firefox integration.",
+      "license_expression": "MPL-2.0",
+      "license_paths": [],
+      "notice_paths": [],
+      "ships_in": [],
+      "source_url": "https://github.com/daijro/camoufox",
+      "revision": "v159.0-beta.43"
+    },
+    {
+      "id": "clearcote-browser",
+      "kind": "reference_only",
+      "disposition": "reference_only",
+      "purpose": "Reference for the public browser source and build layout.",
+      "license_expression": "BSD-3-Clause",
+      "license_paths": [],
+      "notice_paths": [],
+      "ships_in": [],
+      "source_url": "https://github.com/clearcotelabs/clearcote-browser",
+      "revision": "v0.1.0-pre.25"
+    },
+    {
+      "id": "cloakbrowser",
+      "kind": "reference_only",
+      "disposition": "reference_only",
+      "purpose": "Public wrapper reference only. The binary has separate terms and is not included.",
+      "license_expression": "MIT",
+      "license_paths": [],
+      "notice_paths": [],
+      "ships_in": [],
+      "source_url": "https://github.com/CloakHQ/CloakBrowser",
+      "revision": "chromium-v156.0.8078.47.8-pro"
+    },
+    {
+      "id": "patchright",
+      "kind": "reference_only",
+      "disposition": "reference_only",
+      "purpose": "Reference for Chromium automation interfaces.",
+      "license_expression": "Apache-2.0",
+      "license_paths": [],
+      "notice_paths": [],
+      "ships_in": [],
+      "source_url": "https://github.com/Kaliiiiiiiiii-Vinyzu/patchright",
+      "revision": "v1.64.1"
+    },
+    {
+      "id": "playwright",
+      "kind": "reference_only",
+      "disposition": "reference_only",
+      "purpose": "Reference for automation client interoperability.",
+      "license_expression": "Apache-2.0",
+      "license_paths": [],
+      "notice_paths": [],
+      "ships_in": [],
+      "source_url": "https://github.com/microsoft/playwright",
+      "revision": "v1.65.1"
+    },
+    {
+      "id": "rebrowser-patches",
+      "kind": "reference_only",
+      "disposition": "reference_only",
+      "purpose": "Reference for automation context handling.",
+      "license_expression": "MIT",
+      "license_paths": [],
+      "notice_paths": [],
+      "ships_in": [],
+      "source_url": "https://github.com/rebrowser/rebrowser-patches",
+      "revision": "v1.1.3"
+    },
+    {
+      "id": "ungoogled-chromium",
+      "kind": "reference_only",
+      "disposition": "reference_only",
+      "purpose": "Reference for maintaining a Chromium patch series.",
+      "license_expression": "BSD-3-Clause",
+      "license_paths": [],
+      "notice_paths": [],
+      "ships_in": [],
+      "source_url": "https://github.com/ungoogled-software/ungoogled-chromium",
+      "revision": "158.0.8127.88-1"
+    }
+  ]
 }
