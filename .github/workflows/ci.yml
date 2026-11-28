@@ -1,0 +1,62 @@
+name: CI
+
+"on":
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}-${{ github.run_id }}-${{ github.run_attempt }}
+  cancel-in-progress: false
+
+jobs:
+  rust:
+    name: Rust checks (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Read the pinned Rust channel
+        id: rust
+        run: |
+          $pin = @(Select-String -LiteralPath rust-toolchain.toml -Pattern '^\s*channel\s*=\s*"([0-9]+\.[0-9]+\.[0-9]+)"\s*(?:#.*)?$')
+          if ($pin.Count -ne 1) { throw 'rust-toolchain.toml must pin one exact Rust version.' }
+          "channel=$($pin[0].Matches[0].Groups[1].Value)" >> $env:GITHUB_OUTPUT
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
+        with:
+          toolchain: ${{ steps.rust.outputs.channel }}
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+      - name: Run Clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Test the workspace
+        run: cargo test --workspace --locked
+      - name: Check NCB-2 contracts and licenses
+        run: cargo run --locked -p xtask -- contracts-check
+      - name: Check doctor exit status and JSON stdout
+        run: |
+          $doctor = cargo run --locked -p core-cli -- --json doctor
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $json = [System.Text.Json.JsonDocument]::Parse(($doctor -join "`n"))
+          try {
+            if ($json.RootElement.ValueKind -ne [System.Text.Json.JsonValueKind]::Object) {
+              throw 'Doctor stdout must contain exactly one JSON object.'
+            }
+          } finally {
+            $json.Dispose()
+          }

@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "client_name": {
+      "type": "string"
+    },
+    "client_version": {
+      "type": "string"
+    },
+    "max_schema_revision": {
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "max_wire_major": {
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "min_schema_revision": {
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "min_wire_major": {
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "requested_features": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "min_wire_major",
+    "max_wire_major",
+    "min_schema_revision",
+    "max_schema_revision",
+    "client_name",
+    "client_version"
+  ],
+  "title": "HelloRequest",
+  "type": "object"
+}

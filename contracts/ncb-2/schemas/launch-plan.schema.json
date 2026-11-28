@@ -1,0 +1,172 @@
+{
+  "$defs": {
+    "ConfigDigest": {
+      "description": "SHA-256 digest of a LaunchPlan or frozen EffectiveConfig.",
+      "type": "string"
+    },
+    "DesktopOsProfile": {
+      "description": "Emulated desktop OS identity profile (distinct from the host binary platform).",
+      "enum": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "type": "string"
+    },
+    "DeviceMode": {
+      "description": "Device presentation mode applied to a browser profile.",
+      "enum": [
+        "desktop",
+        "android-emulated",
+        "ios-emulated"
+      ],
+      "type": "string"
+    },
+    "EffectiveConfig": {
+      "additionalProperties": false,
+      "description": "Frozen effective configuration resolved for a launch plan or running session.",
+      "properties": {
+        "config_digest": {
+          "$ref": "#/$defs/ConfigDigest"
+        },
+        "desktop_os_profile": {
+          "$ref": "#/$defs/DesktopOsProfile"
+        },
+        "device_mode": {
+          "$ref": "#/$defs/DeviceMode"
+        },
+        "engine_family": {
+          "$ref": "#/$defs/EngineFamily"
+        },
+        "fields": {
+          "additionalProperties": {
+            "$ref": "#/$defs/EffectiveFieldValue"
+          },
+          "type": "object"
+        },
+        "native_profile_format": {
+          "type": "string"
+        },
+        "package_digest": {
+          "$ref": "#/$defs/PackageDigest"
+        },
+        "seed_derivation_revision": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "unsupported_requests": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "engine_family",
+        "package_digest",
+        "config_digest",
+        "device_mode",
+        "desktop_os_profile",
+        "seed_derivation_revision",
+        "native_profile_format",
+        "fields",
+        "unsupported_requests"
+      ],
+      "type": "object"
+    },
+    "EffectiveFieldOrigin": {
+      "description": "Provenance of an individual value inside `EffectiveConfig`.",
+      "enum": [
+        "real_host",
+        "configured",
+        "seed_derived",
+        "unsupported"
+      ],
+      "type": "string"
+    },
+    "EffectiveFieldValue": {
+      "additionalProperties": false,
+      "description": "One resolved configuration field recorded in `EffectiveConfig`.",
+      "properties": {
+        "limitation": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "origin": {
+          "$ref": "#/$defs/EffectiveFieldOrigin"
+        },
+        "value": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "value",
+        "origin"
+      ],
+      "type": "object"
+    },
+    "EngineFamily": {
+      "description": "Supported genuine source-built browser engine families (WebKit is out of scope).",
+      "enum": [
+        "chromium",
+        "firefox"
+      ],
+      "type": "string"
+    },
+    "PackageDigest": {
+      "description": "SHA-256 digest of a verified immutable engine package.",
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "effective_config": {
+      "$ref": "#/$defs/EffectiveConfig"
+    },
+    "package_digest": {
+      "$ref": "#/$defs/PackageDigest"
+    },
+    "plan_digest": {
+      "$ref": "#/$defs/ConfigDigest"
+    },
+    "preparation_requirements": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "supported_settings": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "unsupported_settings": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "warnings": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "package_digest",
+    "effective_config",
+    "supported_settings",
+    "unsupported_settings",
+    "warnings",
+    "preparation_requirements",
+    "plan_digest"
+  ],
+  "title": "LaunchPlan",
+  "type": "object"
+}

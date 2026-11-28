@@ -1,48 +1,61 @@
 name: Gitleaks
 
-on:
+"on":
   push:
   pull_request:
-    types: [opened, synchronize, reopened, edited]
   workflow_dispatch:
+  workflow_call:
   schedule:
-    - cron: '23 4 * * 2'
+    - cron: '41 3 * * 1'
 
 permissions:
   contents: read
 
 concurrency:
-  group: gitleaks-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: gitleaks-${{ github.ref }}-${{ github.run_id }}-${{ github.run_attempt }}
+  cancel-in-progress: false
 
 jobs:
-  gitleaks:
+  scan:
     name: Gitleaks secret scan
-    if: github.event_name != 'push' || github.ref_name == github.event.repository.default_branch
-    runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
-      - name: Reject debug logging before checkout
-        if: runner.debug == '1'
+      - name: Refuse debug logging before checkout
         shell: bash
-        run: exit 1
-      - name: Check out the exact trusted scanner revision
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.sha }}
-          path: verified-scanner
-          persist-credentials: false
-      - name: Build the trusted Rust scanner
-        working-directory: verified-scanner
-        run: cargo build --locked -p core-tooling --bin numera-gitleaks
-      - name: Check out the Git history to scan
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        env:
+          CONFIGURED_STEP_DEBUG: ${{ secrets.ACTIONS_STEP_DEBUG || vars.ACTIONS_STEP_DEBUG }}
+        run: |
+          for flag in "${ACTIONS_STEP_DEBUG:-}" "${RUNNER_DEBUG:-}" "$CONFIGURED_STEP_DEBUG"; do
+            case "${flag,,}" in
+              1|true) printf '%s\n' 'Disable Actions debug logging before scanning for secrets.' >&2; exit 1 ;;
+            esac
+          done
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-          path: scan-target
           persist-credentials: false
-      - name: Scan Git history with the verified Gitleaks CLI
-        working-directory: verified-scanner
-        env:
-          NUMERA_GITLEAKS_SCAN_ROOT: ${{ github.workspace }}/scan-target
-        run: ./target/debug/numera-gitleaks
+      # The action skips tag-only pushes and omits merge diffs. Scan the reachable refs independently.
+      - name: Scan reachable history without printing secret snippets
+        shell: bash
+        run: |
+          set -euo pipefail
+          work=$(mktemp -d)
+          trap 'rm -rf -- "$work"' EXIT
+          archive=gitleaks_8.24.3_linux_x64.tar.gz
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+            --max-time 90 --output "$work/$archive" "https://github.com/gitleaks/gitleaks/releases/download/v8.24.3/$archive"
+          printf '%s  %s\n' '9991e0b2903da4c8f6122b5c3186448b927a5da4deef1fe45271c3793f4ee29c' "$work/$archive" | sha256sum --check --status
+          tar -xzf "$work/$archive" -C "$work" gitleaks
+          printf '[extend]\nuseDefault = true\n' > "$work/config.toml"
+          scan_status=0
+          "$work/gitleaks" git --config "$work/config.toml" --gitleaks-ignore-path "$work" \
+            --ignore-gitleaks-allow --redact=100 --exit-code=2 --report-format=json \
+            --report-path "$work/findings.json" --log-opts='--all --full-history --diff-merges=first-parent HEAD' \
+            .git > "$work/scanner.log" 2>&1 || scan_status=$?
+          case "$scan_status" in
+            0) printf '%s\n' 'Gitleaks scanned reachable history: no findings.' ;;
+            2) jq -e -c '.[] | {rule: .RuleID, path: .File, line: .StartLine, sha: .Commit}' "$work/findings.json" >&2 ;;
+            *) printf 'Gitleaks could not complete the scan (exit %s).\n' "$scan_status" >&2 ;;
+          esac
+          exit "$scan_status"

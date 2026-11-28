@@ -1,0 +1,1 @@
+{"namespace":"numera.core","wire_major":2,"schema_revision":1,"request_id":"f9871396-69cc-4092-af79-6d5fc28d30aa","deadline_ms":1000,"operation":"hello","payload":{"min_wire_major":2,"max_wire_major":2,"min_schema_revision":1,"max_schema_revision":1,"client_name":"fixture-client","client_version":"1.0.0","requested_features":[]}}

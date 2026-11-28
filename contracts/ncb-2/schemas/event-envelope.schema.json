@@ -1,0 +1,72 @@
+{
+  "$defs": {
+    "EventKind": {
+      "enum": [
+        "event"
+      ],
+      "type": "string"
+    },
+    "OperationId": {
+      "description": "Identifies a durable asynchronous NCB-2 operation.",
+      "type": "string"
+    },
+    "SessionId": {
+      "description": "Identifies a durable browser session owned by Core.",
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "event": true,
+    "kind": {
+      "$ref": "#/$defs/EventKind"
+    },
+    "namespace": {
+      "type": "string"
+    },
+    "operation_id": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/OperationId"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "sequence": {
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "session_id": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SessionId"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "stream_id": {
+      "type": "string"
+    },
+    "wire_major": {
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    }
+  },
+  "required": [
+    "kind",
+    "namespace",
+    "wire_major",
+    "stream_id",
+    "sequence",
+    "event"
+  ],
+  "title": "EventEnvelope",
+  "type": "object"
+}

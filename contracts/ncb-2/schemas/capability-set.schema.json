@@ -1,0 +1,119 @@
+{
+  "$defs": {
+    "CapabilityEntry": {
+      "additionalProperties": false,
+      "properties": {
+        "evidence_refs": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "implementation_revision": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "limitations": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "name": {
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/CapabilityStatus"
+        }
+      },
+      "required": [
+        "name",
+        "status",
+        "limitations",
+        "implementation_revision",
+        "evidence_refs"
+      ],
+      "type": "object"
+    },
+    "CapabilityStatus": {
+      "description": "Truthful feature support level in a scoped `CapabilitySet`.",
+      "enum": [
+        "supported",
+        "partial",
+        "unsupported"
+      ],
+      "type": "string"
+    },
+    "DeviceMode": {
+      "description": "Device presentation mode applied to a browser profile.",
+      "enum": [
+        "desktop",
+        "android-emulated",
+        "ios-emulated"
+      ],
+      "type": "string"
+    },
+    "EngineFamily": {
+      "description": "Supported genuine source-built browser engine families (WebKit is out of scope).",
+      "enum": [
+        "chromium",
+        "firefox"
+      ],
+      "type": "string"
+    },
+    "HostPlatform": {
+      "description": "Active host operating systems and 64-bit architectures (macOS and 32-bit are excluded).",
+      "enum": [
+        "windows_x86_64",
+        "linux_x86_64"
+      ],
+      "type": "string"
+    },
+    "PackageDigest": {
+      "description": "SHA-256 digest of a verified immutable engine package.",
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "device_mode": {
+      "$ref": "#/$defs/DeviceMode"
+    },
+    "engine_family": {
+      "$ref": "#/$defs/EngineFamily"
+    },
+    "features": {
+      "items": {
+        "$ref": "#/$defs/CapabilityEntry"
+      },
+      "type": "array"
+    },
+    "host_platform": {
+      "$ref": "#/$defs/HostPlatform"
+    },
+    "package_digest": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PackageDigest"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "transport": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "engine_family",
+    "host_platform",
+    "device_mode",
+    "transport",
+    "features"
+  ],
+  "title": "CapabilitySet",
+  "type": "object"
+}

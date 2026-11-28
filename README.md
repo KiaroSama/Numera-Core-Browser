@@ -1,95 +1,103 @@
-<p align="center"><img src="assets/logo.svg" width="240" height="240" alt="Numera Core Browser"></p>
-
 # Numera Core Browser
 
-An independent browser runtime for [Numera Browser](https://github.com/KiaroSama/Numera-Browser), following the GoLogin/Orbita product boundary: the manager owns profiles; Core owns the browser runtime. The initial delivery targets an owned Chromium source build and retained browser chrome, with a shared Rust control plane.
+<div align="center">
 
-**Development status.** Windows and Linux x86-64 are the active targets. The Rust control plane passed native CI on both. The Linux development browser built from pinned Chromium source is available to download. Its native window, relocated runtime and all three automation clients passed controlled tests. The Windows source build and production installation testing remain open. [Linux development browser evidence](docs/evidence/development-chromium-44983567389.json) · [Implementation report](docs/implementation-report.md) · [Scope](docs/scope.md) · [Original handoff](docs/original-build-specification.md)
+<img src="assets/branding/logo.svg" width="240" alt="Numera Core Browser logo" />
 
-This is source-available, noncommercial software under the exact [Noncommercial Network Share-Alike License 1.0](LICENSE). Third-party material retains its own terms. It is not described as OSI-approved open source.
+[![CI status](https://img.shields.io/github/actions/workflow/status/KiaroSama/Numera-Core-Browser/ci.yml?style=flat-square&color=15803d)](.github/workflows/ci.yml)
+[![Gitleaks status](https://img.shields.io/github/actions/workflow/status/KiaroSama/Numera-Core-Browser/gitleaks.yml?style=flat-square&color=be123c)](.github/workflows/gitleaks.yml)
+[![LicenseRef-Noncommercial-Network-ShareAlike-1.0](https://img.shields.io/badge/License-LicenseRef--Noncommercial--Network--ShareAlike--1.0-475569)](LICENSE)
+[![Latest tag](https://img.shields.io/github/v/tag/KiaroSama/Numera-Core-Browser?style=flat-square&color=b45309)](#releases-and-tags)
+[![Latest release](https://img.shields.io/github/v/release/KiaroSama/Numera-Core-Browser?style=flat-square&color=4338ca)](https://github.com/KiaroSama/Numera-Core-Browser/releases)
+[![NCB-2 revision 1](https://img.shields.io/badge/Contract-NCB--2%20rev%201-7e22ce)](contracts/ncb-2/PROTOCOL.md)
+[![Rust 1.100.1](https://img.shields.io/badge/Rust-1.100.1-8b5cf6)](rust-toolchain.toml)
+[![Platform support](https://img.shields.io/badge/Platform-Windows%20x64%20%7C%20Linux%20x64-0891b2)](#platform-support)
+[![Planned engines](https://img.shields.io/badge/Planned%20engines-Chromium%20%7C%20Firefox-2563eb)](#architecture)
+[![Repository size](https://img.shields.io/github/repo-size/KiaroSama/Numera-Core-Browser?style=flat-square&color=ca8a04)](#workspace-layout)
+[![Logging and security](https://img.shields.io/badge/Logging%20%26%20Security-Secret--Redacted%20UTC-0f766e)](#logging-and-diagnostics)
+[![Pure Rust control plane](https://img.shields.io/badge/Built%20with-Pure%20Rust%20Control%20Plane-ea580c)](Cargo.toml)
+[![Support donations](https://img.shields.io/badge/Support-donations-d04a9a)](#donate)
 
-The supplied logo is preserved at `assets/logo.svg`. No GoLogin or Orbita code, binary, or proprietary patch is incorporated.
+</div>
 
-## Download the Linux development browser
+Numera Core Browser is a Rust workspace for running browser sessions on behalf of Numera Browser Manager. G01 implements the NCB-2 contract, a headless `numera-core` CLI with a `doctor` command, and checks for schemas, fixtures, and license inventory. Phases G02 through G11 remain in progress. G01 does not run browser sessions or ship browser engines, a daemon, or `numera-core-gui`.
 
-The Ubuntu 24.04 x86-64 artifact includes the Chromium 157.0.8103.78 runtime, ChromeDriver, generated notices, matching first-party source and the pinned upstream source reference. The download is 1.74 GB and the extracted runtime uses 8.35 GB. GitHub sign-in is required to download the seven-day Actions artifact. [Download the package](https://github.com/KiaroSama/Numera-Core-Browser/actions/runs/44983567389/artifacts/14745018310) · [Download provenance](https://github.com/KiaroSama/Numera-Core-Browser/actions/runs/44983567389/artifacts/14745233722)
+## Platform support
 
-After extracting both Actions ZIPs, verify the inner `numera-portable-runtime.tar.gz` and `development-runtime.json` with the extracted attestation bundle. Enforce the `main` ref, source commit `ac5170bbb8161d89034ce3f5130c84b1f0d24605`, the signer workflow recorded in the evidence and the GitHub-hosted runner restriction. The native Rust CLI also verifies the tarball's file layout and recorded SHA-256. [Exact verification evidence](docs/evidence/development-chromium-44983567389.json) · [GitHub verification reference](https://cli.github.com/manual/gh_attestation_verify)
+G01 targets Windows x64 and Linux x64. Use PowerShell 7 (`pwsh`) on Windows or a POSIX shell on Linux. Install Rust through `rustup`; [the toolchain file](rust-toolchain.toml) pins Rust 1.100.1 with `rustfmt` and `clippy`. G01 checks do not require a display server, an installed browser, Python, or Node.js.
 
-Extract the verified tarball into a fresh directory with `tar -xzf numera-portable-runtime.tar.gz`. The browser executable is `runtime/chrome`. Launch it with a new, explicit `--user-data-dir` to keep the development profile separate from existing browser data. The downloaded browser opened a native window on fresh Ubuntu 22.04 and 24.04 runners. Ubuntu 22.04 ran with the default sandbox and no administrator setup. The Ubuntu 24.04 runner required a separately installed, verified sandbox helper. Installation automation and automatic updates remain open. [Ubuntu 22.04 test](docs/evidence/linux-retained-browser-45002016269.json) · [Ubuntu 24.04 test](docs/evidence/linux-retained-browser-45000980622.json) · [Portability details](docs/portability.md)
+## Architecture
 
-## Run the implemented CLI
+[NCB-2](contracts/ncb-2/PROTOCOL.md) is the versioned interface between the runtime and its clients. The Rust control plane owns the domain types, wire rules, and CLI diagnostics. Later phases will use source-built Chromium and Firefox and add the per-user daemon, per-profile engine workers, and `numera-core-gui`.
 
-Install the toolchain pinned in `rust-toolchain.toml`, then:
+## Workspace layout
 
-```sh
-cargo build --locked -p core-cli
-cargo run --locked -q -p core-cli -- --json doctor
-cargo run --locked -q -p core-cli -- engines list
-cargo run --locked -q -p core-cli -- serve
-```
-
-`doctor` reports command success separately from browser readiness. Configure a signed package store and a private data directory to enable standalone sessions.
-
-`numera-core --json engines verify-archive FILE SHA256` verifies a portable Chromium `tar.gz` layout and SHA-256 digest. Supply the digest from a separately verified build report or signed release metadata. The command reads the archive and reports its file count and expanded size.
-
-Build and check the project with the pinned Rust toolchain. Run `cargo run --locked -p core-tooling --bin numera-build -- --mode check` or use `--mode build` for a release build. External Chromium source-build and SDK tests use their pinned upstream toolchains.
-
-Successful native CI jobs produce `development-cli-*` artifacts with a `development-cli.tar.gz` bundle containing the CLI, optional desktop launcher, notices and matching `complete-source.zip`. After extracting the artifact ZIP, extract the tar bundle with `tar -xzf development-cli.tar.gz`. Run `./numera-core --json doctor` from the extracted directory, or `.\numera-core.exe --json doctor` in PowerShell. These unsigned development archives require a separate signed Chromium package for browser sessions. Clean-machine installation validation remains open.
-
-For Windows or Linux x86-64, select the corresponding `development-cli-*` artifact on a recent successful Windows and Linux native CI run. GitHub may require login, and each archive expires seven days after its run. Check the source commit in `development-manifest.json`. [Native CI runs](https://github.com/KiaroSama/Numera-Core-Browser/actions/workflows/rust.yml)
-
-The `numera-core-contracts-v1-*` artifacts contain the versioned schemas, fixtures, theme tokens and conformance harness. The Windows and Linux jobs tested the extracted contract against their respective native CLIs and produced the same contract ZIP bytes. [Verified artifacts](docs/evidence/development-artifacts-45004659038.json) · [Contract changelog](contracts/CHANGELOG.md)
-
-Successful `main` builds publish a `development-artifact-provenance` bundle. Verify the inner CLI tar or contract ZIP with `gh attestation verify`, the extracted bundle, and the expected workflow, ref and source commit. The evidence records exact subject digests and the signer workflow. [Provenance and downloads](docs/evidence/development-artifacts-45004659038.json) · [GitHub verification reference](https://cli.github.com/manual/gh_attestation_verify)
-
-## Install and launch from signed offline packages
-
-Use an operator-provisioned publisher root, an offline TUF repository and a private writable data directory. Select absolute paths for the store and data directory. The store and data directory must be separate. The publisher-root file comes from an independent trusted channel. The public Linux development download above has separate provenance and uses its own launch procedure.
-
-```sh
-numera-core engines install "$STORE" "$TRUSTED_ROOT" "$REPOSITORY"
-numera-core-gui "$STORE" "$DATA_ROOT" work https://example.org/
-```
-
-The launcher opens the installed Chromium window and uses a separate profile folder for each named profile. Existing profiles retain their package digest across package activation. Build `numera-core` and `numera-core-gui` with `cargo build --locked -p core-cli`. On Windows use the `.exe` binaries with PowerShell variables and absolute paths.
-
-Use `numera-core serve STORE DATA_ROOT` for inherited-stdio standalone sessions, or `numera-core launch STORE DATA_ROOT SNAPSHOT.json` for a foreground launch with an explicit snapshot. Existing `serve` and `plan SNAPSHOT.json` also work without a configured store for protocol and configuration inspection. [Protocol](contracts/PROTOCOL.md) · [Offline publisher and update commands](docs/adr/003-updates.md) · [Profile snapshots](docs/portability.md)
-
-## Source layout
-
-| Path | Implemented responsibility |
+| Path | Purpose |
 | --- | --- |
-| `crates/core-contracts` | Typed NCB-1 messages, strict JSON, schemas and NDJSON bounds |
-| `crates/core-identity` | Coherence validation and deterministic identity keys; no browser overrides |
-| `crates/core-engines` | Signed offline package staging, integrity verification and version selection |
-| `crates/core-process` | Standalone admission claims, Windows job and Linux worker ownership, profile snapshots |
-| `crates/core-runtime` | Pure launch planning, native session lifecycle and NCB-1 negotiation |
-| `crates/core-cli` | Package administration, inherited-stdio service and Chromium desktop launcher |
-| `contracts` | Generated canonical schemas, fixtures and manager theme tokens |
-| `upstream` | Per-platform source pins, minimal branding patch and unreviewed observations |
-| `crates/core-client` | Bounded Rust client for the local NCB-1 service |
-| `crates/core-tooling` | Build orchestration, dependency review, packaging and conformance |
+| `crates/core-domain/` | Domain types and validation |
+| `crates/core-contracts/` | NCB-2 wire types and codec |
+| `crates/core-cli/` | Headless `numera-core` entry point and diagnostics |
+| `crates/core-acceptance/` | Cross-crate acceptance tests |
+| `contracts/ncb-2/` | Protocol, schemas, and wire fixtures |
+| `tools/xtask/` | Schema, fixture, and inventory checks |
+| `licenses/inventory.json` | First-party license, direct dependencies, and reference projects |
 
-The launcher supports standalone Chromium sessions. Managed grants, detached reconnect, credentialed proxy transport, mobile emulation and public publisher release acceptance remain open.
+## Build and test
 
-## Validate
+From the checkout root, check the toolchain and formatting:
 
-```sh
+```text
+rustup show
 cargo fmt --all -- --check
+```
+
+The [CI workflow](.github/workflows/ci.yml) runs these checks on Windows x64 and Linux x64:
+
+```text
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked
-cargo build --locked -p core-cli
-cargo run --locked -p core-tooling --bin numera-export-contracts -- --binary target/debug/numera-core --check
-cargo run --locked -p core-tooling --bin numera-check-contracts -- --binary target/debug/numera-core
-cargo run --locked -p core-tooling --bin numera-licenses -- --check
-cargo run --locked -p core-tooling --bin numera-security-audit
+cargo run --locked -p xtask -- contracts-check
 ```
 
-Windows executable paths end in `.exe`. Use the native CI matrix for Windows and Linux verification. [Protocol](contracts/PROTOCOL.md) · [Security](SECURITY.md) · [Updates](docs/adr/003-updates.md) · [Feasibility](docs/feasibility.md) · [Manager integration](docs/manager-integration.md)
+For a lightweight CLI smoke test:
 
-The external consumer also tests shutdown with a saturated stderr pipe. On Linux it compiles a Rust preload fixture with the pinned `rustc` to reproduce file replacement during opening; this fixture is never linked into the installed CLI.
+```text
+cargo run --locked -p core-cli -- doctor
+cargo run --locked -p core-cli -- --json doctor
+```
 
-[Bounded IPC fuzzing](fuzz/README.md) has its own pinned development toolchain,
-dependency inventory and CI job. It does not add nightly Rust or libFuzzer to
-the installed CLI or imply native browser security acceptance.
+`doctor` checks the CLI and reports the engine status separately. An exit code of `0` does not mean Chromium or Firefox is installed. Session operations require the future daemon; G01 reports `unsupported_capability` and exits `3`. GitHub Actions is the build route for release binaries and browser engines. Do not run heavy or release builds locally.
+
+## Logging and diagnostics
+
+The CLI writes a new UTF-8 file per run under `logs/`, relative to the project or launcher, using `numera-core_YYYY-MM-DD_HH-mm-ss_UTC.log`. It adds a suffix on collisions so an existing file is never overwritten. If the file cannot be opened, diagnostics fall back to stderr. With `--json`, stdout contains only the command response.
+
+Each record has a UTC timestamp, a level (`DEBUG`, `INFO`, `WARNING`, or `ERROR`), a component, and a message. Add `--verbose` for debug diagnostics or `--log-dir <path>` to choose a different log directory. The CLI redacts secrets, including tokens and credentials in URLs, before writing diagnostics. Logs are local files. Keep only the runs you need and review a log before attaching it to a support request.
+
+<a name="releases-and-tags"></a>
+
+## Releases & Tags
+
+See [Git tags](https://github.com/KiaroSama/Numera-Core-Browser/tags) for versioned source and [GitHub Releases](https://github.com/KiaroSama/Numera-Core-Browser/releases) for any published binaries. The G01 workspace does not include ready-to-download browser engines.
+
+## Author
+
+Maintained by [KiaroSama](https://github.com/KiaroSama) (`Kiaro.Sama.Dev@gmail.com`).
+
+## License
+Copyright (c) 2026 KiaroSama. Numera Core Browser is source-available under [LicenseRef-Noncommercial-Network-ShareAlike-1.0](LICENSE).
+
+## Donate
+
+If this project helps you, donations are appreciated.
+
+| Currency | Network | Address |
+| --- | --- | --- |
+| Bitcoin (BTC) | Bitcoin | `bc1qmth5m03pu5hujw5xw5jmywam3jj3sqwqupesdt` |
+| USDT, BNB, USDC, etc. | BEP20 | `0x0Bd0BA443a8B9cf15922bf7f0Bb0a4b495fD06Ef` |
+| USDT, TRX, USDC, etc. | TRC20 | `TWBA3xFTqgZAeAYMxqo85xWnzvty3DcAhw` |
+| Ethereum (ETH) | ERC20 | `0x0Bd0BA443a8B9cf15922bf7f0Bb0a4b495fD06Ef` |
+| TON | TON | `UQCN8Umo_OfOWqImZetQsrNStPcmLkMAKajFyiCOhso23NDb` |
+| Litecoin (LTC) | LTC | `ltc1qntqnnrunadurnw4cshv3qgspywrueyyeyngwuy` |
+| Solana (SOL) | Solana | `7B2wkczUjmkDhETwQuknBL8sUsbuV7nErxc317TmQuwR` |
+| Polygon (POL) | Polygon | `0x0Bd0BA443a8B9cf15922bf7f0Bb0a4b495fD06Ef` |

@@ -1,3 +1,5 @@
-fn main() -> std::process::ExitCode {
-    core_cli::run(false)
+use std::{env, process::ExitCode};
+
+fn main() -> ExitCode {
+    ExitCode::from(core_cli::commands::run(env::args_os()))
 }

@@ -1,0 +1,23 @@
+# Build outputs and local tooling
+target/
+**/target/
+bin/
+.cargo/
+**/.cargo/
+.claude/
+.codex/
+.agents/
+.kiro/
+.cursor/
+.cline/
+.codebase-memory/
+graphify-out/
+logs/
+build-work/
+
+# Private inputs
+secrets.md
+.env
+.env.*
+.ignoreme
+explain-AI.md

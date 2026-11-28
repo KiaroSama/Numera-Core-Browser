@@ -1,0 +1,438 @@
+{
+  "$defs": {
+    "BuildPolicy": {
+      "description": "Engine package selection policy for launch planning.",
+      "enum": [
+        "approved_stable",
+        "pinned_digest"
+      ],
+      "type": "string"
+    },
+    "ChromeTheme": {
+      "additionalProperties": false,
+      "description": "Browser-chrome theme configuration shared across CLI, GUI, and Manager.\n\nMutating `ChromeTheme` MUST NEVER alter `WebsiteAppearance` (`prefers-color-scheme`).",
+      "properties": {
+        "mode": {
+          "$ref": "#/$defs/ChromeThemeMode"
+        },
+        "profile_avatar_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "profile_color_hex": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "token_revision": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "token_revision",
+        "mode"
+      ],
+      "type": "object"
+    },
+    "ChromeThemeMode": {
+      "description": "Visual theme mode for the launcher and browser chrome.",
+      "enum": [
+        "light",
+        "dark",
+        "system"
+      ],
+      "type": "string"
+    },
+    "DesktopOsProfile": {
+      "description": "Emulated desktop OS identity profile (distinct from the host binary platform).",
+      "enum": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "type": "string"
+    },
+    "DeviceMode": {
+      "description": "Device presentation mode applied to a browser profile.",
+      "enum": [
+        "desktop",
+        "android-emulated",
+        "ios-emulated"
+      ],
+      "type": "string"
+    },
+    "EngineFamily": {
+      "description": "Supported genuine source-built browser engine families (WebKit is out of scope).",
+      "enum": [
+        "chromium",
+        "firefox"
+      ],
+      "type": "string"
+    },
+    "IdentityRequest": {
+      "additionalProperties": false,
+      "properties": {
+        "desktop_os_profile": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DesktopOsProfile"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional desktop identity from `specs/001-g01-core-foundation/data-model.md`."
+        },
+        "device_pixel_ratio": {
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "hover": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "language": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "orientation": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "pointer": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "schema_revision": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "screen": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ScreenRequest"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "seed": {
+          "$ref": "#/$defs/IdentitySeed"
+        },
+        "strict": {
+          "type": "boolean"
+        },
+        "timezone": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "touch": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "viewport": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ScreenRequest"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "schema_revision",
+        "seed",
+        "strict"
+      ],
+      "type": "object"
+    },
+    "IdentitySeed": {
+      "description": "32-byte deterministic profile identity seed serialized as 64 lowercase hexadecimal chars.",
+      "type": "string"
+    },
+    "LaunchId": {
+      "description": "Identifies a single planned or admitted launch attempt.",
+      "type": "string"
+    },
+    "LifetimePolicy": {
+      "description": "Session lifetime rule after client detach.",
+      "enum": [
+        "retain_until_explicit_stop",
+        "stop_on_explicit_owner_release"
+      ],
+      "type": "string"
+    },
+    "NetworkPolicy": {
+      "oneOf": [
+        {
+          "enum": [
+            "direct"
+          ],
+          "type": "string"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "required_proxy": {
+              "$ref": "#/$defs/ProxySpec"
+            }
+          },
+          "required": [
+            "required_proxy"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "PackageDigest": {
+      "description": "SHA-256 digest of a verified immutable engine package.",
+      "type": "string"
+    },
+    "ProfileId": {
+      "description": "Identifies an isolated browser profile.",
+      "type": "string"
+    },
+    "ProxyBypassPolicy": {
+      "oneOf": [
+        {
+          "enum": [
+            "none"
+          ],
+          "type": "string"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "allowlisted": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "allowlisted"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "ProxyDnsMode": {
+      "description": "DNS resolution mode for proxy traffic.",
+      "enum": [
+        "local",
+        "remote"
+      ],
+      "type": "string"
+    },
+    "ProxyScheme": {
+      "description": "Allowed proxy URL schemes. SOCKS4 and implicit aliases are rejected.",
+      "enum": [
+        "http",
+        "https",
+        "socks5",
+        "socks5h"
+      ],
+      "type": "string"
+    },
+    "ProxySpec": {
+      "additionalProperties": false,
+      "properties": {
+        "bypass_policy": {
+          "$ref": "#/$defs/ProxyBypassPolicy"
+        },
+        "dns_mode": {
+          "$ref": "#/$defs/ProxyDnsMode"
+        },
+        "host": {
+          "type": "string"
+        },
+        "port": {
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "scheme": {
+          "$ref": "#/$defs/ProxyScheme"
+        },
+        "secret_ref": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SecretRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "scheme",
+        "host",
+        "port",
+        "dns_mode",
+        "bypass_policy"
+      ],
+      "type": "object"
+    },
+    "ResourceGrantRef": {
+      "description": "Opaque principal-scoped storage and profile root grant reference.",
+      "type": "string"
+    },
+    "ScreenRequest": {
+      "additionalProperties": false,
+      "properties": {
+        "height": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "width": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "width",
+        "height"
+      ],
+      "type": "object"
+    },
+    "SecretRef": {
+      "description": "Opaque principal-scoped secret handle. Never carries raw passwords or credentialed URLs.",
+      "type": "string"
+    },
+    "WebsiteAppearance": {
+      "description": "Independent website-visible color scheme preference (`prefers-color-scheme`).",
+      "enum": [
+        "light",
+        "dark",
+        "follow_profile_default"
+      ],
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "authority_ref": {
+      "type": "string"
+    },
+    "build_policy": {
+      "$ref": "#/$defs/BuildPolicy"
+    },
+    "chrome_theme": {
+      "$ref": "#/$defs/ChromeTheme"
+    },
+    "device_mode": {
+      "$ref": "#/$defs/DeviceMode"
+    },
+    "engine": {
+      "$ref": "#/$defs/EngineFamily"
+    },
+    "execution_budget_ms": {
+      "format": "uint32",
+      "minimum": 0,
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "extension_refs": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "idempotency_key": {
+      "type": "string"
+    },
+    "identity": {
+      "$ref": "#/$defs/IdentityRequest"
+    },
+    "launch_id": {
+      "$ref": "#/$defs/LaunchId"
+    },
+    "lifetime_policy": {
+      "$ref": "#/$defs/LifetimePolicy"
+    },
+    "network_policy": {
+      "$ref": "#/$defs/NetworkPolicy"
+    },
+    "package_digest": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PackageDigest"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "profile_id": {
+      "$ref": "#/$defs/ProfileId"
+    },
+    "required_capabilities": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "resource_grant": {
+      "$ref": "#/$defs/ResourceGrantRef"
+    },
+    "startup_urls": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "website_appearance": {
+      "$ref": "#/$defs/WebsiteAppearance"
+    }
+  },
+  "required": [
+    "profile_id",
+    "launch_id",
+    "idempotency_key",
+    "authority_ref",
+    "engine",
+    "build_policy",
+    "device_mode",
+    "required_capabilities",
+    "identity",
+    "startup_urls",
+    "extension_refs",
+    "chrome_theme",
+    "website_appearance",
+    "resource_grant",
+    "network_policy",
+    "lifetime_policy"
+  ],
+  "title": "LaunchSnapshot",
+  "type": "object"
+}

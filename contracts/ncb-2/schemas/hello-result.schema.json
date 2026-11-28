@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "negotiated_features": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "selected_schema_revision": {
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "selected_wire_major": {
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "server_version": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "selected_wire_major",
+    "selected_schema_revision",
+    "server_version",
+    "negotiated_features"
+  ],
+  "title": "HelloResult",
+  "type": "object"
+}
