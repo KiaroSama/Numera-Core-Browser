@@ -1,6 +1,6 @@
 {
   "schema_revision": 1,
-  "observed_at": "2026-11-28T07:46:15.250237+00:00",
+  "observed_at": "2026-11-28T20:00:29.334769+00:00",
   "status": "unreviewed-candidate",
   "trusted_release": false,
   "versions": {
@@ -43,7 +43,7 @@
       "scope": "deferred"
     },
     "webkit": {
-      "revision": "0b8fc525bd6dc859aa834b50534756ff684f4bc6",
+      "revision": "862e1827a0d4bac1c761e9d44abd96fc11062f8f",
       "source": "https://api.github.com/repos/WebKit/WebKit/commits/main",
       "scope": "deferred",
       "note": "Not a universal Safari release version"
