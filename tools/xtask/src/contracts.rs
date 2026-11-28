@@ -61,6 +61,16 @@ pub fn run_contracts_check(
     let inv_count = verify_license_inventory(repo_root)?;
     details.push(format!("license_inventory_entries={inv_count}"));
 
+    let chromium_manifests = crate::build::load_and_validate_chromium_manifests(repo_root)?;
+    details.push(format!(
+        "chromium_targets_verified={}",
+        chromium_manifests.source_lock.targets.len()
+    ));
+    details.push(format!(
+        "chromium_patches_verified={}",
+        chromium_manifests.patch_series.entries.len()
+    ));
+
     let line_cap_files = verify_source_line_budgets(repo_root)?;
     details.push(format!("source_files_under_800_lines={line_cap_files}"));
 
@@ -282,7 +292,7 @@ fn verify_json_file(path: &Path) -> Result<(), String> {
 
 fn verify_source_line_budgets(repo_root: &Path) -> Result<usize, String> {
     let mut checked = 0usize;
-    for dir in ["crates", "tools"] {
+    for dir in ["crates", "tools", "tests"] {
         let root = repo_root.join(dir);
         if !root.is_dir() {
             continue;

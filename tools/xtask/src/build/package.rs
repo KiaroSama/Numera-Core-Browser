@@ -1,0 +1,304 @@
+//! Record externally built outputs and assemble an explicitly unsigned package.
+
+use std::{
+    collections::BTreeMap,
+    fs,
+    path::{Path, PathBuf},
+};
+
+use core_domain::{EngineFamily, PackageDigest, VerificationPolicy};
+use serde::Serialize;
+use sha2::{Digest, Sha256};
+
+use super::checkpoint::{
+    CheckpointManifest, MAX_STAGES, ensure_directory, file_metadata, hash_file, inventory_tree,
+    validate_relative_path, verify_checkpoint, write_new,
+};
+use super::{BuildInputKey, BuildTarget, lower_hex};
+
+const RUNTIME_PREFIX: &str = "runtime/";
+const PACKAGE_MANIFEST: &str = "package-manifest.json";
+
+#[derive(Debug, Clone)]
+pub struct BuildRequest {
+    pub target: BuildTarget,
+    pub input_key: BuildInputKey,
+    pub upstream_version: String,
+    pub git_revision: String,
+    pub total_stages: u32,
+    pub checkpoint_dirs: Vec<PathBuf>,
+    pub runtime_dir: PathBuf,
+    pub entrypoint_relpath: String,
+    pub source_lock_sha256: String,
+    pub notice_paths: Vec<String>,
+}
+
+/// Evidence of supplied outputs, not proof of native execution or production qualification.
+#[derive(Debug, Serialize)]
+pub struct BuildEvidence {
+    target: BuildTarget,
+    input_key: BuildInputKey,
+    upstream_version: String,
+    git_revision: String,
+    checkpoints: Vec<CheckpointManifest>,
+    runtime_dir: PathBuf,
+    entrypoint_relpath: String,
+    runtime_files: BTreeMap<String, String>,
+    source_lock_sha256: String,
+    notice_paths: Vec<String>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct UnsignedDevelopmentPackage {
+    pub schema_version: u32,
+    pub engine_family: EngineFamily,
+    pub target: BuildTarget,
+    pub upstream_version: String,
+    pub git_revision: String,
+    pub input_key: BuildInputKey,
+    pub verification_policy: VerificationPolicy,
+    pub development_channel: &'static str,
+    pub package_digest: PackageDigest,
+    pub entrypoint_relpath: String,
+    pub runtime_files: BTreeMap<String, String>,
+    pub source_lock_sha256: String,
+    pub notice_paths: Vec<String>,
+}
+
+/// Validate build outputs and their stage records without running any compiler.
+pub fn build_engine(req: &BuildRequest) -> Result<BuildEvidence, String> {
+    let valid_version = req.upstream_version.split('.').count() == 4
+        && req
+            .upstream_version
+            .split('.')
+            .all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit()));
+    if !valid_version
+        || !lower_hex(&req.git_revision, 40)
+        || !lower_hex(&req.source_lock_sha256, 64)
+    {
+        return Err(
+            "Build evidence requires a Chromium version, Git revision, and source lock SHA-256."
+                .into(),
+        );
+    }
+    if !(1..=MAX_STAGES).contains(&req.total_stages)
+        || req.checkpoint_dirs.len() != req.total_stages as usize
+    {
+        return Err(
+            "Build evidence requires one checkpoint directory per configured stage.".into(),
+        );
+    }
+    let checkpoints = (1..=req.total_stages)
+        .zip(&req.checkpoint_dirs)
+        .map(|(stage, dir)| {
+            let manifest = verify_checkpoint(dir, req.target, &req.input_key, stage)
+                .map_err(|error| format!("Checkpoint {stage}: {error}"))?;
+            if manifest.total_stages != req.total_stages {
+                return Err(format!("Checkpoint {stage} has a different stage count."));
+            }
+            Ok(manifest)
+        })
+        .collect::<Result<Vec<_>, String>>()?;
+    let entrypoint = match req.target {
+        BuildTarget::WindowsX8664 => "runtime/chrome.exe",
+        BuildTarget::LinuxX8664 => "runtime/chrome",
+    };
+    if req.entrypoint_relpath != entrypoint {
+        return Err(format!(
+            "Chromium entrypoint for this target must be {entrypoint}."
+        ));
+    }
+    if req.notice_paths.is_empty() {
+        return Err("Build evidence requires at least one notice file.".into());
+    }
+    let mut notice_paths = req.notice_paths.clone();
+    notice_paths.sort_unstable();
+    if notice_paths.windows(2).any(|pair| pair[0] == pair[1]) {
+        return Err("Notice paths must be unique.".into());
+    }
+    let runtime_files = runtime_inventory(&req.runtime_dir)?;
+    for relpath in std::iter::once(&req.entrypoint_relpath).chain(&notice_paths) {
+        validate_relative_path(relpath)?;
+        if !runtime_files.contains_key(relpath) {
+            return Err(format!("Required runtime file is missing: {relpath:?}."));
+        }
+    }
+    Ok(BuildEvidence {
+        target: req.target,
+        input_key: req.input_key.clone(),
+        upstream_version: req.upstream_version.clone(),
+        git_revision: req.git_revision.clone(),
+        checkpoints,
+        runtime_dir: req.runtime_dir.clone(),
+        entrypoint_relpath: req.entrypoint_relpath.clone(),
+        runtime_files,
+        source_lock_sha256: req.source_lock_sha256.clone(),
+        notice_paths,
+    })
+}
+
+/// Copy inventoried outputs to a fresh directory and verify the copied bytes.
+pub fn package_engine(
+    evidence: &BuildEvidence,
+    out_dir: &Path,
+) -> Result<UnsignedDevelopmentPackage, String> {
+    if runtime_inventory(&evidence.runtime_dir)? != evidence.runtime_files {
+        return Err("Runtime contents changed after build evidence was recorded.".into());
+    }
+    let mut sha = Sha256::new();
+    for (path, file_hash) in &evidence.runtime_files {
+        sha.update(path.as_bytes());
+        sha.update(b"\t");
+        sha.update(file_hash.as_bytes());
+        sha.update(b"\n");
+    }
+    let package_digest = PackageDigest::parse(format!("sha256:{}", hex::encode(sha.finalize())))
+        .map_err(|error| error.to_string())?;
+    let package = UnsignedDevelopmentPackage {
+        schema_version: 1,
+        engine_family: EngineFamily::Chromium,
+        target: evidence.target,
+        upstream_version: evidence.upstream_version.clone(),
+        git_revision: evidence.git_revision.clone(),
+        input_key: evidence.input_key.clone(),
+        verification_policy: VerificationPolicy::UnsignedDevelopment,
+        development_channel: "dev-unsigned",
+        package_digest,
+        entrypoint_relpath: evidence.entrypoint_relpath.clone(),
+        runtime_files: evidence.runtime_files.clone(),
+        source_lock_sha256: evidence.source_lock_sha256.clone(),
+        notice_paths: evidence.notice_paths.clone(),
+    };
+    let manifest = serde_json::to_vec_pretty(&package).map_err(|error| error.to_string())?;
+    fs::create_dir(out_dir)
+        .map_err(|error| format!("Cannot create fresh package directory: {error}"))?;
+    let result = copy_runtime(evidence, out_dir)
+        .and_then(|()| write_new(&out_dir.join(PACKAGE_MANIFEST), &manifest));
+    if let Err(error) = result {
+        return Err(match fs::remove_dir_all(out_dir) {
+            Ok(()) => error,
+            Err(cleanup) => format!("{error}; could not remove incomplete package: {cleanup}"),
+        });
+    }
+    Ok(package)
+}
+
+fn copy_runtime(evidence: &BuildEvidence, out_dir: &Path) -> Result<(), String> {
+    for (path, digest) in &evidence.runtime_files {
+        let relative = path
+            .strip_prefix(RUNTIME_PREFIX)
+            .ok_or("Build evidence has a non-runtime path.")?;
+        let source = evidence.runtime_dir.join(relative);
+        if !file_metadata(&source)?.is_file() {
+            return Err("Runtime entry is no longer a regular file.".into());
+        }
+        let output = out_dir.join(path);
+        let parent = output
+            .parent()
+            .ok_or("Runtime file has no package parent.")?;
+        fs::create_dir_all(parent)
+            .map_err(|error| format!("Cannot create package subdirectory: {error}"))?;
+        fs::copy(source, &output).map_err(|error| format!("Cannot copy runtime file: {error}"))?;
+        if hash_file(&output)? != *digest {
+            return Err(format!("Runtime file changed while packaging: {path:?}."));
+        }
+    }
+    Ok(())
+}
+
+fn runtime_inventory(dir: &Path) -> Result<BTreeMap<String, String>, String> {
+    ensure_directory(dir)?;
+    Ok(inventory_tree(dir, None)?
+        .into_iter()
+        .map(|(path, hash)| (format!("{RUNTIME_PREFIX}{path}"), hash))
+        .collect())
+}
+
+pub fn assert_not_production_approved(_pkg: &UnsignedDevelopmentPackage) -> Result<(), String> {
+    Err("SignatureFailed: unsigned development packages cannot qualify for production.".into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::build::checkpoint::create_checkpoint;
+
+    fn build_request(root: &Path) -> Result<BuildRequest, String> {
+        let runtime_dir = root.join("runtime files");
+        fs::create_dir(&runtime_dir).map_err(|error| error.to_string())?;
+        fs::write(runtime_dir.join("chrome"), b"test-only runtime")
+            .map_err(|error| error.to_string())?;
+        fs::write(runtime_dir.join("LICENSE"), b"test-only notice")
+            .map_err(|error| error.to_string())?;
+        let checkpoint = root.join("checkpoint");
+        fs::create_dir(&checkpoint).map_err(|error| error.to_string())?;
+        fs::write(checkpoint.join("stage-result"), b"test-only stage")
+            .map_err(|error| error.to_string())?;
+        let target = BuildTarget::LinuxX8664;
+        let input_key = BuildInputKey(format!("sha256:{}", "a".repeat(64)));
+        create_checkpoint(&checkpoint, target, &input_key, 1, 1, true)?;
+        Ok(BuildRequest {
+            target,
+            input_key,
+            upstream_version: "123.4.5.6".to_owned(),
+            git_revision: "b".repeat(40),
+            total_stages: 1,
+            checkpoint_dirs: vec![checkpoint],
+            runtime_dir,
+            entrypoint_relpath: "runtime/chrome".to_owned(),
+            source_lock_sha256: "c".repeat(64),
+            notice_paths: vec!["runtime/LICENSE".to_owned()],
+        })
+    }
+
+    #[test]
+    fn packages_only_as_unsigned_dev_with_canonical_runtime_digest()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let tmp = tempfile::tempdir()?;
+        let request = build_request(tmp.path())?;
+        let evidence = build_engine(&request)?;
+        let out = tmp.path().join("portable package");
+        let package = package_engine(&evidence, &out)?;
+        assert_eq!(
+            package.verification_policy,
+            VerificationPolicy::UnsignedDevelopment
+        );
+        assert_eq!(package.development_channel, "dev-unsigned");
+        assert!(assert_not_production_approved(&package).is_err());
+        assert!(out.join("package-manifest.json").is_file());
+        assert_eq!(fs::read(out.join("runtime/chrome"))?, b"test-only runtime");
+        let mut digest_input = String::new();
+        for path in ["runtime/LICENSE", "runtime/chrome"] {
+            use std::fmt::Write as _;
+            let sha = hex::encode(Sha256::digest(fs::read(out.join(path))?));
+            assert_eq!(package.runtime_files.get(path), Some(&sha));
+            writeln!(digest_input, "{path}\t{sha}")?;
+        }
+        assert_eq!(
+            package.package_digest,
+            PackageDigest::from_bytes(digest_input.as_bytes())
+        );
+        assert!(package_engine(&evidence, &out).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn rejects_unverified_stage_and_tampered_runtime() -> Result<(), Box<dyn std::error::Error>> {
+        let tmp = tempfile::tempdir()?;
+        let mut request = build_request(tmp.path())?;
+        request.total_stages = 2;
+        assert!(build_engine(&request).is_err());
+        request.total_stages = 1;
+        let evidence = build_engine(&request)?;
+        fs::write(request.runtime_dir.join("chrome"), b"test-only runtimE")?;
+        let out = tmp.path().join("package");
+        assert!(package_engine(&evidence, &out).is_err());
+        assert!(!out.exists());
+        let Some(stage) = request.checkpoint_dirs.first() else {
+            return Err("missing fixture stage".into());
+        };
+        fs::write(stage.join("stage-result"), b"test-only stagE")?;
+        assert!(build_engine(&request).is_err());
+        Ok(())
+    }
+}

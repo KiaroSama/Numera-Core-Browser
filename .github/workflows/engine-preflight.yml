@@ -1,0 +1,105 @@
+name: Engine Preflight
+
+"on":
+  workflow_dispatch:
+    inputs:
+      cleanup_runner:
+        description: Remove allowlisted unused SDKs and caches before measuring again
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  preflight:
+    name: Measure builder (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        include:
+          - os: ubuntu-latest
+            target: linux_x86_64
+          - os: windows-latest
+            target: windows_x86_64
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      BUILD_TARGET: ${{ matrix.target }}
+      CLEANUP_RUNNER: ${{ inputs.cleanup_runner }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Measure disk before and after optional cleanup
+        id: disk
+        run: |
+          function Get-FreeMiB {
+            if ($IsWindows) {
+              $drive = [System.IO.DriveInfo]::new([System.IO.Path]::GetPathRoot($env:RUNNER_TEMP))
+              return [long][Math]::Floor($drive.AvailableFreeSpace / 1MB)
+            }
+            $free = df -k --output=avail -- $env:RUNNER_TEMP
+            if ($LASTEXITCODE -ne 0 -or $free.Count -ne 2) { throw 'Could not measure runner disk space.' }
+            return [long][Math]::Floor([long]$free[1].Trim() / 1KB)
+          }
+
+          $before = Get-FreeMiB
+          Write-Host "Free disk before cleanup: $before MiB"
+          if ($env:CLEANUP_RUNNER -eq 'true') {
+            if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Cleanup requires a GitHub-hosted runner.' }
+            if ($IsWindows) {
+              # Remove Android download caches only; keep installed Windows SDKs, Visual Studio, and Rust.
+              $cachePaths = @(
+                (Join-Path $env:USERPROFILE '.android/cache'),
+                (Join-Path $env:TEMP 'AndroidSdkDownloads'),
+                (Join-Path ${env:ProgramFiles(x86)} 'Android/android-sdk/.temp')
+              )
+              foreach ($path in $cachePaths) {
+                if (Test-Path -LiteralPath $path -PathType Container) {
+                  Remove-Item -LiteralPath $path -Recurse -Force -ErrorAction Stop
+                }
+              }
+            } else {
+              sudo -n rm -rf --one-file-system -- /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+              if ($LASTEXITCODE -ne 0) { throw 'Could not remove the allowlisted Linux SDKs.' }
+            }
+          }
+          $after = Get-FreeMiB
+          Write-Host "Free disk after cleanup step: $after MiB"
+          "before=$before" >> $env:GITHUB_OUTPUT
+      - name: Read the pinned Rust channel
+        id: rust
+        run: |
+          $pin = @(Select-String -LiteralPath rust-toolchain.toml -Pattern '^\s*channel\s*=\s*"([0-9]+\.[0-9]+\.[0-9]+)"\s*(?:#.*)?$')
+          if ($pin.Count -ne 1) { throw 'rust-toolchain.toml must pin one exact Rust version.' }
+          "channel=$($pin[0].Matches[0].Groups[1].Value)" >> $env:GITHUB_OUTPUT
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
+        with:
+          toolchain: ${{ steps.rust.outputs.channel }}
+      - name: Collect and print preflight report
+        env:
+          FREE_DISK_BEFORE_MIB: ${{ steps.disk.outputs.before }}
+          RUNNER_LABEL: ${{ matrix.os }}
+        run: |
+          $work = Join-Path $env:RUNNER_TEMP 'numera-engine-preflight'
+          New-Item -ItemType Directory -Path $work -Force > $null
+          cargo run --locked -p xtask -- engine-preflight --target $env:BUILD_TARGET --work-dir $work --output preflight-report.json --free-disk-before-cleanup-mib $env:FREE_DISK_BEFORE_MIB
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $json = Get-Content -LiteralPath preflight-report.json -Raw
+          $report = $json | ConvertFrom-Json
+          if ($report.feasible -isnot [bool]) { throw 'Preflight JSON has no boolean feasibility result.' }
+          Move-Item -LiteralPath preflight-report.json -Destination "preflight-report-$env:RUNNER_LABEL.json"
+          @('```json', $json.TrimEnd(), '```') >> $env:GITHUB_STEP_SUMMARY
+      - name: Upload preflight report
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: preflight-report-${{ matrix.os }}.json
+          path: preflight-report-${{ matrix.os }}.json
+          archive: false
+          if-no-files-found: error
+          retention-days: 14

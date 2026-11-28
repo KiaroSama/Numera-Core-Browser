@@ -1,0 +1,46 @@
+{
+  "schema_version": 1,
+  "engine_family": "chromium",
+  "depot_tools": {
+    "repo_url": "https://chromium.googlesource.com/chromium/tools/depot_tools.git",
+    "revision": "2e69d2953ddf4a4c671c701773991ff68475db00"
+  },
+  "targets": {
+    "windows_x86_64": {
+      "upstream_version": "159.0.8154.34",
+      "milestone": 159,
+      "branch_position": 1739869,
+      "git_revision": "4deb883708d3d25100c5aac2148aafc95dae95ac",
+      "tarball_url": "https://commondatastorage.googleapis.com/chromium-browser-official/chromium-159.0.8154.34-lite.tar.xz",
+      "tarball_sha256": "94f39ec2a1d30b8c63d77501c095f90fbaeb466eb889d0e1eccf0f39462a742f",
+      "tarball_sha512": "5b94b46f5ff1cb81ef18b5dbed8526b6c3ebae200943e6b7559fa8dc2e966523a6e0650944807c0a92e4ee1aa656941635caf7347e6592a35f896210efd1f890",
+      "component_revisions": {
+        "v8": "4593f4dc1e9b7c400645778417f394ba6d52f64b",
+        "angle": "0f0b90f0b5bf61cc630870d5d4bf0c07d906e975",
+        "skia": "8a65fa27c104d1bb5a58df5ec3e0c1655053fcf6",
+        "dawn": "69bfa246b5d7369f73c807d37648e25370f4db40",
+        "devtools": "3d48567555b6795967c376050698efe2bf4f0f98",
+        "webrtc": "a9a462f4232b49f63ed3b22b0ff57725c82625ec"
+      },
+      "build_config_path": "engines/chromium/build/windows.toml"
+    },
+    "linux_x86_64": {
+      "upstream_version": "158.0.8127.88",
+      "milestone": 158,
+      "branch_position": 1727472,
+      "git_revision": "0cefb18236a23db1ebb6b2bc040fbbaf8cbe759e",
+      "tarball_url": "https://commondatastorage.googleapis.com/chromium-browser-official/chromium-158.0.8127.88-lite.tar.xz",
+      "tarball_sha256": "76f5aa94996e31a59b9aa01944c5bdc181043ff58553aff572f9d5750acd326d",
+      "tarball_sha512": "4217717e03cb9e0f12ba0379af302c430ce2eb41788ae1380d5fb7bad4388359c6c748a9b229344ab34af81481048b762e4a4197125480c8a39ae8c5fc85619c",
+      "component_revisions": {
+        "v8": "b601a2347f005e8bfadd32f285df97ffba5cf1bd",
+        "angle": "1f6526a566c27c7c33aa73a78517450a4a2a1714",
+        "skia": "3279352fdf1fbbd01a6dd024a52d3f178a6d5f07",
+        "dawn": "6e24542436a3ef58d4a1110f01712da9afbff3e3",
+        "devtools": "047c90eca37c7170d826d72245d5df9281989cf3",
+        "webrtc": "fb1c41a93d92d4188f068f437d80ef2c4b50c3a9"
+      },
+      "build_config_path": "engines/chromium/build/linux.toml"
+    }
+  }
+}

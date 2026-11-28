@@ -1,0 +1,195 @@
+name: Chromium Source Build
+
+"on":
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Chromium build target
+        type: choice
+        required: true
+        options: [linux_x86_64, windows_x86_64]
+      mode:
+        description: Verify source archives or run a bounded build stage
+        type: choice
+        required: true
+        options: [acquire-and-verify, stage-build]
+        default: acquire-and-verify
+      stage_index:
+        description: Stage index from the selected target's build configuration
+        type: string
+        default: '1'
+      cold_bootstrap:
+        description: Start without reusing an earlier checkpoint
+        type: boolean
+        default: true
+      prior_checkpoint_run_id:
+        description: GitHub Actions run ID containing the previous stage checkpoint for this target
+        type: string
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: chromium-source-${{ inputs.target }}-${{ github.run_id }}-${{ github.run_attempt }}
+  cancel-in-progress: false
+
+jobs:
+  chromium:
+    name: Chromium ${{ inputs.mode }} (${{ inputs.target }})
+    runs-on: ${{ inputs.target == 'linux_x86_64' && 'ubuntu-latest' || 'windows-latest' }}
+    timeout-minutes: 340
+    permissions:
+      contents: read
+      actions: read
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      BUILD_TARGET: ${{ inputs.target }}
+      BUILD_MODE: ${{ inputs.mode }}
+      STAGE_INDEX: ${{ inputs.stage_index }}
+      COLD_BOOTSTRAP: ${{ inputs.cold_bootstrap }}
+      PRIOR_CHECKPOINT_RUN_ID: ${{ inputs.prior_checkpoint_run_id }}
+    steps:
+      - name: Validate dispatch and prepare the build directory
+        id: prepare
+        run: |
+          if ($env:BUILD_TARGET -cnotin @('linux_x86_64', 'windows_x86_64')) { throw 'Unsupported Chromium build target.' }
+          if ($env:BUILD_MODE -cnotin @('acquire-and-verify', 'stage-build')) { throw 'Unsupported Chromium build mode.' }
+          if ($env:STAGE_INDEX -cnotmatch '\A(?:[1-9]|1[0-2])\z') { throw 'Stage index must be an integer from 1 to 12.' }
+          if ($env:COLD_BOOTSTRAP -ne 'true' -and $env:PRIOR_CHECKPOINT_RUN_ID -cnotmatch '\A[1-9][0-9]{0,19}\z') {
+            throw 'A non-cold build requires a numeric prior_checkpoint_run_id.'
+          }
+          $work = Join-Path $env:RUNNER_TEMP 'numera-chromium'
+          if ($work -match '\s') { throw 'Chromium requires a build directory without spaces.' }
+          New-Item -ItemType Directory -Path $work > $null
+          "work=$work" >> $env:GITHUB_OUTPUT
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Measure disk before and after cleanup
+        id: disk
+        run: |
+          function Get-FreeMiB {
+            if ($IsWindows) {
+              $drive = [System.IO.DriveInfo]::new([System.IO.Path]::GetPathRoot($env:RUNNER_TEMP))
+              return [long][Math]::Floor($drive.AvailableFreeSpace / 1MB)
+            }
+            $free = df -k --output=avail -- $env:RUNNER_TEMP
+            if ($LASTEXITCODE -ne 0 -or $free.Count -ne 2) { throw 'Could not measure runner disk space.' }
+            return [long][Math]::Floor([long]$free[1].Trim() / 1KB)
+          }
+
+          $before = Get-FreeMiB
+          Write-Host "Free disk before cleanup: $before MiB"
+          if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Cleanup requires a GitHub-hosted runner.' }
+          if ($IsWindows) {
+            # Remove Android download caches only; keep installed Windows SDKs, Visual Studio, and Rust.
+            $cachePaths = @(
+              (Join-Path $env:USERPROFILE '.android/cache'),
+              (Join-Path $env:TEMP 'AndroidSdkDownloads'),
+              (Join-Path ${env:ProgramFiles(x86)} 'Android/android-sdk/.temp')
+            )
+            foreach ($path in $cachePaths) {
+              if (Test-Path -LiteralPath $path -PathType Container) {
+                Remove-Item -LiteralPath $path -Recurse -Force -ErrorAction Stop
+              }
+            }
+          } else {
+            sudo -n rm -rf --one-file-system -- /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+            if ($LASTEXITCODE -ne 0) { throw 'Could not remove the allowlisted Linux SDKs.' }
+          }
+          $after = Get-FreeMiB
+          Write-Host "Free disk after cleanup step: $after MiB"
+          "before=$before" >> $env:GITHUB_OUTPUT
+      - name: Read the pinned Rust channel
+        id: rust
+        run: |
+          $pin = @(Select-String -LiteralPath rust-toolchain.toml -Pattern '^\s*channel\s*=\s*"([0-9]+\.[0-9]+\.[0-9]+)"\s*(?:#.*)?$')
+          if ($pin.Count -ne 1) { throw 'rust-toolchain.toml must pin one exact Rust version.' }
+          "channel=$($pin[0].Matches[0].Groups[1].Value)" >> $env:GITHUB_OUTPUT
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
+        with:
+          toolchain: ${{ steps.rust.outputs.channel }}
+      - name: Check contracts and Chromium manifests
+        run: cargo run --locked -p xtask -- contracts-check
+      - name: Measure builder and check stage feasibility
+        id: preflight
+        env:
+          CHROMIUM_WORK: ${{ steps.prepare.outputs.work }}
+          FREE_DISK_BEFORE_MIB: ${{ steps.disk.outputs.before }}
+        run: |
+          $output = Join-Path $env:CHROMIUM_WORK 'preflight-report.json'
+          cargo run --locked -p xtask -- engine-preflight --target $env:BUILD_TARGET --work-dir $env:CHROMIUM_WORK --output $output --free-disk-before-cleanup-mib $env:FREE_DISK_BEFORE_MIB
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "report=$output" >> $env:GITHUB_OUTPUT
+          $report = Get-Content -LiteralPath $output -Raw | ConvertFrom-Json
+          if ($report.feasible -isnot [bool]) { throw 'Preflight JSON has no boolean feasibility result.' }
+          if ($env:BUILD_MODE -eq 'stage-build' -and -not $report.feasible) {
+            throw 'The runner did not meet Chromium build requirements. See the preflight report.'
+          }
+      - name: Download the prior checkpoint for this target
+        if: ${{ !inputs.cold_bootstrap }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: chromium-checkpoints-${{ inputs.target }}
+          path: ${{ steps.prepare.outputs.work }}/checkpoints/
+          run-id: ${{ inputs.prior_checkpoint_run_id }}
+          github-token: ${{ github.token }}
+          digest-mismatch: error
+      - name: Run Chromium source pipeline
+        id: build
+        timeout-minutes: 300
+        env:
+          CHROMIUM_WORK: ${{ steps.prepare.outputs.work }}
+        run: |
+          $output = Join-Path $env:CHROMIUM_WORK 'build-evidence.json'
+          $buildArgs = @('--target', $env:BUILD_TARGET, '--mode', $env:BUILD_MODE, '--stage-index',
+                         $env:STAGE_INDEX, '--work-dir', $env:CHROMIUM_WORK, '--output', $output)
+          if ($env:COLD_BOOTSTRAP -eq 'true') { $buildArgs += '--cold-bootstrap' }
+          cargo run --locked -p xtask -- engine-build @buildArgs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $null = Get-Content -LiteralPath $output -Raw | ConvertFrom-Json
+          $manifest = Join-Path $env:CHROMIUM_WORK 'package/package-manifest.json'
+          if (Test-Path -LiteralPath $manifest -PathType Leaf) {
+            $package = Get-Content -LiteralPath $manifest -Raw | ConvertFrom-Json
+            if ($package.verification_policy -cne 'unsigned_development' -or $package.development_channel -cne 'dev-unsigned') {
+              throw 'Refusing to upload a package without the unsigned development policy.'
+            }
+            'package=true' >> $env:GITHUB_OUTPUT
+          }
+          $checkpoint = Join-Path $env:CHROMIUM_WORK "checkpoints/stage-$env:STAGE_INDEX/checkpoint-manifest.json"
+          if (Test-Path -LiteralPath $checkpoint -PathType Leaf) {
+            'checkpoints=true' >> $env:GITHUB_OUTPUT
+          }
+      - name: Upload development build evidence
+        if: ${{ !cancelled() && steps.preflight.outputs.report != '' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: chromium-dev-unsigned-evidence-${{ inputs.target }}-${{ inputs.mode }}-${{ github.run_attempt }}
+          path: |
+            ${{ steps.preflight.outputs.report }}
+            ${{ steps.prepare.outputs.work }}/build-evidence.json
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload verified stage checkpoints
+        if: ${{ success() && steps.build.outputs.checkpoints == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: chromium-checkpoints-${{ inputs.target }}
+          path: ${{ steps.prepare.outputs.work }}/checkpoints/
+          overwrite: true
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload dev-unsigned package
+        if: ${{ success() && steps.build.outputs.package == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: chromium-dev-unsigned-package-${{ inputs.target }}-${{ github.run_attempt }}
+          path: ${{ steps.prepare.outputs.work }}/package/
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14

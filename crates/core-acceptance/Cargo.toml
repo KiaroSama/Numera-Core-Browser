@@ -10,5 +10,15 @@ publish.workspace = true
 core-domain.workspace = true
 core-contracts.workspace = true
 
+[dev-dependencies]
+hex.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tempfile.workspace = true
+
+[[test]]
+name = "chromium_smoke"
+path = "../../tests/native/chromium_smoke.rs"
+
 [lints]
 workspace = true

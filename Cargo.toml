@@ -27,6 +27,7 @@ serde_json = "1.0.154"
 sha2 = "0.11.2"
 tempfile = "3.27.0"
 thiserror = "2.0.21"
+toml = "1.2.3"
 uuid = { version = "1.29.3", features = ["v4", "v7", "serde"] }
 
 core-domain = { path = "crates/core-domain" }
