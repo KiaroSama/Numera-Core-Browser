@@ -1,0 +1,309 @@
+name: Release Acceptance
+
+"on":
+  workflow_dispatch:
+    inputs:
+      version:
+        type: string
+        default: "0.1.0"
+      publish_release:
+        type: boolean
+        default: false
+      release_tag:
+        type: string
+        default: ""
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    defaults:
+      run:
+        shell: pwsh
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Read the pinned Rust channel
+        id: rust
+        run: |
+          $pin = @(Select-String -LiteralPath rust-toolchain.toml -Pattern '^\s*channel\s*=\s*"([0-9]+\.[0-9]+\.[0-9]+)"\s*(?:#.*)?$')
+          if ($pin.Count -ne 1) { throw 'rust-toolchain.toml must pin one exact Rust version.' }
+          "channel=$($pin[0].Matches[0].Groups[1].Value)" >> $env:GITHUB_OUTPUT
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
+        with:
+          toolchain: ${{ steps.rust.outputs.channel }}
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: false
+      - name: Resolve package version
+        id: version
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          $version = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME -creplace '^v', '' } else { $env:INPUT_VERSION }
+          if ($version -cnotmatch '^[0-9]+\.[0-9]+\.[0-9]+$') { throw 'Expected a numeric major.minor.patch version.' }
+          "version=$version" >> $env:GITHUB_OUTPUT
+      - name: Install WiX
+        run: |
+          dotnet tool install --global wix --version 5.0.2
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          (Join-Path $env:USERPROFILE '.dotnet/tools') >> $env:GITHUB_PATH
+      - name: Build Windows binaries
+        run: cargo build --release --locked -p core-cli --bin numera-core -p core-daemon --bin numera-core-daemon -p core-engine-host --bin numera-core-engine-host -p core-gui --bin numera-core-gui -p core-uninstaller --bin uninstall
+      - name: Package Windows binaries
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          pwsh -NoProfile -File packaging/windows/package-windows.ps1 -BinDir target/release -OutputDir dist/windows-x64 -Version $env:VERSION
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not (Test-Path -LiteralPath "dist/windows-x64/numera-core-$env:VERSION-windows-x64.msi" -PathType Leaf)) { throw 'Windows packaging did not produce an MSI.' }
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: dist/windows-x64/*
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: numera-core-windows-x64
+          path: dist/windows-x64
+          if-no-files-found: error
+
+  build-linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Read the pinned Rust channel
+        id: rust
+        shell: pwsh
+        run: |
+          $pin = @(Select-String -LiteralPath rust-toolchain.toml -Pattern '^\s*channel\s*=\s*"([0-9]+\.[0-9]+\.[0-9]+)"\s*(?:#.*)?$')
+          if ($pin.Count -ne 1) { throw 'rust-toolchain.toml must pin one exact Rust version.' }
+          "channel=$($pin[0].Matches[0].Groups[1].Value)" >> $env:GITHUB_OUTPUT
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
+        with:
+          toolchain: ${{ steps.rust.outputs.channel }}
+      - name: Install Linux GUI build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libxkbcommon-dev
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: false
+      - name: Build Linux binaries
+        run: cargo build --release --locked -p core-cli --bin numera-core -p core-daemon --bin numera-core-daemon -p core-engine-host --bin numera-core-engine-host -p core-gui --bin numera-core-gui
+      - name: Resolve version and package Linux binaries
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          VERSION="$INPUT_VERSION"
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then VERSION="${GITHUB_REF_NAME#v}"; fi
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            printf 'Expected a numeric major.minor.patch version.\n' >&2
+            exit 1
+          fi
+          bash packaging/linux/package-linux.sh --bin-dir target/release --out-dir dist/linux-x64 --version "$VERSION"
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: dist/linux-x64/*
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: numera-core-linux-x64
+          path: dist/linux-x64
+          if-no-files-found: error
+
+  acceptance-gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Read the pinned Rust channel
+        id: rust
+        shell: pwsh
+        run: |
+          $pin = @(Select-String -LiteralPath rust-toolchain.toml -Pattern '^\s*channel\s*=\s*"([0-9]+\.[0-9]+\.[0-9]+)"\s*(?:#.*)?$')
+          if ($pin.Count -ne 1) { throw 'rust-toolchain.toml must pin one exact Rust version.' }
+          "channel=$($pin[0].Matches[0].Groups[1].Value)" >> $env:GITHUB_OUTPUT
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
+        with:
+          toolchain: ${{ steps.rust.outputs.channel }}
+      - name: Install Linux GUI build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libxkbcommon-dev
+      - name: Collect acceptance evidence
+        run: |
+          cargo run --locked -p xtask -- contracts-check
+          cargo run --locked -p xtask -- acceptance-check --output dist/acceptance/summary.json
+          cargo run --locked -p xtask -- benchmark --measure-control-plane --output dist/acceptance/benchmark.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: acceptance-evidence
+          path: dist/acceptance
+          if-no-files-found: error
+
+  sign-and-publish:
+    needs: [build-windows, build-linux, acceptance-gate]
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish_release == true)
+    runs-on: windows-latest
+    timeout-minutes: 30
+    environment: numera-signing
+    permissions:
+      contents: write
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Resolve release tag
+        id: release
+        env:
+          VERSION: ${{ needs.build-windows.outputs.version }}
+          REQUESTED_TAG: ${{ inputs.release_tag }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "v$env:VERSION"
+          if ($env:VERSION -cnotmatch '^[0-9]+\.[0-9]+\.[0-9]+$') { throw 'Invalid build version.' }
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -cne $tag) { throw 'Event tag does not match the build version.' }
+          if ($env:REQUESTED_TAG -and $env:REQUESTED_TAG -cne $tag) { throw 'Requested release tag does not match the build version.' }
+          $refs = @(gh api "repos/$env:GITHUB_REPOSITORY/git/matching-refs/tags/$tag") | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0) { throw 'Unable to validate the release tag.' }
+          $existing = $refs | Where-Object { $_.ref -ceq "refs/tags/$tag" }
+          if ($existing) {
+            $commit = gh api "repos/$env:GITHUB_REPOSITORY/commits/$tag" --jq .sha
+            if ($LASTEXITCODE -ne 0 -or $commit -cne $env:GITHUB_SHA) { throw 'Release tag is not bound to this build commit.' }
+          }
+          "tag=$tag" >> $env:GITHUB_OUTPUT
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6bd33ac0654aef8333 # v8.0.2
+        with:
+          name: numera-core-windows-x64
+          path: incoming/windows
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6bd33ac0654aef8333 # v8.0.2
+        with:
+          name: numera-core-linux-x64
+          path: incoming/linux
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6bd33ac0654aef8333 # v8.0.2
+        with:
+          name: acceptance-evidence
+          path: incoming/acceptance
+      - name: Require protected signing credentials
+        env:
+          SIGNING_CERT_PFX_B64: ${{ secrets.SIGNING_CERT_PFX_B64 }}
+          SIGNING_CERT_PASSWORD: ${{ secrets.SIGNING_CERT_PASSWORD }}
+        run: |
+          if (-not $env:SIGNING_CERT_PFX_B64 -or -not $env:SIGNING_CERT_PASSWORD) {
+            throw 'Provision SIGNING_CERT_PFX_B64 and SIGNING_CERT_PASSWORD in the protected numera-signing GitHub environment before publishing signed releases.'
+          }
+      - name: Install WiX
+        run: |
+          dotnet tool install --global wix --version 5.0.2
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          (Join-Path $env:USERPROFILE '.dotnet/tools') >> $env:GITHUB_PATH
+      - name: Sign and verify release files
+        env:
+          VERSION: ${{ needs.build-windows.outputs.version }}
+          SIGNING_CERT_PFX_B64: ${{ secrets.SIGNING_CERT_PFX_B64 }}
+          SIGNING_CERT_PASSWORD: ${{ secrets.SIGNING_CERT_PASSWORD }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tools = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits/10/bin'
+          $signtool = Get-ChildItem -LiteralPath $tools -Directory | Sort-Object Name -Descending |
+            ForEach-Object { Join-Path $_.FullName 'x64/signtool.exe' } |
+            Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
+          if (-not $signtool) { throw 'The Windows SDK SignTool executable is missing.' }
+          $scratch = Join-Path $env:RUNNER_TEMP ('numera-sign-' + [guid]::NewGuid().ToString('N'))
+          $null = New-Item -Type Directory -Path $scratch
+          $cert = $null
+          try {
+            $pfx = Join-Path $scratch 'publisher.pfx'
+            $bytes = [Convert]::FromBase64String($env:SIGNING_CERT_PFX_B64)
+            try { [IO.File]::WriteAllBytes($pfx, $bytes) } finally { [Array]::Clear($bytes) }
+            $password = ConvertTo-SecureString $env:SIGNING_CERT_PASSWORD -AsPlainText -Force
+            Remove-Item Env:SIGNING_CERT_PFX_B64, Env:SIGNING_CERT_PASSWORD
+            $cert = @(Import-PfxCertificate -FilePath $pfx -Password $password -CertStoreLocation Cert:\CurrentUser\My | Where-Object HasPrivateKey) | Select-Object -First 1
+            if (-not $cert) { throw 'The protected certificate has no private signing key.' }
+            Remove-Item -LiteralPath $pfx -Force
+            function Sign-Authenticode([string] $path) {
+              & $signtool sign /sha1 $cert.Thumbprint /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 $path
+              if ($LASTEXITCODE -ne 0) { throw "Authenticode signing failed: $path" }
+              & $signtool verify /pa /tw $path
+              if ($LASTEXITCODE -ne 0) { throw "Authenticode verification failed: $path" }
+            }
+            $base = "numera-core-$env:VERSION-windows-x64"
+            $bin = Join-Path $scratch 'bin'
+            Expand-Archive -LiteralPath "incoming/windows/$base.zip" -DestinationPath $bin
+            foreach ($exe in @('numera-core.exe', 'numera-core-daemon.exe', 'numera-core-engine-host.exe', 'numera-core-gui.exe', 'uninstall.exe')) {
+              Sign-Authenticode (Join-Path $bin $exe)
+            }
+            $windows = Join-Path $scratch 'windows'
+            & packaging/windows/package-windows.ps1 -BinDir $bin -OutputDir $windows -Version $env:VERSION
+            if (-not (Test-Path -LiteralPath "$windows/$base.msi" -PathType Leaf)) { throw 'Signed installer inputs did not produce an MSI.' }
+            Sign-Authenticode "$windows/$base.msi"
+            $null = New-Item -Type Directory -Path publish
+            Copy-Item -LiteralPath "$windows/$base.zip", "$windows/$base.msi" -Destination publish
+            $linux = Get-Content -Raw -LiteralPath incoming/linux/package-manifest.json | ConvertFrom-Json
+            if ($linux.version -cne $env:VERSION -or $linux.platform -cne 'linux_x86_64' -or 'numera-core-cli-linux-x86_64.tar.gz' -cnotin $linux.artifacts) { throw 'Invalid Linux package manifest.' }
+            foreach ($name in $linux.artifacts) {
+              if ($name -cnotmatch '^(?:numera-core-cli-linux-x86_64\.tar\.gz|numera-core_[0-9.]+_amd64\.deb|NumeraCoreBrowser-[0-9.]+-x86_64\.AppImage)$') { throw 'Unexpected Linux package filename.' }
+              Copy-Item -LiteralPath "incoming/linux/$name" -Destination publish
+            }
+            Copy-Item -LiteralPath incoming/acceptance/summary.json, incoming/acceptance/benchmark.json -Destination publish
+            Export-Certificate -Cert $cert -FilePath publish/publisher.cer | Out-Null
+            $files = @(Get-ChildItem -LiteralPath publish -File | Sort-Object Name)
+            $sums = foreach ($file in $files) { "$((Get-FileHash -Algorithm SHA256 -LiteralPath $file.FullName).Hash.ToLowerInvariant())  $($file.Name)" }
+            Set-Content -LiteralPath publish/sha256sums.txt -Value $sums -Encoding utf8NoBOM
+            Add-Type -AssemblyName System.Security.Cryptography.Pkcs
+            $signer = [Security.Cryptography.Pkcs.CmsSigner]::new($cert)
+            $signer.DigestAlgorithm = [Security.Cryptography.Oid]::new('2.16.840.1.101.3.4.2.1')
+            foreach ($file in ($files + @(Get-Item -LiteralPath publish/sha256sums.txt))) {
+              $data = [IO.File]::ReadAllBytes($file.FullName)
+              $cms = [Security.Cryptography.Pkcs.SignedCms]::new([Security.Cryptography.Pkcs.ContentInfo]::new($data), $true)
+              $cms.ComputeSignature($signer, $true)
+              $signature = $cms.Encode()
+              $verification = [Security.Cryptography.Pkcs.SignedCms]::new([Security.Cryptography.Pkcs.ContentInfo]::new($data), $true)
+              $verification.Decode($signature)
+              $verification.CheckSignature($true)
+              if ($verification.SignerInfos[0].Certificate.Thumbprint -cne $cert.Thumbprint) { throw 'Detached signature used an unexpected publisher.' }
+              $data[0] = $data[0] -bxor 1
+              $tampered = [Security.Cryptography.Pkcs.SignedCms]::new([Security.Cryptography.Pkcs.ContentInfo]::new($data), $true)
+              $tampered.Decode($signature)
+              $rejected = $false
+              try { $tampered.CheckSignature($true) } catch [Security.Cryptography.CryptographicException] { $rejected = $true }
+              if (-not $rejected) { throw 'Detached signature accepted a modified file.' }
+              [IO.File]::WriteAllBytes("$($file.FullName).sig", $signature)
+            }
+          } finally {
+            try {
+              if ($cert) { Remove-Item -LiteralPath "Cert:\CurrentUser\My\$($cert.Thumbprint)" -DeleteKey -ErrorAction Stop }
+            } finally {
+              Remove-Item -LiteralPath $scratch -Recurse -Force
+            }
+          }
+      - uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
+        with:
+          tag_name: ${{ steps.release.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          files: publish/*
+          fail_on_unmatched_files: true

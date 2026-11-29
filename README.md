@@ -20,7 +20,7 @@
 
 </div>
 
-Numera Core Browser is a Rust workspace for running browser sessions standalone or on behalf of Numera Browser Manager. Phases G01 through G10 implement the NCB-2 contract and checksummed conformance bundle, the headless `numera-core` CLI and standalone component installer (`install`, `repair`, `uninstall`, `media-inventory`), pinned Chromium and Firefox `161.0` source build manifests and preflight tooling, exclusive profile locking, per-profile `numera-core-engine-host` workers, a SQLite-journaled local daemon (`numera-core-daemon`) with principal role isolation and an authenticated loopback automation broker, the typed `core-client` transport, deterministic per-profile identity derivation and truthful GPU reporting (`core-identity`), fail-closed proxy policy and zeroized credentials with a loopback session relay (`core-network`), independent `engine-chromium` and `engine-firefox` adapters with format isolation (`chromium-v1` vs `firefox-v1`), the provenance-backed `devices/catalog-v1.json` mobile simulation catalog (`docs/device-compatibility.md`), the TUF `v1.0.37` Ed25519 verified updater (`core-updater`) with root rotation, copy-first native profile upgrades, and 6-hour upstream release observation (`.github/workflows/upstream-watch.yml`), the pure-Rust `iced 0.14.0` launcher (`apps/core-gui`) aligned with the Numera Browser Ink-Violet dark and light theme tokens (`contracts/ncb-2/theme-tokens-v1.json`), Windows PE logo embedding (`embed-resource 3.0.12`), the pure-Rust Windows `uninstall.exe` (`apps/core-uninstaller`), and Windows WiX MSI and Linux `.deb`/AppImage packaging (`packaging/`). Phase G11 (release acceptance matrix, benchmarks, and final signed-release workflow) remains in progress. This revision does not ship prebuilt Chromium or Firefox browser binaries or signed installers.
+Numera Core Browser is a Rust workspace for running browser sessions standalone or on behalf of Numera Browser Manager. Phases G01 through G11 implement the NCB-2 contract and checksummed conformance bundle, the headless `numera-core` CLI and standalone component installer (`install`, `repair`, `uninstall`, `media-inventory`), pinned Chromium and Firefox `161.0` source build manifests and preflight tooling, exclusive profile locking, per-profile `numera-core-engine-host` workers, a SQLite-journaled local daemon (`numera-core-daemon`) with principal role isolation and an authenticated loopback automation broker, the typed `core-client` transport, deterministic per-profile identity derivation and truthful GPU reporting (`core-identity`), fail-closed proxy policy and zeroized credentials with a loopback session relay (`core-network`), independent `engine-chromium` and `engine-firefox` adapters with format isolation (`chromium-v1` vs `firefox-v1`), the provenance-backed `devices/catalog-v1.json` mobile simulation catalog (`docs/device-compatibility.md`), the TUF `v1.0.37` Ed25519 verified updater (`core-updater`) with root rotation, copy-first native profile upgrades, and 6-hour upstream release observation (`.github/workflows/upstream-watch.yml`), the pure-Rust `iced 0.14.0` launcher (`apps/core-gui`) aligned with the Numera Browser Ink-Violet dark and light theme tokens (`contracts/ncb-2/theme-tokens-v1.json`), Windows PE logo embedding (`embed-resource 3.0.12`), the pure-Rust Windows `uninstall.exe` (`apps/core-uninstaller`), Windows WiX MSI and Linux `.deb`/AppImage packaging (`packaging/`), the release acceptance matrix and report (`docs/acceptance/`), raw benchmark workloads (`tests/performance/workloads.json`), adversarial security boundary tests (`tests/security/adversarial.rs`), the Manager integration guide (`docs/manager-integration.md`), and the GitHub Actions release and protected `numera-signing` workflow (`.github/workflows/release-acceptance.yml`). Compiled Chromium and Firefox browser binaries and signed releases remain pending execution of the upstream source-build workflows and provisioning of `numera-signing` credentials.
 
 ## Platform support
 
@@ -28,7 +28,7 @@ The workspace targets Windows x64 and Linux x64. Use PowerShell 7 (`pwsh`) on Wi
 
 ## Architecture
 
-[NCB-2](contracts/ncb-2/PROTOCOL.md) is the versioned interface between the runtime and its clients. The Rust control plane separates domain types, wire validation, identity derivation and versioned device resolution, fail-closed proxy networking, exclusive profile leases, TUF `v1.0.37` verified updates and copy-first profile recovery, independent Chromium and Firefox adapters, the SQLite WAL daemon, detached per-profile engine-host workers, the local IPC client, the headless CLI and installer, the pure-Rust `numera-core-gui` launcher, and `uninstall.exe`. Phase G11 adds release acceptance evidence, benchmark workloads, and the final release workflow.
+[NCB-2](contracts/ncb-2/PROTOCOL.md) is the versioned interface between the runtime and its clients. The Rust control plane separates domain types, wire validation, identity derivation and versioned device resolution, fail-closed proxy networking, exclusive profile leases, TUF `v1.0.37` verified updates and copy-first profile recovery, independent Chromium and Firefox adapters, the SQLite WAL daemon, detached per-profile engine-host workers, the local IPC client, the headless CLI and installer, the pure-Rust `numera-core-gui` launcher, `uninstall.exe`, and release acceptance/benchmark tooling (`xtask`).
 
 ## Workspace layout
 
@@ -51,7 +51,7 @@ The workspace targets Windows x64 and Linux x64. Use PowerShell 7 (`pwsh`) on Wi
 | `crates/core-acceptance/` | Cross-crate acceptance tests |
 | `contracts/ncb-2/` | Protocol, schemas, conformance bundle, Ink-Violet theme tokens, and wire fixtures |
 | `devices/` | Provenance-backed `catalog-v1.json` device preset catalog |
-| `docs/` | Architecture decisions (`docs/adr/updates.md`), `device-compatibility.md`, `media-and-extensions.md`, and Manager handoff |
+| `docs/` | Acceptance matrix and report (`docs/acceptance/`), `manager-integration.md`, `device-compatibility.md`, `media-and-extensions.md`, and ADRs |
 | `engines/chromium/` | Pinned Chromium source lock, Windows/Linux GN configs, and patch inventories |
 | `engines/firefox/` | Pinned Firefox `161.0` source lock, Windows/Linux `.mozconfig` files, and patch series |
 | `packaging/` | Per-user Windows WiX MSI (`packaging/windows/`) and Linux `.deb`/AppImage/headless tarball scripts (`packaging/linux/`) |
@@ -60,7 +60,9 @@ The workspace targets Windows x64 and Linux x64. Use PowerShell 7 (`pwsh`) on Wi
 | `tests/network/` | Fail-closed proxy routing, independent TLS certificate failure, IPv6/remote DNS, and log-redaction suites |
 | `tests/integration/` | Manager-Core handshake, automation broker, and role isolation tests |
 | `tests/native/` | Native Chromium, Firefox, Ink-Violet GUI, and portable/read-only installation acceptance suites |
-| `tools/xtask/` | Schema, fixture, inventory, packaging, theme, Firefox/Chromium manifest, preflight, and bounded checkpoint checks |
+| `tests/performance/` | Raw benchmark workload definitions (`workloads.json`) |
+| `tests/security/` | Adversarial parser, IPC auth, manifest, secret redaction, crash-recovery, and update boundary tests |
+| `tools/xtask/` | Contract, acceptance, benchmark, packaging, theme, Firefox/Chromium manifest, preflight, and checkpoint tooling |
 | `licenses/inventory.json` | First-party license, direct dependencies, upstream sources, and reference projects |
 
 ## Build and test
@@ -100,7 +102,7 @@ Each record has a UTC timestamp, a level (`DEBUG`, `INFO`, `WARNING`, or `ERROR`
 
 ## Releases & Tags
 
-See [Git tags](https://github.com/KiaroSama/Numera-Core-Browser/tags) for versioned source and [GitHub Releases](https://github.com/KiaroSama/Numera-Core-Browser/releases) for any published binaries. The G01 workspace does not include ready-to-download browser engines.
+See [Git tags](https://github.com/KiaroSama/Numera-Core-Browser/tags) for versioned source, [GitHub Releases](https://github.com/KiaroSama/Numera-Core-Browser/releases) for published archives, and [docs/acceptance/report.md](docs/acceptance/report.md) for current verification and signing status. Compiled Chromium and Firefox browser binaries and signed installers require running the upstream build workflows and provisioning the protected `numera-signing` GitHub environment.
 
 ## Author
 

@@ -79,5 +79,9 @@ path = "../../tests/native/gui.rs"
 name = "native_installation"
 path = "../../tests/native/installation.rs"
 
+[[test]]
+name = "security_adversarial"
+path = "../../tests/security/adversarial.rs"
+
 [lints]
 workspace = true

@@ -1,5 +1,7 @@
 //! Rust workspace orchestration and verification tasks for Numera Core Browser.
 
+mod acceptance;
+mod benchmark;
 mod build;
 mod conformance;
 mod contracts;
@@ -112,6 +114,18 @@ enum TaskCommand {
     NativeSmoke {
         #[arg(long)]
         package_dir: PathBuf,
+    },
+    /// Validate docs/acceptance/matrix.json and docs/acceptance/report.md honesty and sync.
+    AcceptanceCheck {
+        #[arg(long)]
+        output: Option<PathBuf>,
+    },
+    /// Validate tests/performance/workloads.json and optionally collect raw control-plane measurements.
+    Benchmark {
+        #[arg(long)]
+        measure_control_plane: bool,
+        #[arg(long)]
+        output: Option<PathBuf>,
     },
 }
 
@@ -524,6 +538,13 @@ fn main() -> ExitCode {
             archive_path,
         ),
         TaskCommand::NativeSmoke { package_dir } => run_native_smoke(&repo_root, &package_dir),
+        TaskCommand::AcceptanceCheck { output } => acceptance::verify_acceptance_matrix(&repo_root)
+            .and_then(|summary| emit_json(&summary, output.as_deref())),
+        TaskCommand::Benchmark {
+            measure_control_plane,
+            output,
+        } => benchmark::run_benchmarks(&repo_root, measure_control_plane)
+            .and_then(|report| emit_json(&report, output.as_deref())),
     };
 
     match outcome {

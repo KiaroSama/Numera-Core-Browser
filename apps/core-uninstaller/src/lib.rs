@@ -135,6 +135,10 @@ fn removable_dir(path: &Path) -> Result<Option<PathBuf>, CoreError> {
     if path.parent().is_none()
         || !path.is_absolute()
         || path.components().any(|part| part == Component::ParentDir)
+        || path
+            .to_string_lossy()
+            .split(['/', '\\'])
+            .any(|segment| segment == "..")
     {
         return Err(invalid(
             "Use an absolute, non-root directory without parent traversal.",

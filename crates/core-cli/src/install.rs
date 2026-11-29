@@ -466,6 +466,10 @@ fn validate_roots(install: &Path, data: &Path) -> Result<(), CoreError> {
             || path
                 .components()
                 .any(|part| matches!(part, Component::ParentDir))
+            || path
+                .to_string_lossy()
+                .split(['/', '\\'])
+                .any(|segment| segment == "..")
         {
             return Err(invalid(
                 "Installation and data roots must be absolute, non-root paths without parent traversal.",
