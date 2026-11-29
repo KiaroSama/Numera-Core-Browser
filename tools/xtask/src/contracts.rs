@@ -76,6 +76,21 @@ pub fn run_contracts_check(
         chromium_manifests.patch_series.entries.len()
     ));
 
+    let applied_ids: BTreeSet<String> = chromium_manifests
+        .patch_series
+        .entries
+        .iter()
+        .map(|entry| entry.id.clone())
+        .collect();
+    let (identity_entries, identity_fixtures) =
+        crate::identity_inventory::verify_identity_inventory_and_fixtures(repo_root, &applied_ids)?;
+    details.push(format!(
+        "identity_patch_inventory_entries={identity_entries}"
+    ));
+    details.push(format!(
+        "identity_regression_fixtures_verified={identity_fixtures}"
+    ));
+
     let line_cap_files = verify_source_line_budgets(repo_root)?;
     details.push(format!("source_files_under_800_lines={line_cap_files}"));
 

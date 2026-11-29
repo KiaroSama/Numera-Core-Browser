@@ -3,6 +3,7 @@ resolver = "3"
 members = [
     "crates/core-domain",
     "crates/core-contracts",
+    "crates/core-identity",
     "crates/core-profiles",
     "crates/engine-chromium",
     "crates/core-engine-host",
@@ -39,6 +40,7 @@ uuid = { version = "1.29.3", features = ["v4", "v7", "serde"] }
 
 core-domain = { path = "crates/core-domain" }
 core-contracts = { path = "crates/core-contracts" }
+core-identity = { path = "crates/core-identity" }
 core-profiles = { path = "crates/core-profiles" }
 engine-chromium = { path = "crates/engine-chromium" }
 core-engine-host = { path = "crates/core-engine-host" }

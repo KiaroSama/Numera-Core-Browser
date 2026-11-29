@@ -223,6 +223,15 @@ impl DaemonService {
         self.broker.token_for_ref(principal, session_id, secret_ref)
     }
 
+    pub fn session_effective_config(
+        &self,
+        principal: &str,
+        id: &SessionId,
+    ) -> Result<core_domain::EffectiveConfig, CoreError> {
+        let session = self.owned_session(principal, id)?;
+        serde_json::from_value(session.config).map_err(|_| journal_error())
+    }
+
     fn owned_session(&self, principal: &str, id: &SessionId) -> Result<SessionRecord, CoreError> {
         let session = self.journal.session(id)?;
         self.journal.profile(&session.profile, principal)?;
@@ -265,8 +274,7 @@ impl DaemonService {
         if !matches!(
             snapshot.network_policy,
             core_contracts::NetworkPolicy::Direct
-        ) || !snapshot.required_capabilities.is_empty()
-            || !snapshot.extension_refs.is_empty()
+        ) || !snapshot.extension_refs.is_empty()
             || !snapshot.startup_urls.is_empty()
         {
             return Err(error(
@@ -288,45 +296,48 @@ impl DaemonService {
                 "The pinned package is unavailable.",
             ));
         }
+        let mut identity_request = snapshot.identity.clone();
+        if let Some((seed, revision)) = self.journal.profile_identity(&profile.id)? {
+            identity_request.seed = seed;
+            identity_request.schema_revision = revision.value();
+        } else {
+            identity_request.schema_revision = identity_request.schema_revision.max(1);
+        }
+        let effective_identity = core_identity::resolve_identity(
+            &identity_request,
+            &core_identity::EngineCapabilities::chromium_default(),
+            &core_identity::HostFacts::for_current_host(),
+            &snapshot.required_capabilities,
+        )?;
+        if snapshot.device_mode != core_domain::DeviceMode::Desktop
+            || !snapshot.required_capabilities.is_empty()
+        {
+            return Err(error(
+                ErrorCode::UnsupportedCapability,
+                "The installed runtime does not verify the requested identity behavior.",
+            ));
+        }
         let plan_digest = ConfigDigest::parse(format!(
             "sha256:{}",
             hex::encode(Sha256::digest(journal::encode(&(
                 snapshot,
                 package,
                 &profile.data,
-                &profile.cache
+                &profile.cache,
+                &effective_identity,
             ))?))
         ))
         .map_err(|_| journal_error())?;
-        let host_preset = if cfg!(windows) {
-            core_domain::DesktopOsProfile::Windows
-        } else {
-            core_domain::DesktopOsProfile::Linux
-        };
-        let identity = &snapshot.identity;
-        let requested_identity = identity
-            .desktop_os_profile
-            .is_some_and(|p| p != host_preset)
-            || identity.language.is_some()
-            || identity.timezone.is_some()
-            || identity.screen.is_some()
-            || identity.viewport.is_some()
-            || identity.device_pixel_ratio.is_some()
-            || identity.touch.is_some()
-            || identity.pointer.is_some()
-            || identity.hover.is_some()
-            || identity.orientation.is_some()
-            || snapshot.website_appearance != core_domain::WebsiteAppearance::FollowProfileDefault;
-        if snapshot.device_mode != core_domain::DeviceMode::Desktop
-            || (identity.strict && requested_identity)
+        let unsupported = if snapshot.website_appearance
+            != core_domain::WebsiteAppearance::FollowProfileDefault
         {
-            return Err(error(
-                ErrorCode::UnsupportedCapability,
-                "The requested identity settings cannot be applied.",
-            ));
-        }
-        let unsupported = if requested_identity {
-            vec!["website-facing identity overrides".into()]
+            if identity_request.strict {
+                return Err(error(
+                    ErrorCode::UnsupportedCapability,
+                    "The requested website appearance cannot be applied.",
+                ));
+            }
+            vec!["website appearance override".into()]
         } else {
             Vec::new()
         };
@@ -337,15 +348,17 @@ impl DaemonService {
                 package_digest: package.clone(),
                 config_digest: plan_digest.clone(),
                 device_mode: snapshot.device_mode,
-                desktop_os_profile: host_preset,
-                seed_derivation_revision: 0,
+                desktop_os_profile: effective_identity.desktop_os_profile,
+                seed_derivation_revision: identity_request.schema_revision,
                 native_profile_format: profile.format,
-                fields: BTreeMap::new(),
+                fields: effective_identity_fields(&effective_identity)?,
                 unsupported_requests: unsupported.clone(),
             },
             supported_settings: vec!["direct networking".into()],
             unsupported_settings: unsupported,
-            warnings: Vec::new(),
+            warnings: vec![
+                "Resolved identity is planned; engine application has not been verified.".into(),
+            ],
             preparation_requirements: Vec::new(),
             plan_digest,
         })
@@ -373,6 +386,24 @@ impl DaemonService {
             ));
         }
         let profile = self.journal.profile(&snapshot.profile_id, principal)?;
+        let (seed, revision) = self.journal.ensure_profile_identity(
+            &profile.id,
+            &snapshot.identity.seed,
+            snapshot.identity.schema_revision,
+        )?;
+        let planned_digest = plan
+            .effective_config
+            .fields
+            .get("profile_seed_digest")
+            .map(|entry| entry.value.as_str());
+        if planned_digest != Some(core_identity::seed_commitment(&seed).as_str())
+            || plan.effective_config.seed_derivation_revision != revision.value()
+        {
+            return Err(error(
+                ErrorCode::InvalidConfiguration,
+                "The persisted identity changed after planning.",
+            ));
+        }
         let mut session = SessionRecord {
             id: id()?,
             profile: profile.id.clone(),
@@ -533,4 +564,135 @@ fn accepted(op: &OperationRecord) -> Result<Value, CoreError> {
 }
 fn profile_view(profile: &ProfileRecord) -> Value {
     json!({"profile_id":profile.id,"engine_family":profile.engine,"native_profile_format":profile.format})
+}
+
+fn map_origin(source: core_identity::FieldProvenance) -> core_domain::EffectiveFieldOrigin {
+    match source {
+        core_identity::FieldProvenance::RealHost => core_domain::EffectiveFieldOrigin::RealHost,
+        core_identity::FieldProvenance::Configured => core_domain::EffectiveFieldOrigin::Configured,
+        core_identity::FieldProvenance::Derived => core_domain::EffectiveFieldOrigin::SeedDerived,
+        core_identity::FieldProvenance::Unsupported => {
+            core_domain::EffectiveFieldOrigin::Unsupported
+        }
+    }
+}
+
+fn effective_identity_fields(
+    identity: &core_identity::EffectiveIdentity,
+) -> Result<BTreeMap<String, core_domain::EffectiveFieldValue>, CoreError> {
+    let origin_for = |key: &str| {
+        identity
+            .provenance
+            .get(key)
+            .copied()
+            .map_or(core_domain::EffectiveFieldOrigin::SeedDerived, map_origin)
+    };
+    let mut fields = BTreeMap::new();
+    let mut put =
+        |key: &str, val: String, origin: core_domain::EffectiveFieldOrigin, limit: Option<&str>| {
+            fields.insert(
+                key.into(),
+                core_domain::EffectiveFieldValue {
+                    value: val,
+                    origin,
+                    limitation: limit.map(str::to_owned),
+                },
+            );
+        };
+    put(
+        "profile_seed_digest",
+        identity.profile_seed_digest.clone(),
+        core_domain::EffectiveFieldOrigin::SeedDerived,
+        None,
+    );
+    put(
+        "language",
+        identity.language.clone(),
+        origin_for("language"),
+        None,
+    );
+    put(
+        "timezone",
+        identity.timezone.clone(),
+        origin_for("timezone"),
+        None,
+    );
+    put(
+        "user_agent",
+        identity.user_agent.clone(),
+        origin_for("user_agent"),
+        None,
+    );
+    put(
+        "screen_width",
+        identity.geometry.screen_width.to_string(),
+        origin_for("screen"),
+        None,
+    );
+    put(
+        "screen_height",
+        identity.geometry.screen_height.to_string(),
+        origin_for("screen"),
+        None,
+    );
+    put(
+        "viewport_width",
+        identity.geometry.viewport_width.to_string(),
+        origin_for("viewport"),
+        None,
+    );
+    put(
+        "viewport_height",
+        identity.geometry.viewport_height.to_string(),
+        origin_for("viewport"),
+        None,
+    );
+    put(
+        "device_pixel_ratio",
+        identity.geometry.device_pixel_ratio.to_string(),
+        origin_for("device_pixel_ratio"),
+        None,
+    );
+    put(
+        "hardware_concurrency",
+        identity.hardware_concurrency.to_string(),
+        origin_for("hardware_concurrency"),
+        None,
+    );
+    put(
+        "device_memory_gib",
+        identity.device_memory_gib.to_string(),
+        origin_for("device_memory_gib"),
+        None,
+    );
+    put(
+        "graphics_backend",
+        serde_json::to_string(&identity.graphics.backend)
+            .map_err(|_| journal_error())?
+            .trim_matches('"')
+            .to_owned(),
+        origin_for("graphics_backend"),
+        identity.graphics.fallback_reason.as_deref(),
+    );
+    put(
+        "graphics_hardware_accelerated",
+        identity.graphics.hardware_accelerated.to_string(),
+        origin_for("graphics_backend"),
+        identity.graphics.fallback_reason.as_deref(),
+    );
+    for (domain, digest) in &identity.derived_fingerprints {
+        put(
+            &format!("derived.{domain}"),
+            digest.clone(),
+            core_domain::EffectiveFieldOrigin::SeedDerived,
+            Some("planned_not_verified_in_engine"),
+        );
+    }
+    put(
+        "effective_identity",
+        serde_json::to_string(identity).map_err(|_| journal_error())?,
+        core_domain::EffectiveFieldOrigin::SeedDerived,
+        Some("planned_not_verified_in_engine"),
+    );
+    Ok(fields)
 }

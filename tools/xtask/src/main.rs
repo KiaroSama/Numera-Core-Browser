@@ -4,6 +4,7 @@ mod build;
 mod conformance;
 mod contracts;
 mod evidence;
+mod identity_inventory;
 
 use std::fs;
 use std::path::{Path, PathBuf};
