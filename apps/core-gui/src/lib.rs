@@ -87,6 +87,7 @@ pub enum LauncherMessage {
     CheckComponentUpdate(UpdateComponent),
     ApplyComponentUpdate(UpdateComponent),
     ToggleAutoStable(UpdateComponent),
+    RefreshFromDaemon,
     ExportDiagnostics,
 }
 
@@ -132,6 +133,37 @@ impl LauncherApp {
             update_panel: UpdatePanelState::default_rows(),
             last_status,
         })
+    }
+
+    pub fn sync_profiles(&mut self, profiles: Vec<ProfileRow>) {
+        let selected = profiles
+            .iter()
+            .find(|row| self.selected_profile.as_ref() == Some(&row.profile_id))
+            .or_else(|| profiles.first());
+        self.selected_profile = selected.map(|row| row.profile_id.clone());
+        if let Some(row) = selected {
+            self.selected_engine = row.engine_family;
+        }
+        self.last_status = if profiles.is_empty() {
+            "No registered profiles.".into()
+        } else {
+            format!("Loaded {} profiles.", profiles.len())
+        };
+        self.profiles = profiles;
+    }
+
+    pub fn view_with_refresh(&self) -> iced::Element<'_, LauncherMessage> {
+        let label = match self.locale {
+            UiLocale::EnglishLtr => "Refresh".into(),
+            UiLocale::PersianRtl => format_rtl_isolated("تازه‌سازی", ""),
+        };
+        iced::widget::column![
+            iced::widget::button(iced::widget::text(label))
+                .padding(12)
+                .on_press(LauncherMessage::RefreshFromDaemon),
+            self.view()
+        ]
+        .into()
     }
 
     pub fn chrome_theme(&self) -> &ChromeTheme {
@@ -275,6 +307,7 @@ impl LauncherApp {
                 self.update_panel.set_status(component, status);
                 self.last_status = status.into();
             }
+            RefreshFromDaemon => self.sync_profiles(actions.refresh_profiles()?),
             ExportDiagnostics => {
                 let target = std::env::current_dir().map_err(|_| {
                     error(
@@ -358,6 +391,7 @@ fn keypress(event: keyboard::Event) -> Option<LauncherMessage> {
         return None;
     };
     match key {
+        Named::F5 => Some(LauncherMessage::RefreshFromDaemon),
         Named::Tab if modifiers.shift() => Some(LauncherMessage::FocusPrevious),
         Named::Tab => Some(LauncherMessage::FocusNext),
         Named::Enter | Named::Space => Some(LauncherMessage::ActivateFocused),

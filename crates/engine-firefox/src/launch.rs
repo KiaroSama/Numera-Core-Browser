@@ -3,6 +3,7 @@ use std::{
     fs,
     io::ErrorKind,
     path::{Component, Path, PathBuf},
+    process::Command,
 };
 
 use core_contracts::CoreError;
@@ -65,6 +66,8 @@ pub struct FirefoxLaunchSpec {
     pub profile_dir: PathBuf,
     pub args: Vec<String>,
     pub env_overrides: BTreeMap<String, String>,
+    #[serde(default)]
+    pub startup_urls: Vec<String>,
 }
 
 pub fn build_firefox_launch_spec(
@@ -88,14 +91,23 @@ pub fn build_firefox_launch_spec(
                 "Firefox profile path cannot be represented as a launch argument.",
             )
         })?;
+    let env_overrides = validate_firefox_env(extra_env)?;
+    Ok(FirefoxLaunchSpec {
+        executable: executable.into(),
+        profile_dir: profile_dir.into(),
+        args: vec!["-no-remote".into(), "-profile".into(), profile_arg.into()],
+        env_overrides,
+        startup_urls: Vec::new(),
+    })
+}
+
+pub fn validate_firefox_env(
+    extra_env: &BTreeMap<String, String>,
+) -> Result<BTreeMap<String, String>, CoreError> {
     let mut env_overrides = BTreeMap::from([("MOZ_DISABLE_AUTO_SAFE_MODE".into(), "1".into())]);
     for (name, value) in extra_env {
-        if name.is_empty()
-            || name.contains('=')
-            || contains_line_break_or_control(name)
+        if !(name == "TZ" || name.eq_ignore_ascii_case("MOZ_DISABLE_AUTO_SAFE_MODE"))
             || contains_line_break_or_control(value)
-            || name.to_ascii_uppercase().starts_with("MOZ_DISABLE_")
-                && name.to_ascii_uppercase().ends_with("_SANDBOX")
         {
             return Err(core_error(
                 ErrorCode::InvalidConfiguration,
@@ -113,12 +125,40 @@ pub fn build_firefox_launch_spec(
             env_overrides.insert(name.clone(), value.clone());
         }
     }
-    Ok(FirefoxLaunchSpec {
-        executable: executable.into(),
-        profile_dir: profile_dir.into(),
-        args: vec!["-no-remote".into(), "-profile".into(), profile_arg.into()],
-        env_overrides,
-    })
+    Ok(env_overrides)
+}
+
+pub fn build_firefox_command(spec: &FirefoxLaunchSpec) -> Result<Command, CoreError> {
+    let checked =
+        build_firefox_launch_spec(&spec.executable, &spec.profile_dir, &spec.env_overrides)?;
+    if spec.args != checked.args
+        || spec.startup_urls.len() > 16
+        || spec.startup_urls.iter().any(|url| {
+            url.len() > 2048
+                || url.starts_with('-')
+                || url.chars().any(|c| c.is_control() || c.is_whitespace())
+                || !(url == "about:blank"
+                    || url.starts_with("http://")
+                    || url.starts_with("https://"))
+        })
+    {
+        return Err(core_error(
+            ErrorCode::InvalidConfiguration,
+            "Invalid Firefox launch arguments or startup URLs.",
+        ));
+    }
+    let mut command = Command::new(checked.executable);
+    command.args(checked.args).envs(checked.env_overrides);
+    for url in &spec.startup_urls {
+        command.arg("-url").arg(url);
+    }
+    for (name, _) in std::env::vars_os() {
+        let upper = name.to_string_lossy().to_ascii_uppercase();
+        if upper.starts_with("MOZ_DISABLE_") && upper.ends_with("_SANDBOX") {
+            command.env_remove(name);
+        }
+    }
+    Ok(command)
 }
 
 #[cfg(test)]

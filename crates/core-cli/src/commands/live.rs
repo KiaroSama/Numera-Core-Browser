@@ -7,20 +7,22 @@ use std::str::FromStr;
 
 use core_client::{CoreClient, CredentialRef, LocalEndpoint, call_blocking};
 use core_contracts::{
-    EmptyRequest, MAX_FRAME_BYTES, NCB_NAMESPACE, NCB_SCHEMA_REVISION, NCB_WIRE_MAJOR,
-    OperationPayload, OperationRequest, ProfileRequest, RequestEnvelope, SessionAttachRequest,
+    EmptyRequest, EventsSubscribeRequest, MAX_FRAME_BYTES, NCB_NAMESPACE, NCB_SCHEMA_REVISION,
+    NCB_WIRE_MAJOR, OperationPayload, OperationRequest, PackageRequest, ProfileRequest,
+    ProfileSnapshotRequest, RequestEnvelope, SessionAttachRequest, SessionFilter,
     SessionLaunchRequest, SessionRequest, SessionStopRequest, SessionView, ThemeSetRequest,
+    UpdatePolicyRequest, UpdateSelection,
 };
 use core_domain::{
-    ChromeTheme, ChromeThemeMode, ConfigDigest, ErrorCode, OperationId, ProfileId, RequestId,
-    SessionId,
+    ChromeTheme, ChromeThemeMode, ConfigDigest, EngineFamily, ErrorCode, OperationId, ProfileId,
+    RequestId, SessionId,
 };
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
 use super::{
-    AttachMode, Command, Daemon, Engines, Launch, Operation, Profile, Session, StopPolicy, Theme,
-    ThemeMode,
+    AttachMode, AutoStable, Automation, Command, Component, Daemon, Diagnostics, Engines, Events,
+    Launch, Operation, Profile, Session, StopPolicy, Theme, ThemeMode, Updates, UpdatesPolicy,
 };
 use crate::output::{
     EXIT_AUTH_ERROR, EXIT_CANCELLED, EXIT_INVALID_INPUT, EXIT_RECONCILE_REQUIRED,
@@ -127,7 +129,7 @@ pub(super) fn dispatch(
     if let Command::Daemon(Daemon::Start { db, profile_root }) = command {
         return start(&db, profile_root.as_deref(), &endpoint, &credential);
     }
-    let mut result = if matches!(command, Command::Daemon(Daemon::Status)) {
+    let mut result = if matches!(command, Command::Hello | Command::Daemon(Daemon::Status)) {
         if tokio::runtime::Handle::try_current().is_ok() {
             return Err(Failure::invalid(
                 "Run the blocking CLI outside the async runtime.",
@@ -159,8 +161,14 @@ fn supported(command: &Command) -> bool {
     matches!(
         command,
         Command::Daemon(Daemon::Start { .. } | Daemon::Status)
-            | Command::Engines(Engines::List)
-            | Command::Profile(Profile::Register { .. } | Profile::Inspect { .. })
+            | Command::Hello
+            | Command::Capabilities { .. }
+            | Command::Engines(_)
+            | Command::Profile(_)
+            | Command::Events(_)
+            | Command::Automation(_)
+            | Command::Updates(_)
+            | Command::Diagnostics(_)
             | Command::Launch(Launch::Plan { .. })
             | Command::Session(_)
             | Command::Operation(_)
@@ -174,7 +182,77 @@ fn payload(
     credential: &CredentialRef,
 ) -> Result<OperationPayload, Failure> {
     let payload = match command {
+        Command::Capabilities { query } => OperationPayload::CapabilitiesGet(read_input(&query)?),
         Command::Engines(Engines::List) => OperationPayload::EnginesList(EmptyRequest {}),
+        Command::Engines(Engines::Verify { package_digest }) => {
+            OperationPayload::EnginesVerify(PackageRequest {
+                package_digest: parse(&package_digest, "Invalid package digest.")?,
+            })
+        }
+        Command::Engines(Engines::Install { manifest }) => {
+            OperationPayload::EnginesInstall(read_input(&manifest)?)
+        }
+        Command::Engines(Engines::Remove { package_digest }) => {
+            OperationPayload::EnginesRemove(PackageRequest {
+                package_digest: parse(&package_digest, "Invalid package digest.")?,
+            })
+        }
+        Command::Profile(Profile::Snapshot { profile_id }) => {
+            OperationPayload::ProfileSnapshot(ProfileSnapshotRequest {
+                profile_id: parse(&profile_id, "Invalid profile ID.")?,
+                consistency_policy: "stopped_only".into(),
+            })
+        }
+        Command::Session(Session::List { profile }) => {
+            OperationPayload::SessionList(SessionFilter {
+                profile_id: profile
+                    .as_deref()
+                    .map(|id| parse(id, "Invalid profile ID."))
+                    .transpose()?,
+            })
+        }
+        Command::Events(Events::Subscribe {
+            stream_id,
+            after_sequence,
+        }) => OperationPayload::EventsSubscribe(EventsSubscribeRequest {
+            stream_id,
+            after_sequence,
+        }),
+        Command::Automation(Automation::Attach { request }) => {
+            OperationPayload::AutomationAttach(read_input(&request)?)
+        }
+        Command::Updates(Updates::Check { component }) => {
+            OperationPayload::UpdatesCheck(UpdateSelection {
+                engine_family: update_engine(component)?,
+                package_digest: None,
+            })
+        }
+        Command::Updates(Updates::Apply {
+            component,
+            package_digest,
+        }) => OperationPayload::UpdatesApply(UpdateSelection {
+            engine_family: update_engine(component)?,
+            package_digest: package_digest
+                .as_deref()
+                .map(|digest| parse(digest, "Invalid package digest."))
+                .transpose()?,
+        }),
+        Command::Updates(Updates::Rollback { component, to }) => {
+            OperationPayload::UpdatesRollback(UpdateSelection {
+                engine_family: update_engine(component)?,
+                package_digest: Some(parse(&to, "Invalid package digest.")?),
+            })
+        }
+        Command::Updates(Updates::Policy(UpdatesPolicy::Set {
+            component,
+            auto_stable,
+        })) => OperationPayload::UpdatesPolicySet(UpdatePolicyRequest {
+            engine_family: update_engine(component)?,
+            automatic_updates: matches!(auto_stable, AutoStable::On),
+        }),
+        Command::Diagnostics(Diagnostics::Collect { .. }) => {
+            OperationPayload::DiagnosticsCollect(EmptyRequest {})
+        }
         Command::Profile(Profile::Register { spec }) => {
             OperationPayload::ProfileRegister(read_input(&spec)?)
         }
@@ -268,6 +346,16 @@ fn payload(
         }
     };
     Ok(payload)
+}
+
+fn update_engine(component: Component) -> Result<EngineFamily, Failure> {
+    match component {
+        Component::Chromium => Ok(EngineFamily::Chromium),
+        Component::Firefox => Ok(EngineFamily::Firefox),
+        Component::Core => Err(Failure::unavailable(
+            "The NCB-2 update payload cannot name the Core component.",
+        )),
+    }
 }
 
 fn call(

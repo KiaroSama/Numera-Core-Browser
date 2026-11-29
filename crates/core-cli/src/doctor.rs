@@ -2,9 +2,10 @@
 #![forbid(unsafe_code)]
 
 use std::env;
+use std::ffi::OsString;
 use std::fs::{self, File};
 use std::io::{self, Read, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use core_domain::{EngineFamily, GraphicsBackendKind, HostFacts, HostPlatform};
 use serde::{Deserialize, Serialize};
@@ -34,15 +35,89 @@ impl PackageRootStatus {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum RuntimePresence {
+    Present,
+    NotInstalled,
+}
+
+impl RuntimePresence {
+    const fn description(self) -> &'static str {
+        match self {
+            Self::Present => "runtime entrypoint found; launch and provenance not verified",
+            Self::NotInstalled => "not installed",
+        }
+    }
+}
+
 #[derive(Debug, Serialize)]
 struct EngineStatus {
-    status: &'static str,
+    status: RuntimePresence,
+}
+
+impl EngineStatus {
+    fn probe(exe_dir: Option<&Path>, override_path: Option<OsString>, entrypoint: &str) -> Self {
+        let path = override_path.map(PathBuf::from).or_else(|| {
+            exe_dir.map(|dir| dir.join(format!("{entrypoint}{}", env::consts::EXE_SUFFIX)))
+        });
+        let status = if path.as_deref().is_some_and(runtime_entrypoint_present) {
+            RuntimePresence::Present
+        } else {
+            RuntimePresence::NotInstalled
+        };
+        Self { status }
+    }
 }
 
 #[derive(Debug, Serialize)]
 struct Engines {
     chromium: EngineStatus,
     firefox: EngineStatus,
+}
+
+impl Engines {
+    fn probe(exe_dir: Option<&Path>, lookup: impl Fn(&'static str) -> Option<OsString>) -> Self {
+        Self {
+            chromium: EngineStatus::probe(
+                exe_dir,
+                lookup("NUMERA_CORE_CHROMIUM_EXE"),
+                "engines/chromium/runtime/chrome",
+            ),
+            firefox: EngineStatus::probe(
+                exe_dir,
+                lookup("NUMERA_CORE_FIREFOX_EXE"),
+                "engines/firefox/runtime/firefox",
+            ),
+        }
+    }
+
+    const fn browser_readiness(&self) -> &'static str {
+        use RuntimePresence::{NotInstalled, Present};
+        match (self.chromium.status, self.firefox.status) {
+            (Present, Present) => "ready",
+            (Present, NotInstalled) | (NotInstalled, Present) => "partial",
+            (NotInstalled, NotInstalled) => "not_ready",
+        }
+    }
+}
+
+fn runtime_entrypoint_present(path: &Path) -> bool {
+    if !path.is_absolute() {
+        return false;
+    }
+    let Ok(metadata) = path.metadata() else {
+        return false;
+    };
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        metadata.is_file() && (metadata.permissions().mode() & 0o111 != 0)
+    }
+    #[cfg(not(unix))]
+    {
+        metadata.is_file()
+    }
 }
 
 /// A successful inspection does not imply an installed or runnable engine.
@@ -73,9 +148,21 @@ impl DoctorReport {
         )?;
         writeln!(sink, "Graphics: {}", self.host.graphics_notes)?;
         writeln!(sink, "Package root: {}", self.package_root.description())?;
-        writeln!(sink, "Browser: not ready")?;
-        writeln!(sink, "Chromium: not installed")?;
-        writeln!(sink, "Firefox: not installed")?;
+        writeln!(
+            sink,
+            "Browser: {}",
+            self.browser_readiness.replace('_', " ")
+        )?;
+        writeln!(
+            sink,
+            "Chromium: {}",
+            self.engines.chromium.status.description()
+        )?;
+        writeln!(
+            sink,
+            "Firefox: {}",
+            self.engines.firefox.status.description()
+        )?;
         writeln!(
             sink,
             "Device catalog: {} ({} presets). {}",
@@ -97,9 +184,11 @@ impl DoctorReport {
     }
 }
 
-/// Inspect host hints and the optional package directory without trusting its contents.
+/// Inspect host hints, engine entrypoints, and the optional package directory without launching a browser.
 #[must_use]
 pub fn inspect(package_root: Option<&Path>) -> DoctorReport {
+    let executable = env::current_exe().ok();
+    let engines = Engines::probe(executable.as_deref().and_then(Path::parent), env::var_os);
     let (device_catalog_version, device_preset_count) = match core_identity::builtin_catalog() {
         Ok(catalog) => (Some(catalog.catalog_version), catalog.presets.len()),
         Err(_) => (None, 0),
@@ -109,7 +198,7 @@ pub fn inspect(package_root: Option<&Path>) -> DoctorReport {
         device_preset_count,
         device_simulation_note: DEVICE_SIMULATION_NOTE.to_owned(),
         cli_status: "ok",
-        browser_readiness: "not_ready",
+        browser_readiness: engines.browser_readiness(),
         host: HostFacts {
             os: env::consts::OS.into(),
             arch: env::consts::ARCH.into(),
@@ -119,14 +208,7 @@ pub fn inspect(package_root: Option<&Path>) -> DoctorReport {
             graphics_notes: graphics_notes(),
         },
         package_root: package_root.map_or(PackageRootStatus::NotProvided, inspect_package_root),
-        engines: Engines {
-            chromium: EngineStatus {
-                status: "not_installed",
-            },
-            firefox: EngineStatus {
-                status: "not_installed",
-            },
-        },
+        engines,
     }
 }
 
@@ -230,5 +312,96 @@ fn inspect_package_root(root: &Path) -> PackageRootStatus {
         Unverified
     } else {
         Malformed
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn runtime_fixture(path: &Path) -> io::Result<()> {
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        fs::write(path, b"test-only runtime entrypoint")?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(path, fs::Permissions::from_mode(0o700))?;
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn adjacent_runtime_readiness_counts_detected_engines() -> io::Result<()> {
+        let root = tempfile::tempdir()?;
+        let probe = || Engines::probe(Some(root.path()), |_| None);
+        assert_eq!(probe().browser_readiness(), "not_ready");
+
+        let firefox = root.path().join(format!(
+            "engines/firefox/runtime/firefox{}",
+            env::consts::EXE_SUFFIX
+        ));
+        runtime_fixture(&firefox)?;
+        let engines = probe();
+        assert_eq!(engines.firefox.status, RuntimePresence::Present);
+        assert_eq!(engines.chromium.status, RuntimePresence::NotInstalled);
+        assert_eq!(engines.browser_readiness(), "partial");
+
+        runtime_fixture(&root.path().join(format!(
+            "engines/chromium/runtime/chrome{}",
+            env::consts::EXE_SUFFIX
+        )))?;
+        assert_eq!(probe().browser_readiness(), "ready");
+
+        fs::remove_file(firefox)?;
+        let engines = probe();
+        assert_eq!(engines.chromium.status, RuntimePresence::Present);
+        assert_eq!(engines.firefox.status, RuntimePresence::NotInstalled);
+        assert_eq!(engines.browser_readiness(), "partial");
+        Ok(())
+    }
+
+    #[test]
+    fn explicit_overrides_are_probed_per_engine() -> io::Result<()> {
+        let root = tempfile::tempdir()?;
+        let chromium = root
+            .path()
+            .join(format!("custom Chromium{}", env::consts::EXE_SUFFIX));
+        let firefox = root
+            .path()
+            .join(format!("custom Firefox{}", env::consts::EXE_SUFFIX));
+        let probe = || {
+            Engines::probe(None, |name| match name {
+                "NUMERA_CORE_CHROMIUM_EXE" => Some(chromium.as_os_str().to_owned()),
+                "NUMERA_CORE_FIREFOX_EXE" => Some(firefox.as_os_str().to_owned()),
+                _ => None,
+            })
+        };
+
+        runtime_fixture(&chromium)?;
+        let engines = probe();
+        assert_eq!(engines.chromium.status, RuntimePresence::Present);
+        assert_eq!(engines.firefox.status, RuntimePresence::NotInstalled);
+        assert_eq!(engines.browser_readiness(), "partial");
+
+        runtime_fixture(&firefox)?;
+        assert_eq!(probe().browser_readiness(), "ready");
+        Ok(())
+    }
+
+    #[test]
+    fn invalid_override_does_not_fall_back_to_an_adjacent_file() -> io::Result<()> {
+        let root = tempfile::tempdir()?;
+        runtime_fixture(&root.path().join(format!(
+            "engines/chromium/runtime/chrome{}",
+            env::consts::EXE_SUFFIX
+        )))?;
+        let engines = Engines::probe(Some(root.path()), |name| {
+            (name == "NUMERA_CORE_CHROMIUM_EXE").then(|| root.path().as_os_str().to_owned())
+        });
+        assert_eq!(engines.chromium.status, RuntimePresence::NotInstalled);
+        assert_eq!(engines.browser_readiness(), "not_ready");
+        Ok(())
     }
 }

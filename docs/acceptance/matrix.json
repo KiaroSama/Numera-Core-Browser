@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_utc": "2026-11-29T02:45:00Z",
+  "generated_utc": "2026-11-29T08:30:00Z",
   "repository": "KiaroSama/Numera-Core-Browser",
   "records": [
     {
@@ -138,7 +138,7 @@
     {
       "requirement_id": "G11.adversarial-security-boundaries",
       "phase": "G11",
-      "commit_sha": "5030d3a",
+      "commit_sha": "0ec36ed",
       "package_digest": "not_built",
       "host": "windows_and_linux_x86_64",
       "engine": "control_plane",
@@ -147,9 +147,10 @@
       "outcome": "PASS",
       "evidence": [
         "tests/security/adversarial.rs (6 passed)",
-        "Exact-SHA CI run 46218982051",
-        "Gitleaks 46218981422",
-        "CodeQL 46218981310"
+        "Exact-SHA CI run 46219573968",
+        "Gitleaks 46219573420",
+        "CodeQL 46219573260",
+        "Release Acceptance 46219576515"
       ],
       "blocker_reason": null
     },
@@ -164,7 +165,7 @@
       "transport": "cdp",
       "outcome": "BLOCKED",
       "evidence": [],
-      "blocker_reason": "The pinned greenfield Chromium 159/158 source build workflow (chromium-source.yml) has not published browser binaries for native acceptance."
+      "blocker_reason": "Linux acquire-and-verify passed (46239159656). The Windows GNU tar extraction fix is queued for a verification rerun. Native acceptance still needs Chromium binaries from stage-build."
     },
     {
       "requirement_id": "G11.native-firefox-binary-acceptance",
@@ -177,7 +178,7 @@
       "transport": "webdriver_bidi",
       "outcome": "BLOCKED",
       "evidence": [],
-      "blocker_reason": "The pinned Firefox 161.0 source build workflow (firefox-source.yml) has not published browser binaries for native acceptance."
+      "blocker_reason": "Windows and Linux source_verify passed (46239161876), verifying the Firefox 161.0 source archive against SHA-256 and SHA-512. Native acceptance still needs Firefox binaries from full_build."
     },
     {
       "requirement_id": "G11.windows-authenticode-and-tuf-signing",
@@ -204,19 +205,6 @@
       "outcome": "NOT_RUN",
       "evidence": [],
       "blocker_reason": "A matched unmodified-engine versus Numera comparison requires source-built Chromium and Firefox binaries for both variants."
-    },
-    {
-      "requirement_id": "G11.manager-live-provider-e2e",
-      "phase": "G11",
-      "commit_sha": "pending-release",
-      "package_digest": "not_built",
-      "host": "windows_x86_64",
-      "engine": "chromium_and_firefox",
-      "device_mode": "desktop",
-      "transport": "ncb2_ipc",
-      "outcome": "NOT_RUN",
-      "evidence": [],
-      "blocker_reason": "The live provider integration in the companion repository Numera Browser requires explicit user approval before changes there."
     }
   ]
 }

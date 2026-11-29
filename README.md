@@ -4,23 +4,26 @@
 
 <img src="assets/branding/logo.svg" width="240" alt="Numera Core Browser logo" />
 
-[![CI status](https://img.shields.io/github/actions/workflow/status/KiaroSama/Numera-Core-Browser/ci.yml?style=flat-square&color=15803d)](.github/workflows/ci.yml)
-[![Gitleaks status](https://img.shields.io/github/actions/workflow/status/KiaroSama/Numera-Core-Browser/gitleaks.yml?style=flat-square&color=be123c)](.github/workflows/gitleaks.yml)
-[![LicenseRef-Noncommercial-Network-ShareAlike-1.0](https://img.shields.io/badge/License-LicenseRef--Noncommercial--Network--ShareAlike--1.0-475569)](LICENSE)
-[![Latest tag](https://img.shields.io/github/v/tag/KiaroSama/Numera-Core-Browser?style=flat-square&color=b45309)](#releases-and-tags)
-[![Latest release](https://img.shields.io/github/v/release/KiaroSama/Numera-Core-Browser?style=flat-square&color=4338ca)](https://github.com/KiaroSama/Numera-Core-Browser/releases)
-[![NCB-2 revision 1](https://img.shields.io/badge/Contract-NCB--2%20rev%201-7e22ce)](contracts/ncb-2/PROTOCOL.md)
-[![Rust 1.100.1](https://img.shields.io/badge/Rust-1.100.1-8b5cf6)](rust-toolchain.toml)
-[![Platform support](https://img.shields.io/badge/Platform-Windows%20x64%20%7C%20Linux%20x64-0891b2)](#platform-support)
-[![Planned engines](https://img.shields.io/badge/Planned%20engines-Chromium%20%7C%20Firefox-2563eb)](#architecture)
+[![CI status](https://img.shields.io/github/actions/workflow/status/KiaroSama/Numera-Core-Browser/ci.yml?style=flat-square&label=CI&color=15803d)](.github/workflows/ci.yml)
+[![Gitleaks secret scan](https://img.shields.io/github/actions/workflow/status/KiaroSama/Numera-Core-Browser/gitleaks.yml?style=flat-square&label=Gitleaks&color=be123c)](.github/workflows/gitleaks.yml)
+[![Release Acceptance](https://img.shields.io/github/actions/workflow/status/KiaroSama/Numera-Core-Browser/release-acceptance.yml?style=flat-square&label=Release%20Acceptance&color=0369a1)](.github/workflows/release-acceptance.yml)
+[![LicenseRef-Noncommercial-Network-ShareAlike-1.0](https://img.shields.io/badge/License-LicenseRef--Noncommercial--Network--ShareAlike--1.0-475569?style=flat-square)](LICENSE)
+[![Workspace tests](https://img.shields.io/badge/Tests-16%20crates%20%7C%20Windows%20%26%20Linux-4338ca?style=flat-square)](#build-and-test)
+[![Rust 1.100.1](https://img.shields.io/badge/Rust-1.100.1-8b5cf6?style=flat-square)](rust-toolchain.toml)
+[![Platform support](https://img.shields.io/badge/Platform-Windows%20x64%20%7C%20Linux%20x64-0891b2?style=flat-square)](#platform-support)
+[![Install options](https://img.shields.io/badge/Install-MSI%20%7C%20DEB%20%7C%20CLI-059669?style=flat-square)](#releases-and-tags)
+[![NCB-2 revision 1](https://img.shields.io/badge/Contract-NCB--2%20rev%201-7e22ce?style=flat-square)](contracts/ncb-2/PROTOCOL.md)
 [![Repository size](https://img.shields.io/github/repo-size/KiaroSama/Numera-Core-Browser?style=flat-square&color=ca8a04)](#workspace-layout)
-[![Logging and security](https://img.shields.io/badge/Logging%20%26%20Security-Secret--Redacted%20UTC-0f766e)](#logging-and-diagnostics)
-[![Pure Rust control plane](https://img.shields.io/badge/Built%20with-Pure%20Rust%20Control%20Plane-ea580c)](Cargo.toml)
-[![Support donations](https://img.shields.io/badge/Support-donations-d04a9a)](#donate)
+[![Supported engines](https://img.shields.io/badge/Engines-Chromium%20%7C%20Firefox-2563eb?style=flat-square)](#architecture)
+[![Logging and security](https://img.shields.io/badge/Logging%20%26%20Security-Secret--Redacted%20UTC-0f766e?style=flat-square)](#logging-and-diagnostics)
+[![Pure Rust control plane](https://img.shields.io/badge/Built%20with-Pure%20Rust-ea580c?style=flat-square)](Cargo.toml)
+[![Support donations](https://img.shields.io/badge/Support-donations-d04a9a?style=flat-square)](#donate)
 
 </div>
 
-Numera Core Browser is a Rust workspace for running browser sessions standalone or on behalf of Numera Browser Manager. Phases G01 through G11 implement the NCB-2 contract and checksummed conformance bundle, the headless `numera-core` CLI and standalone component installer (`install`, `repair`, `uninstall`, `media-inventory`), pinned Chromium and Firefox `161.0` source build manifests and preflight tooling, exclusive profile locking, per-profile `numera-core-engine-host` workers, a SQLite-journaled local daemon (`numera-core-daemon`) with principal role isolation and an authenticated loopback automation broker, the typed `core-client` transport, deterministic per-profile identity derivation and truthful GPU reporting (`core-identity`), fail-closed proxy policy and zeroized credentials with a loopback session relay (`core-network`), independent `engine-chromium` and `engine-firefox` adapters with format isolation (`chromium-v1` vs `firefox-v1`), the provenance-backed `devices/catalog-v1.json` mobile simulation catalog (`docs/device-compatibility.md`), the TUF `v1.0.37` Ed25519 verified updater (`core-updater`) with root rotation, copy-first native profile upgrades, and 6-hour upstream release observation (`.github/workflows/upstream-watch.yml`), the pure-Rust `iced 0.14.0` launcher (`apps/core-gui`) aligned with the Numera Browser Ink-Violet dark and light theme tokens (`contracts/ncb-2/theme-tokens-v1.json`), Windows PE logo embedding (`embed-resource 3.0.12`), the pure-Rust Windows `uninstall.exe` (`apps/core-uninstaller`), Windows WiX MSI and Linux `.deb`/AppImage packaging (`packaging/`), the release acceptance matrix and report (`docs/acceptance/`), raw benchmark workloads (`tests/performance/workloads.json`), adversarial security boundary tests (`tests/security/adversarial.rs`), the Manager integration guide (`docs/manager-integration.md`), and the GitHub Actions release and protected `numera-signing` workflow (`.github/workflows/release-acceptance.yml`). Compiled Chromium and Firefox browser binaries and signed releases remain pending execution of the upstream source-build workflows and provisioning of `numera-signing` credentials.
+Numera Core Browser is a Rust control plane for Chromium and Firefox sessions. Phases G01 through G12 cover the NCB-2 contract, the local daemon and per-profile workers, and two standalone clients: the headless `numera-core` CLI and the `numera-core-gui` desktop launcher. The project keeps Chromium and Firefox profile data separate. It includes a signature-verified updater, native packaging scripts, and a device catalog for desktop-based mobile simulation.
+
+GitHub Actions verifies pinned upstream source archives. Source verification does not compile the engines. Browser binaries and signed releases are still pending; see [Releases and tags](#releases-and-tags).
 
 ## Platform support
 
@@ -28,13 +31,17 @@ The workspace targets Windows x64 and Linux x64. Use PowerShell 7 (`pwsh`) on Wi
 
 ## Architecture
 
-[NCB-2](contracts/ncb-2/PROTOCOL.md) is the versioned interface between the runtime and its clients. The Rust control plane separates domain types, wire validation, identity derivation and versioned device resolution, fail-closed proxy networking, exclusive profile leases, TUF `v1.0.37` verified updates and copy-first profile recovery, independent Chromium and Firefox adapters, the SQLite WAL daemon, detached per-profile engine-host workers, the local IPC client, the headless CLI and installer, the pure-Rust `numera-core-gui` launcher, `uninstall.exe`, and release acceptance/benchmark tooling (`xtask`).
+`numera-core-daemon` handles all 26 [NCB-2](contracts/ncb-2/PROTOCOL.md) operations over an authenticated Windows named pipe or Unix domain socket. The daemon uses a SQLite WAL journal to track profile leases, sessions, and update policy. It starts one `numera-core-engine-host` worker per profile with `--chromium-exe` or `--firefox-exe`. With `--bootstrap-stdin`, the daemon sends session settings through a private stdin pipe. For sessions that require a proxy, the worker owns a loopback relay and does not fall back to a direct connection.
+
+The engine adapters keep `chromium-v1` and `firefox-v1` profile data separate. The [device catalog](docs/device-compatibility.md) supports Android simulation and testing-only iPhone-like presets on desktop. Those presets do not run Safari or WebKit.
+
+`numera-core-gui` uses `GuiRuntime` to call the daemon through the same `core-client` library as the CLI. It can refresh profiles and sessions, launch or stop sessions, manage updates, and export diagnostics. If the launcher cannot connect, it reports that state and does not run daemon actions.
 
 ## Workspace layout
 
 | Path | Purpose |
 | --- | --- |
-| `apps/core-gui/` | Pure-Rust `iced 0.14.0` launcher (`numera-core-gui`) with Ink-Violet dark and light themes isolated from website identity |
+| `apps/core-gui/` | `iced 0.14.0` desktop launcher with live daemon actions and Ink-Violet light and dark themes |
 | `apps/core-uninstaller/` | Pure-Rust Windows `uninstall.exe` preserving user profile data unless `--purge-data` is selected |
 | `crates/core-domain/` | Domain types and validation |
 | `crates/core-contracts/` | NCB-2 wire types and codec |
@@ -44,10 +51,10 @@ The workspace targets Windows x64 and Linux x64. Use PowerShell 7 (`pwsh`) on Wi
 | `crates/core-updater/` | TUF `v1.0.37` Ed25519 update verification, root rotation, immutable staging, lease-protected GC, and copy-first profile recovery |
 | `crates/engine-chromium/` | Sandbox-preserving Chromium launch adapter, identity/mobile/network policies, and automation descriptors |
 | `crates/engine-firefox/` | Independent Firefox launch adapter, `firefox-v1` isolation, `user.js` identity/mobile/proxy prefs, and WebDriver BiDi/Classic descriptors |
-| `crates/core-engine-host/` | Detached per-profile `numera-core-engine-host` worker binary |
-| `crates/core-daemon/` | Transactional SQLite WAL journal, persisted profile identity seeds, restart reconciliation, and local IPC daemon |
-| `crates/core-client/` | Authenticated Named Pipe / Unix domain socket NCB-2 client |
-| `crates/core-cli/` | Headless `numera-core` CLI, standalone installer/repair/uninstall, daemon commands, and diagnostics |
+| `crates/core-engine-host/` | Per-profile Chromium or Firefox worker with private stdin bootstrap and a session-owned proxy relay |
+| `crates/core-daemon/` | Local daemon for all 26 NCB-2 operations, with a SQLite WAL journal, persisted profile identity seeds, and restart reconciliation |
+| `crates/core-client/` | NCB-2 client for authenticated Windows named pipes and Unix domain sockets |
+| `crates/core-cli/` | Headless `numera-core` CLI for daemon commands, component installation and repair, and runtime diagnostics |
 | `crates/core-acceptance/` | Cross-crate acceptance tests |
 | `contracts/ncb-2/` | Protocol, schemas, conformance bundle, Ink-Violet theme tokens, and wire fixtures |
 | `devices/` | Provenance-backed `catalog-v1.json` device preset catalog |
@@ -90,7 +97,7 @@ cargo run --locked -p core-cli -- doctor
 cargo run --locked -p core-cli -- --json doctor
 ```
 
-`doctor` checks the CLI and reports engine status separately. An exit code of `0` does not mean Chromium or Firefox is installed. Live session operations talk to `numera-core-daemon` over a local Named Pipe or Unix domain socket using an authenticated token; without a running daemon, the CLI exits `3`. GitHub Actions is the build route for release binaries and browser engines. Do not run heavy or release builds locally.
+`doctor` checks `NUMERA_CORE_CHROMIUM_EXE` and `NUMERA_CORE_FIREFOX_EXE` for explicit runtime paths. Without an override, it checks the corresponding `engines/chromium/runtime/` or `engines/firefox/runtime/` directory next to `numera-core`. It reports `ready` when both entrypoints are present, `partial` for one, and `not_ready` for neither. An exit code of `0` means the inspection finished. It does not confirm that a browser can launch or that its files came from an upstream build. Live session commands require a running daemon; if the daemon is unavailable, the CLI exits `3`. GitHub Actions builds release binaries and browser engines.
 
 ## Logging and diagnostics
 
@@ -98,11 +105,11 @@ The CLI writes a new UTF-8 file per run under `logs/`, relative to the project o
 
 Each record has a UTC timestamp, a level (`DEBUG`, `INFO`, `WARNING`, or `ERROR`), a component, and a message. Add `--verbose` for debug diagnostics or `--log-dir <path>` to choose a different log directory. The CLI redacts secrets, including tokens and credentials in URLs, before writing diagnostics. Logs are local files. Keep only the runs you need and review a log before attaching it to a support request.
 
-<a name="releases-and-tags"></a>
+## Releases and tags
 
-## Releases & Tags
+The [Chromium source workflow](.github/workflows/chromium-source.yml) uses `acquire-and-verify` to check SHA-256 and SHA-512 for the pinned upstream archives: Chromium `159.0.8154.34` for Windows and `158.0.8127.88` for Linux. The [Firefox source workflow](.github/workflows/firefox-source.yml) uses `source_verify` to check both digests for Firefox `161.0` on Windows and Linux. See the [acceptance report](docs/acceptance/report.md) for run results and any platform gaps.
 
-See [Git tags](https://github.com/KiaroSama/Numera-Core-Browser/tags) for versioned source, [GitHub Releases](https://github.com/KiaroSama/Numera-Core-Browser/releases) for published archives, and [docs/acceptance/report.md](docs/acceptance/report.md) for current verification and signing status. Compiled Chromium and Firefox browser binaries and signed installers require running the upstream build workflows and provisioning the protected `numera-signing` GitHub environment.
+The packaging scripts can produce a Windows MSI, a Linux DEB or AppImage, and a headless CLI archive. Compiled Chromium and Firefox binaries still require full upstream builds. Signed releases also require credentials in the protected `numera-signing` GitHub environment. See [Git tags](https://github.com/KiaroSama/Numera-Core-Browser/tags) for versioned source and [GitHub Releases](https://github.com/KiaroSama/Numera-Core-Browser/releases) for published packages.
 
 ## Author
 

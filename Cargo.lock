@@ -711,6 +711,7 @@ dependencies = [
  "core-contracts",
  "core-daemon",
  "core-domain",
+ "core-engine-host",
  "core-gui",
  "core-identity",
  "core-network",
@@ -799,6 +800,7 @@ dependencies = [
  "tempfile",
  "tokio",
  "uuid",
+ "zeroize",
 ]
 
 [[package]]
@@ -821,11 +823,16 @@ dependencies = [
  "clap",
  "core-contracts",
  "core-domain",
+ "core-network",
  "core-profiles",
  "embed-resource",
  "engine-chromium",
+ "engine-firefox",
  "serde",
  "serde_json",
+ "tempfile",
+ "tokio",
+ "zeroize",
 ]
 
 [[package]]

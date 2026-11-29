@@ -1,3 +1,5 @@
+#![forbid(unsafe_code)]
+
 use std::{
     env,
     fs::{self, File, OpenOptions},
@@ -8,20 +10,25 @@ use std::{
     time::Duration,
 };
 
-use clap::{Parser, error::ErrorKind};
-use core_domain::{LaunchId, SessionId};
+use clap::{ArgGroup, Parser, error::ErrorKind};
+use core_domain::{EngineFamily, LaunchId, SessionId};
 use core_engine_host::{
     WorkerCommand, WorkerReady, WorkerReply,
+    bootstrap::{
+        WorkerBootstrap, read_bootstrap_from_reader, start_bootstrap_relay, write_firefox_user_js,
+    },
     ownership::{EngineChild, ProfileLease},
     worker_protocol::{nonce_matches, read_command, valid_nonce, write_reply},
 };
-use engine_chromium::{ChromiumLaunchSpec, WorkerRuntime};
+use engine_chromium::{ChromiumLaunchSpec, WorkerRuntime, build_chromium_network_policy};
+use engine_firefox::{build_firefox_launch_spec, build_firefox_network_prefs};
 
 const IO_TIMEOUT: Duration = Duration::from_secs(1);
 const MAX_GRACE_MS: u32 = 30_000;
 
 #[derive(Parser)]
 #[command(name = "numera-core-engine-host", version)]
+#[command(group(ArgGroup::new("worker_engine").required(true).args(["chromium_exe", "firefox_exe", "test_worker"])))]
 struct Args {
     #[arg(long)]
     session_id: String,
@@ -35,14 +42,14 @@ struct Args {
     nonce: String,
     #[arg(long)]
     ready_file: PathBuf,
-    #[arg(
-        long,
-        conflicts_with = "test_worker",
-        required_unless_present = "test_worker"
-    )]
+    #[arg(long)]
     chromium_exe: Option<PathBuf>,
     #[arg(long)]
+    firefox_exe: Option<PathBuf>,
+    #[arg(long)]
     test_worker: bool,
+    #[arg(long)]
+    bootstrap_stdin: bool,
 }
 
 fn main() -> ExitCode {
@@ -90,7 +97,7 @@ fn parse_failure(error: clap::Error) -> ExitCode {
 fn run(args: Args, session_id: SessionId, launch_id: LaunchId) -> Result<(), String> {
     let profile_dir = canonical_directory(&args.profile_dir, "profile")?;
     let cache_dir = canonical_directory(&args.cache_dir, "cache")?;
-    if profile_dir.starts_with(&cache_dir) || cache_dir.starts_with(&profile_dir) {
+    if core_profiles::paths_overlap(&profile_dir, &cache_dir) {
         return Err("Profile and cache directories must be disjoint.".into());
     }
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))
@@ -101,22 +108,12 @@ fn run(args: Args, session_id: SessionId, launch_id: LaunchId) -> Result<(), Str
             .local_addr()
             .map_err(|error| format!("Could not read bound worker endpoint: {error}"))?
             .to_string(),
-        nonce: args.nonce,
+        nonce: args.nonce.clone(),
         session_id,
         launch_id,
     };
-    let runtime = args.chromium_exe.map_or(
-        WorkerRuntime::ControlledTestWorker,
-        WorkerRuntime::ChromiumBinary,
-    );
-    let spec = ChromiumLaunchSpec {
-        runtime,
-        user_data_dir: profile_dir.clone(),
-        disk_cache_dir: cache_dir,
-        startup_urls: Vec::new(),
-    };
     let lease = ProfileLease::bind(&profile_dir, &ready)?;
-    let mut child = match EngineChild::spawn(&spec) {
+    let mut child = match launch_child(&args, profile_dir, cache_dir, &ready.session_id) {
         Ok(child) => child,
         Err(error) => return Err(cleanup_error(error, lease.release())),
     };
@@ -125,6 +122,97 @@ fn run(args: Args, session_id: SessionId, launch_id: LaunchId) -> Result<(), Str
         return Err(cleanup_error(error, cleanup));
     }
     serve(&listener, &ready, &lease, &mut child)
+}
+
+fn launch_child(
+    args: &Args,
+    profile_dir: PathBuf,
+    cache_dir: PathBuf,
+    session_id: &SessionId,
+) -> Result<EngineChild, String> {
+    let expected = if args.chromium_exe.is_some() {
+        Some(EngineFamily::Chromium)
+    } else if args.firefox_exe.is_some() {
+        Some(EngineFamily::Firefox)
+    } else {
+        None
+    };
+    let bootstrap = if args.bootstrap_stdin {
+        read_bootstrap_from_reader(io::stdin().lock(), expected)?
+    } else {
+        WorkerBootstrap {
+            engine_family: expected.unwrap_or(EngineFamily::Chromium),
+            startup_urls: Vec::new(),
+            chromium_extra_args: Vec::new(),
+            firefox_prefs: Default::default(),
+            firefox_env: Default::default(),
+            proxy: None,
+        }
+    };
+    let relay = bootstrap
+        .proxy
+        .as_ref()
+        .map(|proxy| start_bootstrap_relay(proxy, session_id))
+        .transpose()?;
+    match bootstrap.engine_family {
+        EngineFamily::Chromium => {
+            let mut extra_args = bootstrap.chromium_extra_args;
+            if let Some(relay) = &relay {
+                extra_args.extend(
+                    build_chromium_network_policy(&relay.prepared)
+                        .map_err(|error| error.message)?
+                        .cli_args,
+                );
+            }
+            engine_chromium::launch::validate_chromium_extra_args(&extra_args)
+                .map_err(|error| error.message)?;
+            if let Some(executable) = &args.chromium_exe {
+                return EngineChild::spawn_chromium(
+                    &ChromiumLaunchSpec {
+                        runtime: WorkerRuntime::ChromiumBinary(executable.clone()),
+                        user_data_dir: profile_dir,
+                        disk_cache_dir: cache_dir,
+                        startup_urls: bootstrap.startup_urls,
+                        extra_args,
+                    },
+                    relay,
+                );
+            }
+        }
+        EngineFamily::Firefox => {
+            engine_firefox::validate_firefox_profile_dir(&profile_dir)
+                .map_err(|error| error.message)?;
+            let mut prefs = bootstrap.firefox_prefs;
+            if let Some(relay) = &relay {
+                prefs.extend(
+                    build_firefox_network_prefs(&relay.prepared)
+                        .map_err(|error| error.message)?
+                        .prefs,
+                );
+            }
+            if args.bootstrap_stdin && relay.is_none() {
+                // Firefox retains user.js preferences across launches, including old proxy settings.
+                prefs.insert(
+                    "network.proxy.type".into(),
+                    engine_firefox::FirefoxPrefValue::Int(0),
+                );
+            }
+            if !prefs.is_empty() {
+                write_firefox_user_js(&profile_dir, &prefs)?;
+            }
+            if let Some(executable) = &args.firefox_exe {
+                let mut spec =
+                    build_firefox_launch_spec(executable, &profile_dir, &bootstrap.firefox_env)
+                        .map_err(|error| error.message)?;
+                spec.startup_urls = bootstrap.startup_urls;
+                return EngineChild::spawn_firefox(&spec, relay);
+            }
+        }
+    }
+    if !args.test_worker {
+        return Err("Worker executable does not match the selected engine.".into());
+    }
+    Ok(EngineChild::spawn_test_with_relay(relay))
 }
 
 fn canonical_directory(path: &Path, kind: &str) -> Result<PathBuf, String> {

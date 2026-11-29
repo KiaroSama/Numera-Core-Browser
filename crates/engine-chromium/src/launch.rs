@@ -15,6 +15,7 @@ pub struct ChromiumLaunchSpec {
     pub user_data_dir: PathBuf,
     pub disk_cache_dir: PathBuf,
     pub startup_urls: Vec<String>,
+    pub extra_args: Vec<String>,
 }
 
 #[derive(Debug)]
@@ -45,17 +46,8 @@ impl ChromiumLauncher {
                 "Chromium needs absolute profile and cache paths.",
             ));
         }
-        if spec.startup_urls.iter().any(|url| {
-            url.is_empty()
-                || url.trim() != url
-                || url.starts_with(['-', '/'])
-                || url.contains(char::is_control)
-        }) {
-            return Err(error(
-                ErrorCode::InvalidConfiguration,
-                "Invalid Chromium startup URL.",
-            ));
-        }
+        validate_startup_urls(&spec.startup_urls)?;
+        validate_chromium_extra_args(&spec.extra_args)?;
         let mut data = OsString::from("--user-data-dir=");
         data.push(&spec.user_data_dir);
         let mut cache = OsString::from("--disk-cache-dir=");
@@ -65,9 +57,73 @@ impl ChromiumLauncher {
             .arg(data)
             .arg(cache)
             .args(["--no-first-run", "--no-default-browser-check"])
-            .args(&spec.startup_urls);
+            .args(&spec.extra_args);
+        if !spec.startup_urls.is_empty() {
+            command.arg("--").args(&spec.startup_urls);
+        }
         Ok(command)
     }
+}
+
+pub fn validate_startup_urls(urls: &[String]) -> Result<(), CoreError> {
+    if urls.len() > 16
+        || urls.iter().any(|url| {
+            url.len() > 2048
+                || url.starts_with('-')
+                || url.chars().any(|c| c.is_control() || c.is_whitespace())
+                || !(url == "about:blank"
+                    || url.starts_with("http://")
+                    || url.starts_with("https://"))
+        })
+    {
+        return Err(error(
+            ErrorCode::InvalidConfiguration,
+            "Invalid Chromium startup URL or URL count.",
+        ));
+    }
+    Ok(())
+}
+
+pub fn validate_chromium_extra_args(args: &[String]) -> Result<(), CoreError> {
+    if args.len() > 32
+        || args.iter().any(|arg| {
+            if arg.chars().any(char::is_control) {
+                return true;
+            }
+            let Some((flag, value)) = arg.split_once('=') else {
+                return true;
+            };
+            value.is_empty()
+                || match flag {
+                    "--lang" | "--window-size" | "--force-device-scale-factor" | "--user-agent" => {
+                        false
+                    }
+                    "--touch-events" => value != "enabled",
+                    "--proxy-server" => !value
+                        .strip_prefix("http://127.0.0.1:")
+                        .is_some_and(|port| port.parse::<std::num::NonZeroU16>().is_ok()),
+                    "--host-resolver-rules" => value != "MAP * ~NOTFOUND , EXCLUDE 127.0.0.1",
+                    "--proxy-bypass-list" => {
+                        let mut rules = value.split(';');
+                        rules.next() != Some("<-loopback>")
+                            || rules.any(|rule| {
+                                rule.is_empty()
+                                    || !rule.bytes().all(|byte| {
+                                        byte.is_ascii_alphanumeric()
+                                            || matches!(byte, b'.' | b'-' | b':' | b'[' | b']')
+                                    })
+                            })
+                    }
+                    _ => true,
+                }
+        })
+    {
+        return Err(error(
+            ErrorCode::InvalidConfiguration,
+            "Invalid or unsupported Chromium launch switch.",
+        ));
+    }
+    Ok(())
 }
 
 fn error(code: ErrorCode, message: &str) -> CoreError {
@@ -90,12 +146,14 @@ mod tests {
             user_data_dir: std::env::temp_dir().join("data with spaces"),
             disk_cache_dir: std::env::temp_dir().join("کش آزمایشی"),
             startup_urls: vec!["https://example.invalid/".into()],
+            extra_args: Vec::new(),
         }
     }
 
     #[test]
     fn command_preserves_chromium_sandbox() -> Result<(), Box<dyn std::error::Error>> {
-        let config = spec(WorkerRuntime::ChromiumBinary(std::env::current_exe()?));
+        let mut config = spec(WorkerRuntime::ChromiumBinary(std::env::current_exe()?));
+        config.extra_args.push("--lang=en-GB".into());
         let command = ChromiumLauncher::build_command(&config)?;
         let args: Vec<_> = command.get_args().collect();
         assert!(
@@ -109,6 +167,12 @@ mod tests {
         assert!(args.contains(&std::ffi::OsStr::new("--no-first-run")));
         assert!(args.contains(&std::ffi::OsStr::new("--no-default-browser-check")));
         assert!(!args.contains(&std::ffi::OsStr::new("--no-sandbox")));
+        assert!(args.windows(2).any(|pair| {
+            pair == [
+                std::ffi::OsStr::new("--lang=en-GB"),
+                std::ffi::OsStr::new("--"),
+            ]
+        }));
         assert_eq!(
             args.last(),
             Some(&std::ffi::OsStr::new("https://example.invalid/"))

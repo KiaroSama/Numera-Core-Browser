@@ -46,15 +46,16 @@ pub struct DaemonConfig {
 
 #[derive(Debug)]
 pub struct DaemonService {
-    journal: Arc<Journal>,
+    pub(crate) journal: Arc<Journal>,
     pub(crate) config: DaemonConfig,
     pub operations: OperationService,
     pub sessions: SessionService,
     pub(crate) workers: Mutex<BTreeMap<String, Child>>,
-    changes: Mutex<()>,
+    pub(crate) changes: Mutex<()>,
     broker: AutomationBroker,
-    firefox_digest: Option<PackageDigest>,
-    firefox_bin: Option<PathBuf>,
+    pub(crate) firefox_digest: Option<PackageDigest>,
+    pub(crate) firefox_bin: Option<PathBuf>,
+    pub(crate) proxy_credentials: Arc<core_network::MemoryCredentialStore>,
 }
 
 impl DaemonService {
@@ -70,6 +71,7 @@ impl DaemonService {
             broker: AutomationBroker::default(),
             firefox_digest: None,
             firefox_bin: None,
+            proxy_credentials: Arc::default(),
         }
     }
 
@@ -80,6 +82,14 @@ impl DaemonService {
 
     pub fn with_firefox_bin(mut self, bin: PathBuf) -> Self {
         self.firefox_bin = Some(bin);
+        self
+    }
+
+    pub fn with_proxy_credentials(
+        mut self,
+        store: Arc<core_network::MemoryCredentialStore>,
+    ) -> Self {
+        self.proxy_credentials = store;
         self
     }
 
@@ -121,16 +131,17 @@ impl DaemonService {
                 )?)
             }
             P::Hello(hello) => value(negotiate(&hello)?),
-            P::CapabilitiesGet(query) => Ok(
-                json!({"engine_family":query.engine_family,"package_digest":query.package_digest,"host_platform":query.host_platform,"device_mode":query.device_mode,"transport":query.transport,"features":[]}),
-            ),
-            P::EnginesList(_) => Ok(json!(
-                self.config
-                    .chromium_digest
-                    .iter()
-                    .chain(&self.firefox_digest)
-                    .collect::<Vec<_>>()
-            )),
+            P::CapabilitiesGet(query) => self.handle_capabilities_get(query),
+            P::EnginesList(_) => self.handle_engines_list(),
+            P::EnginesVerify(req) => self.handle_engines_verify(req),
+            P::EnginesInstall(req) => self.handle_engines_install(req),
+            P::EnginesRemove(req) => self.handle_engines_remove(req),
+            P::ProfileSnapshot(req) => self.handle_profile_snapshot(principal, req),
+            P::UpdatesCheck(req) => self.handle_updates_check(req),
+            P::UpdatesApply(req) => self.handle_updates_apply(req),
+            P::UpdatesRollback(req) => self.handle_updates_rollback(req),
+            P::UpdatesPolicySet(req) => self.handle_updates_policy_set(req),
+            P::DiagnosticsCollect(_) => self.handle_diagnostics_collect(principal),
             P::ProfileRegister(reg) => {
                 let engine = registration_engine(request.extensions.as_ref())?;
                 let grant = reg.resource_grant.as_str();
@@ -230,10 +241,6 @@ impl DaemonService {
                 self.journal.set_theme(principal, target, &req.theme)?;
                 value(req.theme)
             }
-            _ => Err(error(
-                ErrorCode::UnsupportedCapability,
-                "This operation is unavailable in this daemon.",
-            )),
         }
     }
 
@@ -271,6 +278,16 @@ impl DaemonService {
         snapshot: &LaunchSnapshot,
         extensions: &BTreeMap<String, Value>,
     ) -> Result<LaunchPlan, CoreError> {
+        self.plan_with_identity(principal, snapshot, extensions)
+            .map(|(plan, _)| plan)
+    }
+
+    fn plan_with_identity(
+        &self,
+        principal: &str,
+        snapshot: &LaunchSnapshot,
+        extensions: &BTreeMap<String, Value>,
+    ) -> Result<(LaunchPlan, core_identity::EffectiveIdentity), CoreError> {
         let profile = self.journal.profile(&snapshot.profile_id, principal)?;
         if snapshot.engine != profile.engine {
             return Err(error(
@@ -303,7 +320,8 @@ impl DaemonService {
                 "Storage grant does not match the registered profile.",
             ));
         }
-        if !snapshot.extension_refs.is_empty() || !snapshot.startup_urls.is_empty() {
+        crate::operations_extra::validate_startup_urls(&snapshot.startup_urls)?;
+        if !snapshot.extension_refs.is_empty() {
             return Err(error(
                 ErrorCode::UnsupportedCapability,
                 "The requested launch settings cannot be applied.",
@@ -313,18 +331,14 @@ impl DaemonService {
             vec!["Resolved identity is planned; engine application has not been verified.".into()];
         let (network, supported) = network_fields(&snapshot.network_policy, &mut warnings)?;
         validate_profile_family(profile.engine, &profile.data)?;
-        let package = match profile.engine {
-            EngineFamily::Chromium => self.config.chromium_digest.as_ref(),
-            EngineFamily::Firefox => self.firefox_digest.as_ref(),
-        }
-        .ok_or_else(|| {
+        let package = self.active_engine_digest(profile.engine)?.ok_or_else(|| {
             error(
                 ErrorCode::MissingPackage,
                 "No package is configured for the registered engine.",
             )
         })?;
         if snapshot.build_policy == BuildPolicy::PinnedDigest
-            && snapshot.package_digest.as_ref() != Some(package)
+            && snapshot.package_digest.as_ref() != Some(&package)
         {
             return Err(error(
                 ErrorCode::MissingPackage,
@@ -357,7 +371,7 @@ impl DaemonService {
             "sha256:{}",
             hex::encode(Sha256::digest(journal::encode(&(
                 snapshot,
-                package,
+                &package,
                 &profile.data,
                 &profile.cache,
                 &effective_identity,
@@ -381,25 +395,28 @@ impl DaemonService {
         let mut fields = effective_identity_fields(&effective_identity)?;
         fields.extend(network);
         fields.extend(device);
-        Ok(LaunchPlan {
-            package_digest: package.clone(),
-            effective_config: core_domain::EffectiveConfig {
-                engine_family: profile.engine,
+        Ok((
+            LaunchPlan {
                 package_digest: package.clone(),
-                config_digest: plan_digest.clone(),
-                device_mode: snapshot.device_mode,
-                desktop_os_profile: effective_identity.desktop_os_profile,
-                seed_derivation_revision: identity_request.schema_revision,
-                native_profile_format: profile.format,
-                fields,
-                unsupported_requests: unsupported.clone(),
+                effective_config: core_domain::EffectiveConfig {
+                    engine_family: profile.engine,
+                    package_digest: package.clone(),
+                    config_digest: plan_digest.clone(),
+                    device_mode: snapshot.device_mode,
+                    desktop_os_profile: effective_identity.desktop_os_profile,
+                    seed_derivation_revision: identity_request.schema_revision,
+                    native_profile_format: profile.format,
+                    fields,
+                    unsupported_requests: unsupported.clone(),
+                },
+                supported_settings: vec![supported.into()],
+                unsupported_settings: unsupported,
+                warnings,
+                preparation_requirements: Vec::new(),
+                plan_digest,
             },
-            supported_settings: vec![supported.into()],
-            unsupported_settings: unsupported,
-            warnings,
-            preparation_requirements: Vec::new(),
-            plan_digest,
-        })
+            effective_identity,
+        ))
     }
 
     fn launch(
@@ -417,38 +434,42 @@ impl DaemonService {
         {
             return accepted(&op);
         }
-        let plan = self.plan(principal, &snapshot, extensions)?;
+        let (plan, identity) = self.plan_with_identity(principal, &snapshot, extensions)?;
         if &plan.plan_digest != digest {
             return Err(error(
                 ErrorCode::InvalidConfiguration,
                 "The launch plan digest no longer matches.",
             ));
         }
-        if matches!(
-            &snapshot.network_policy,
-            core_contracts::NetworkPolicy::RequiredProxy(_)
-        ) {
+        if !self.config.test_worker && self.engine_bin(snapshot.engine).is_none() {
             return Err(error(
-                ErrorCode::UnsupportedCapability,
-                "The required Chromium proxy relay is not attached.",
-            ));
-        }
-        if snapshot.device_mode != core_domain::DeviceMode::Desktop {
-            return Err(error(
-                ErrorCode::UnsupportedCapability,
-                "Native worker device emulation is unavailable.",
-            ));
-        }
-        if snapshot.engine == EngineFamily::Firefox {
-            return Err(error(
-                ErrorCode::UnsupportedCapability,
-                if self.firefox_bin.is_some() {
-                    "The Firefox worker launch path is unavailable."
-                } else {
-                    "No Firefox worker binary is configured."
+                ErrorCode::MissingPackage,
+                match snapshot.engine {
+                    EngineFamily::Chromium => "No Chromium worker binary is configured.",
+                    EngineFamily::Firefox => "No Firefox worker binary is configured.",
                 },
             ));
         }
+        if !self.config.test_worker {
+            self.require_package(snapshot.engine, &plan.package_digest)?;
+        }
+        let session_id = match &snapshot.network_policy {
+            core_contracts::NetworkPolicy::RequiredProxy(spec) if spec.secret_ref.is_some() => {
+                SessionId::parse(snapshot.launch_id.as_str()).map_err(|_| journal_error())?
+            }
+            _ => id()?,
+        };
+        let device = crate::operations_extra::resolve_mobile_device(
+            &snapshot,
+            &plan.effective_config.fields,
+        )?;
+        let bootstrap = self.build_worker_bootstrap(
+            principal,
+            &session_id,
+            &snapshot,
+            &identity,
+            device.as_ref(),
+        )?;
         let profile = self.journal.profile(&snapshot.profile_id, principal)?;
         let (seed, revision) = self.journal.ensure_profile_identity(
             &profile.id,
@@ -469,7 +490,7 @@ impl DaemonService {
             ));
         }
         let mut session = SessionRecord {
-            id: id()?,
+            id: session_id,
             profile: profile.id.clone(),
             launch: snapshot.launch_id,
             engine: profile.engine,
@@ -510,7 +531,7 @@ impl DaemonService {
             .transition(&op.id, OperationState::Running, None)?;
         session.lifecycle = SessionLifecycle::Starting;
         self.journal.update_session(&session, false)?;
-        match self.spawn(&profile, &mut session) {
+        match self.spawn(&profile, &mut session, &bootstrap) {
             Ok(child) => {
                 self.workers
                     .lock()
