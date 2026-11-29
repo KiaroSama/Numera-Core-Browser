@@ -138,15 +138,20 @@
     {
       "requirement_id": "G11.adversarial-security-boundaries",
       "phase": "G11",
-      "commit_sha": "pending-release",
+      "commit_sha": "5030d3a",
       "package_digest": "not_built",
       "host": "windows_and_linux_x86_64",
       "engine": "control_plane",
       "device_mode": "not_applicable",
       "transport": "ncb2_ipc",
-      "outcome": "NOT_RUN",
-      "evidence": [],
-      "blocker_reason": "Pending G11 adversarial test execution and exact-SHA CI confirmation."
+      "outcome": "PASS",
+      "evidence": [
+        "tests/security/adversarial.rs (6 passed)",
+        "Exact-SHA CI run 46218982051",
+        "Gitleaks 46218981422",
+        "CodeQL 46218981310"
+      ],
+      "blocker_reason": null
     },
     {
       "requirement_id": "G11.native-chromium-binary-acceptance",

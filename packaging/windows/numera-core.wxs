@@ -10,42 +10,42 @@
       <Directory Id="INSTALLFOLDER" Name="NumeraCoreBrowser" />
     </StandardDirectory>
     <StandardDirectory Id="ProgramMenuFolder">
-      <Directory Id="StartMenuFolder" Name="Numera Core Browser" />
+      <Directory Id="AppStartMenuFolder" Name="Numera Core Browser" />
     </StandardDirectory>
     <Feature Id="Core" Title="Numera Core Browser" Level="1">
       <ComponentGroupRef Id="CoreFiles" />
       <ComponentRef Id="StartMenuShortcuts" />
     </Feature>
     <ComponentGroup Id="CoreFiles" Directory="INSTALLFOLDER">
-      <Component Id="CoreCli" Guid="*">
+      <Component Id="CoreCli" Guid="{2A6F4E81-5B90-4C12-9F34-8E71D02C4A11}">
         <File Id="CoreCliFile" Source="$(var.StageDir)\numera-core.exe" />
         <RegistryValue Root="HKCU" Key="Software\Numera\CoreBrowser\Components" Name="CoreCli"
                        Type="integer" Value="1" KeyPath="yes" />
         <RemoveFolder Id="RemoveInstallFolder" On="uninstall" />
       </Component>
-      <Component Id="CoreDaemon" Guid="*">
+      <Component Id="CoreDaemon" Guid="{3B7A5F92-6C01-4D23-8A45-9F82E13D5B22}">
         <File Id="CoreDaemonFile" Source="$(var.StageDir)\numera-core-daemon.exe" />
         <RegistryValue Root="HKCU" Key="Software\Numera\CoreBrowser\Components" Name="CoreDaemon"
                        Type="integer" Value="1" KeyPath="yes" />
       </Component>
-      <Component Id="EngineHost" Guid="*">
+      <Component Id="EngineHost" Guid="{4C8B6A03-7D12-4E34-9B56-A093F24E6C33}">
         <File Id="EngineHostFile" Source="$(var.StageDir)\numera-core-engine-host.exe" />
         <RegistryValue Root="HKCU" Key="Software\Numera\CoreBrowser\Components" Name="EngineHost"
                        Type="integer" Value="1" KeyPath="yes" />
       </Component>
-      <Component Id="CoreGui" Guid="*">
+      <Component Id="CoreGui" Guid="{5D9C7B14-8E23-4F45-AC67-B104A35F7D44}">
         <File Id="CoreGuiFile" Source="$(var.StageDir)\numera-core-gui.exe" />
         <RegistryValue Root="HKCU" Key="Software\Numera\CoreBrowser\Components" Name="CoreGui"
                        Type="integer" Value="1" KeyPath="yes" />
       </Component>
-      <Component Id="CoreUninstaller" Guid="*">
+      <Component Id="CoreUninstaller" Guid="{6E0D8C25-9F34-4056-BD78-C215B4608E55}">
         <File Id="CoreUninstallerFile" Source="$(var.StageDir)\uninstall.exe" />
         <RegistryValue Root="HKCU" Key="Software\Numera\CoreBrowser\Components" Name="CoreUninstaller"
                        Type="integer" Value="1" KeyPath="yes" />
       </Component>
     </ComponentGroup>
-    <DirectoryRef Id="StartMenuFolder">
-      <Component Id="StartMenuShortcuts" Guid="*">
+    <DirectoryRef Id="AppStartMenuFolder">
+      <Component Id="StartMenuShortcuts" Guid="{7F1E9D36-A045-4167-CE89-D326C5719F66}">
         <Shortcut Id="LaunchCore" Name="Numera Core Browser" Target="[#CoreGuiFile]"
                   WorkingDirectory="INSTALLFOLDER" Icon="NumeraCoreIcon" />
         <Shortcut Id="RemoveCore" Name="Uninstall Numera Core Browser" Target="[#CoreUninstallerFile]"
