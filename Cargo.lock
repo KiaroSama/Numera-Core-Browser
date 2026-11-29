@@ -303,6 +303,7 @@ dependencies = [
  "core-client",
  "core-contracts",
  "core-domain",
+ "core-identity",
  "jiff",
  "serde",
  "serde_json",

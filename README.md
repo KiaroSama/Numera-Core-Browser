@@ -20,7 +20,7 @@
 
 </div>
 
-Numera Core Browser is a Rust workspace for running browser sessions on behalf of Numera Browser Manager. Phases G01 through G07 implement the NCB-2 contract and checksummed conformance bundle, the headless `numera-core` CLI, pinned Chromium and Firefox `161.0` source build manifests and preflight tooling, exclusive profile locking, per-profile `numera-core-engine-host` workers, a SQLite-journaled local daemon (`numera-core-daemon`) with principal role isolation and an authenticated loopback automation broker, the typed `core-client` transport, deterministic per-profile identity derivation and truthful GPU reporting (`core-identity`), fail-closed proxy policy and zeroized credentials with a loopback session relay (`core-network`), and independent `engine-chromium` and `engine-firefox` adapters with format isolation (`chromium-v1` vs `firefox-v1`) and WebDriver BiDi/Classic automation support. Phases G08 through G11 remain in progress. This revision does not ship compiled Chromium or Firefox binaries or `numera-core-gui`.
+Numera Core Browser is a Rust workspace for running browser sessions on behalf of Numera Browser Manager. Phases G01 through G08 implement the NCB-2 contract and checksummed conformance bundle, the headless `numera-core` CLI, pinned Chromium and Firefox `161.0` source build manifests and preflight tooling, exclusive profile locking, per-profile `numera-core-engine-host` workers, a SQLite-journaled local daemon (`numera-core-daemon`) with principal role isolation and an authenticated loopback automation broker, the typed `core-client` transport, deterministic per-profile identity derivation and truthful GPU reporting (`core-identity`), fail-closed proxy policy and zeroized credentials with a loopback session relay (`core-network`), independent `engine-chromium` and `engine-firefox` adapters with format isolation (`chromium-v1` vs `firefox-v1`), and the provenance-backed `devices/catalog-v1.json` mobile simulation catalog with honest Chromium and Firefox capability limits (`docs/device-compatibility.md`). Phases G09 through G11 remain in progress. This revision does not ship compiled Chromium or Firefox binaries or `numera-core-gui`.
 
 ## Platform support
 
@@ -28,7 +28,7 @@ The workspace targets Windows x64 and Linux x64. Use PowerShell 7 (`pwsh`) on Wi
 
 ## Architecture
 
-[NCB-2](contracts/ncb-2/PROTOCOL.md) is the versioned interface between the runtime and its clients. The Rust control plane separates domain types, wire validation, identity derivation, fail-closed proxy networking, exclusive profile leases, independent Chromium and Firefox adapters, the SQLite WAL daemon, detached per-profile engine-host workers, the local IPC client, and the CLI. Later phases add honest mobile device emulation, signed TUF updates, and `numera-core-gui`.
+[NCB-2](contracts/ncb-2/PROTOCOL.md) is the versioned interface between the runtime and its clients. The Rust control plane separates domain types, wire validation, identity derivation and versioned device resolution, fail-closed proxy networking, exclusive profile leases, independent Chromium and Firefox adapters, the SQLite WAL daemon, detached per-profile engine-host workers, the local IPC client, and the CLI. Later phases add signed TUF updates and `numera-core-gui`.
 
 ## Workspace layout
 
@@ -36,20 +36,22 @@ The workspace targets Windows x64 and Linux x64. Use PowerShell 7 (`pwsh`) on Wi
 | --- | --- |
 | `crates/core-domain/` | Domain types and validation |
 | `crates/core-contracts/` | NCB-2 wire types and codec |
-| `crates/core-identity/` | Deterministic profile identity derivation, geometry/GPU validation, and drift evidence |
+| `crates/core-identity/` | Deterministic profile identity derivation, versioned device catalog resolution, geometry/GPU validation, and drift evidence |
 | `crates/core-network/` | Fail-closed proxy policy, zeroized credentials, independent proxy TLS verification, and loopback session relay |
 | `crates/core-profiles/` | Exclusive profile registration, path aliasing checks, and writer lockfiles |
-| `crates/engine-chromium/` | Sandbox-preserving Chromium launch adapter, identity/network policies, and automation descriptors |
-| `crates/engine-firefox/` | Independent Firefox launch adapter, `firefox-v1` isolation, `user.js` identity/proxy prefs, and WebDriver BiDi/Classic descriptors |
+| `crates/engine-chromium/` | Sandbox-preserving Chromium launch adapter, identity/mobile/network policies, and automation descriptors |
+| `crates/engine-firefox/` | Independent Firefox launch adapter, `firefox-v1` isolation, `user.js` identity/mobile/proxy prefs, and WebDriver BiDi/Classic descriptors |
 | `crates/core-engine-host/` | Detached per-profile `numera-core-engine-host` worker binary |
 | `crates/core-daemon/` | Transactional SQLite WAL journal, persisted profile identity seeds, restart reconciliation, and local IPC daemon |
 | `crates/core-client/` | Authenticated Named Pipe / Unix domain socket NCB-2 client |
 | `crates/core-cli/` | Headless `numera-core` CLI, daemon commands, and diagnostics |
 | `crates/core-acceptance/` | Cross-crate acceptance tests |
 | `contracts/ncb-2/` | Protocol, schemas, conformance bundle, and wire fixtures |
+| `devices/` | Provenance-backed `catalog-v1.json` device preset catalog |
+| `docs/` | Architecture decisions and honest `device-compatibility.md` capability matrix |
 | `engines/chromium/` | Pinned Chromium source lock, Windows/Linux GN configs, and patch inventories |
 | `engines/firefox/` | Pinned Firefox `161.0` source lock, Windows/Linux `.mozconfig` files, and patch series |
-| `tests/identity/` | Cross-context identity consistency, relaunch persistence, and profile isolation suites |
+| `tests/identity/` | Cross-context identity consistency, relaunch persistence, profile isolation, and mobile emulation suites |
 | `tests/network/` | Fail-closed proxy routing, independent TLS certificate failure, IPv6/remote DNS, and log-redaction suites |
 | `tests/integration/` | Manager-Core handshake, automation broker, and role isolation tests |
 | `tests/native/` | Relocated native Chromium and Firefox smoke, isolation, identity, and proxy acceptance harnesses |

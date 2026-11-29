@@ -57,6 +57,10 @@ name = "identity_isolation"
 path = "../../tests/identity/isolation.rs"
 
 [[test]]
+name = "identity_mobile"
+path = "../../tests/identity/mobile.rs"
+
+[[test]]
 name = "network_native_routing"
 path = "../../tests/network/native_routing.rs"
 

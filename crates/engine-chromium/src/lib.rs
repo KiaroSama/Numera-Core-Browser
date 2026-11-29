@@ -4,6 +4,7 @@
 pub mod automation;
 pub mod identity;
 pub mod launch;
+pub mod mobile;
 pub mod network;
 
 pub use automation::{
@@ -12,4 +13,5 @@ pub use automation::{
 };
 pub use identity::{ChromiumIdentityPolicy, build_chromium_identity_policy};
 pub use launch::{ChromiumLaunchSpec, ChromiumLauncher, WorkerRuntime};
+pub use mobile::{ChromiumCdpDeviceMetrics, ChromiumMobilePolicy, build_chromium_mobile_policy};
 pub use network::{ChromiumNetworkPolicy, build_chromium_network_policy};
