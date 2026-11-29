@@ -14,6 +14,8 @@ members = [
     "crates/core-client",
     "crates/core-cli",
     "crates/core-acceptance",
+    "apps/core-gui",
+    "apps/core-uninstaller",
     "tools/xtask",
 ]
 
@@ -29,7 +31,9 @@ publish = false
 base64 = "0.23.1"
 clap = { version = "4.6.10", features = ["derive", "env"] }
 ed25519-dalek = { version = "3.0.0", default-features = false, features = ["fast", "zeroize"] }
+embed-resource = "3.0.12"
 hex = "0.4.3"
+iced = { version = "0.14.0", default-features = false, features = ["tiny-skia", "crisp", "web-colors", "advanced-shaping", "svg", "tokio", "linux-theme-detection", "x11", "wayland"] }
 jiff = "1.0.3"
 proptest = "1.12.0"
 rcgen = { version = "0.14.10", default-features = false, features = ["ring", "crypto"] }
@@ -54,11 +58,14 @@ core-contracts = { path = "crates/core-contracts" }
 core-identity = { path = "crates/core-identity" }
 core-network = { path = "crates/core-network" }
 core-profiles = { path = "crates/core-profiles" }
+core-updater = { path = "crates/core-updater" }
 engine-chromium = { path = "crates/engine-chromium" }
 engine-firefox = { path = "crates/engine-firefox" }
 core-engine-host = { path = "crates/core-engine-host" }
 core-daemon = { path = "crates/core-daemon" }
 core-client = { path = "crates/core-client" }
+core-gui = { path = "apps/core-gui" }
+core-uninstaller = { path = "apps/core-uninstaller" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

@@ -49,6 +49,11 @@ G09 additions:
 
   ed25519-dalek 3.0.0      BSD-3-Clause (TUF v1.0.37 strict Ed25519 update signature verification)
 
+Direct G10 dependencies (GUI launcher and Windows PE icon embedding):
+
+  iced 0.14.0              MIT (pure-Rust native GUI launcher, tiny-skia + advanced-shaping, zero WebView)
+  embed-resource 3.0.12    MIT (build-time Windows PE icon embedding)
+
 Reference-only projects (G01 ships none of their code or binaries):
 
   daijro/camoufox                        v159.0-beta.43                MPL-2.0
