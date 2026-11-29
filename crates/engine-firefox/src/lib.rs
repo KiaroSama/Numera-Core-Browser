@@ -4,6 +4,7 @@
 pub mod automation;
 pub mod identity;
 pub mod launch;
+pub mod mobile;
 pub mod network;
 
 pub use automation::{
@@ -12,6 +13,9 @@ pub use automation::{
 };
 pub use identity::{FirefoxIdentityPrefs, build_firefox_identity_prefs};
 pub use launch::{FirefoxLaunchSpec, build_firefox_launch_spec, validate_firefox_profile_dir};
+pub use mobile::{
+    FirefoxBidiOrientation, FirefoxBidiViewport, FirefoxMobilePolicy, build_firefox_mobile_policy,
+};
 pub use network::{FirefoxNetworkPrefs, build_firefox_network_prefs};
 
 use std::{collections::BTreeMap, fmt::Write};

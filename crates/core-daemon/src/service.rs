@@ -7,7 +7,7 @@ use crate::{
     operations::OperationService,
     plan_fields::{
         effective_identity_fields, native_profile_format, network_fields, registration_engine,
-        validate_profile_family,
+        resolve_device_fields, validate_profile_family,
     },
     reconcile::{self, SessionService},
 };
@@ -94,6 +94,8 @@ impl DaemonService {
         request: RequestEnvelope,
     ) -> Result<Value, CoreError> {
         use OperationPayload as P;
+        let empty_extensions = BTreeMap::new();
+        let extensions = request.extensions.as_ref().unwrap_or(&empty_extensions);
         match request.payload {
             P::EnginesInstall(_)
             | P::EnginesRemove(_)
@@ -166,12 +168,13 @@ impl DaemonService {
             P::ProfileInspect(reg) => Ok(profile_view(
                 &self.journal.profile(&reg.profile_id, principal)?,
             )),
-            P::LaunchPlan(snapshot) => value(self.plan(principal, &snapshot)?),
+            P::LaunchPlan(snapshot) => value(self.plan(principal, &snapshot, extensions)?),
             P::SessionLaunch(launch) => self.launch(
                 principal,
                 &request.request_id,
                 launch.snapshot,
                 &launch.plan_digest,
+                extensions,
             ),
             P::SessionGet(req) | P::SessionDetach(req) => value(reconcile::view(
                 &self.owned_session(principal, &req.session_id)?,
@@ -262,7 +265,12 @@ impl DaemonService {
         Ok(session)
     }
 
-    fn plan(&self, principal: &str, snapshot: &LaunchSnapshot) -> Result<LaunchPlan, CoreError> {
+    fn plan(
+        &self,
+        principal: &str,
+        snapshot: &LaunchSnapshot,
+        extensions: &BTreeMap<String, Value>,
+    ) -> Result<LaunchPlan, CoreError> {
         let profile = self.journal.profile(&snapshot.profile_id, principal)?;
         if snapshot.engine != profile.engine {
             return Err(error(
@@ -338,14 +346,13 @@ impl DaemonService {
             &core_identity::HostFacts::for_current_host(),
             &snapshot.required_capabilities,
         )?;
-        if snapshot.device_mode != core_domain::DeviceMode::Desktop
-            || !snapshot.required_capabilities.is_empty()
-        {
+        if !snapshot.required_capabilities.is_empty() {
             return Err(error(
                 ErrorCode::UnsupportedCapability,
                 "The installed runtime does not verify the requested identity behavior.",
             ));
         }
+        let device = resolve_device_fields(snapshot, extensions, profile.engine, &mut warnings)?;
         let plan_digest = ConfigDigest::parse(format!(
             "sha256:{}",
             hex::encode(Sha256::digest(journal::encode(&(
@@ -354,6 +361,7 @@ impl DaemonService {
                 &profile.data,
                 &profile.cache,
                 &effective_identity,
+                &device,
             ))?))
         ))
         .map_err(|_| journal_error())?;
@@ -372,6 +380,7 @@ impl DaemonService {
         };
         let mut fields = effective_identity_fields(&effective_identity)?;
         fields.extend(network);
+        fields.extend(device);
         Ok(LaunchPlan {
             package_digest: package.clone(),
             effective_config: core_domain::EffectiveConfig {
@@ -399,6 +408,7 @@ impl DaemonService {
         request: &RequestId,
         snapshot: LaunchSnapshot,
         digest: &ConfigDigest,
+        extensions: &BTreeMap<String, Value>,
     ) -> Result<Value, CoreError> {
         let _guard = self.changes.lock().map_err(|_| journal_error())?;
         if let Some(op) = self
@@ -407,7 +417,7 @@ impl DaemonService {
         {
             return accepted(&op);
         }
-        let plan = self.plan(principal, &snapshot)?;
+        let plan = self.plan(principal, &snapshot, extensions)?;
         if &plan.plan_digest != digest {
             return Err(error(
                 ErrorCode::InvalidConfiguration,
@@ -421,6 +431,12 @@ impl DaemonService {
             return Err(error(
                 ErrorCode::UnsupportedCapability,
                 "The required Chromium proxy relay is not attached.",
+            ));
+        }
+        if snapshot.device_mode != core_domain::DeviceMode::Desktop {
+            return Err(error(
+                ErrorCode::UnsupportedCapability,
+                "Native worker device emulation is unavailable.",
             ));
         }
         if snapshot.engine == EngineFamily::Firefox {

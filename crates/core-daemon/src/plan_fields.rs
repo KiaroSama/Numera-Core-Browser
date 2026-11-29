@@ -1,5 +1,5 @@
 use crate::{error, journal_error};
-use core_contracts::{CoreError, NetworkPolicy};
+use core_contracts::{CoreError, LaunchSnapshot, NetworkPolicy};
 use core_domain::{EffectiveFieldValue, EngineFamily, ErrorCode};
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -239,4 +239,159 @@ pub(crate) fn native_profile_format(engine: EngineFamily) -> &'static str {
         EngineFamily::Chromium => "chromium-v1",
         EngineFamily::Firefox => "firefox-v1",
     }
+}
+
+pub(crate) fn resolve_device_fields(
+    snapshot: &LaunchSnapshot,
+    extensions: &BTreeMap<String, Value>,
+    engine_family: EngineFamily,
+    warnings: &mut Vec<String>,
+) -> Result<BTreeMap<String, EffectiveFieldValue>, CoreError> {
+    use core_domain::{DeviceMode, EffectiveFieldOrigin, HostPlatform};
+    use core_identity::device_catalog::{
+        DeviceOrientation, DevicePresetId, DeviceStrictness, EngineBuild, HoverCapability,
+        PointerAccuracy, builtin_catalog, resolve_device_with_overrides,
+    };
+    let invalid = |message| error(ErrorCode::InvalidConfiguration, message);
+    let catalog = builtin_catalog()?;
+    let host_platform = HostPlatform::current().unwrap_or(HostPlatform::LinuxX8664);
+    let preset_id = match extensions.get("numera.device_preset_id") {
+        Some(Value::String(id)) => DevicePresetId::parse(id.as_str())?,
+        Some(_) => return Err(invalid("Device preset ID must be a string.")),
+        None => catalog.default_preset_id(snapshot.device_mode, host_platform)?,
+    };
+    let preset = catalog
+        .preset(&preset_id)
+        .ok_or_else(|| invalid("Unknown device preset ID."))?;
+    if preset.device_mode != snapshot.device_mode {
+        return Err(invalid(
+            "Device preset does not match the requested device mode.",
+        ));
+    }
+    let engine_build = EngineBuild {
+        engine_family,
+        engine_version: match engine_family {
+            EngineFamily::Chromium if cfg!(windows) => "159.0.8154.34",
+            EngineFamily::Chromium => "158.0.8127.88",
+            EngineFamily::Firefox => "161.0",
+        }
+        .into(),
+        host_platform,
+    };
+    let identity = &snapshot.identity;
+    let (strictness, strictness_name) = if identity.strict {
+        (DeviceStrictness::Strict, "strict")
+    } else {
+        (DeviceStrictness::TestingOnly, "testing_only")
+    };
+    let orientation = identity
+        .orientation
+        .as_deref()
+        .map(DeviceOrientation::parse_str)
+        .transpose()?;
+    let interaction =
+        if identity.touch.is_some() || identity.pointer.is_some() || identity.hover.is_some() {
+            let mut interaction = preset.interaction;
+            match identity.touch {
+                Some(false) => interaction.max_touch_points = 0,
+                Some(true) if interaction.max_touch_points == 0 => interaction.max_touch_points = 5,
+                _ => {}
+            }
+            if let Some(pointer) = identity.pointer.as_deref() {
+                let pointer = PointerAccuracy::parse_str(pointer)?;
+                interaction.pointer = pointer;
+                interaction.any_pointer = pointer;
+            }
+            if let Some(hover) = identity.hover {
+                let hover = if hover {
+                    HoverCapability::Hover
+                } else {
+                    HoverCapability::None
+                };
+                interaction.hover = hover;
+                interaction.any_hover = hover;
+            }
+            Some(interaction)
+        } else {
+            None
+        };
+    let device = resolve_device_with_overrides(
+        &catalog,
+        &preset_id,
+        &engine_build,
+        strictness,
+        orientation,
+        interaction,
+    )?;
+    if device.testing_only_accepted {
+        warnings.push("testing_only device simulation is active; it does not provide an Apple Safari or WebKit runtime.".into());
+    }
+    let mode = match device.device_mode {
+        DeviceMode::Desktop => "desktop",
+        DeviceMode::AndroidEmulated => "android-emulated",
+        DeviceMode::IosEmulated => "ios-emulated",
+    };
+    let interaction = device.interaction;
+    let evidence = device.evidence;
+    Ok([
+        ("device_preset_id", device.preset_id.as_str().into()),
+        ("device_catalog_version", evidence.catalog_version),
+        ("device_mode", mode.into()),
+        ("device_strictness", strictness_name.into()),
+        (
+            "device_orientation",
+            device.orientation.css_media_orientation().into(),
+        ),
+        (
+            "device_orientation_type",
+            device.orientation.screen_orientation_type().into(),
+        ),
+        (
+            "device_orientation_angle",
+            device.orientation.screen_orientation_angle().to_string(),
+        ),
+        (
+            "device_pointer",
+            interaction.pointer.as_css_keyword().into(),
+        ),
+        (
+            "device_any_pointer",
+            interaction.any_pointer.as_css_keyword().into(),
+        ),
+        ("device_hover", interaction.hover.as_css_keyword().into()),
+        (
+            "device_any_hover",
+            interaction.any_hover.as_css_keyword().into(),
+        ),
+        (
+            "device_max_touch_points",
+            interaction.max_touch_points.to_string(),
+        ),
+        ("device_runtime_claim", evidence.runtime_identity_claim),
+        (
+            "device_claims_safari_runtime",
+            evidence.claims_safari_webkit_runtime.to_string(),
+        ),
+        (
+            "device_claims_genuine_phone",
+            evidence.claims_genuine_phone.to_string(),
+        ),
+        (
+            "device_ua_client_hints_supported",
+            evidence.ua_client_hints_supported.to_string(),
+        ),
+        ("device_limitations", evidence.limitations.join("; ")),
+    ]
+    .into_iter()
+    .map(|(key, value)| {
+        (
+            key.into(),
+            EffectiveFieldValue {
+                value,
+                origin: EffectiveFieldOrigin::Configured,
+                limitation: None,
+            },
+        )
+    })
+    .collect())
 }

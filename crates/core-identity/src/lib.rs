@@ -2,11 +2,18 @@
 #![forbid(unsafe_code)]
 
 pub mod derive;
+pub mod device_catalog;
 pub mod report;
 pub mod resolve;
 
 pub use derive::{
     DerivationRevision, DerivedValue, FieldDomain, derive_profile_value, seed_commitment,
+};
+pub use device_catalog::{
+    DeviceCatalog, DeviceEvidence, DeviceOrientation, DevicePreset, DevicePresetId,
+    DeviceProvenance, DeviceStrictness, EffectiveDevice, EngineBuild, HoverCapability,
+    InteractionCapabilities, PointerAccuracy, builtin_catalog, resolve_device,
+    resolve_device_with_overrides,
 };
 pub use report::{
     ContextObservation, ExecutionContextKind, IdentityEvidence, IdentityMismatch, ObservationSet,

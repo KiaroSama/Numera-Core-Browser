@@ -3,6 +3,7 @@
 mod build;
 mod conformance;
 mod contracts;
+mod device_catalog;
 mod evidence;
 mod firefox_manifests;
 mod identity_inventory;

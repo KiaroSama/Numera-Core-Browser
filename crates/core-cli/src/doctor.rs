@@ -1,4 +1,5 @@
 //! Read-only inspections that do not launch a browser or open a graphics context.
+#![forbid(unsafe_code)]
 
 use std::env;
 use std::fs::{self, File};
@@ -9,6 +10,7 @@ use core_domain::{EngineFamily, GraphicsBackendKind, HostFacts, HostPlatform};
 use serde::{Deserialize, Serialize};
 
 const MAX_MANIFEST_BYTES: u64 = 1024 * 1024;
+const DEVICE_SIMULATION_NOTE: &str = "Desktop simulation only. iPhone-like mode requires testing_only and does not provide Safari, WebKit, or a physical phone.";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -51,6 +53,9 @@ pub struct DoctorReport {
     host: HostFacts,
     package_root: PackageRootStatus,
     engines: Engines,
+    pub device_catalog_version: Option<String>,
+    pub device_preset_count: usize,
+    pub device_simulation_note: String,
 }
 
 impl DoctorReport {
@@ -70,7 +75,16 @@ impl DoctorReport {
         writeln!(sink, "Package root: {}", self.package_root.description())?;
         writeln!(sink, "Browser: not ready")?;
         writeln!(sink, "Chromium: not installed")?;
-        writeln!(sink, "Firefox: not installed")
+        writeln!(sink, "Firefox: not installed")?;
+        writeln!(
+            sink,
+            "Device catalog: {} ({} presets). {}",
+            self.device_catalog_version
+                .as_deref()
+                .map_or("unavailable", |version| version),
+            self.device_preset_count,
+            self.device_simulation_note
+        )
     }
 
     pub(crate) fn package_warning(&self) -> Option<&'static str> {
@@ -86,7 +100,14 @@ impl DoctorReport {
 /// Inspect host hints and the optional package directory without trusting its contents.
 #[must_use]
 pub fn inspect(package_root: Option<&Path>) -> DoctorReport {
+    let (device_catalog_version, device_preset_count) = match core_identity::builtin_catalog() {
+        Ok(catalog) => (Some(catalog.catalog_version), catalog.presets.len()),
+        Err(_) => (None, 0),
+    };
     DoctorReport {
+        device_catalog_version,
+        device_preset_count,
+        device_simulation_note: DEVICE_SIMULATION_NOTE.to_owned(),
         cli_status: "ok",
         browser_readiness: "not_ready",
         host: HostFacts {

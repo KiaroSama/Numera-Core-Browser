@@ -95,6 +95,10 @@ pub fn run_contracts_check(
     details.push(format!("firefox_targets_verified={ff_targets}"));
     details.push(format!("firefox_patches_verified={ff_patches}"));
 
+    let (catalog_ver, preset_count) = crate::device_catalog::verify_device_catalog(repo_root)?;
+    details.push(format!("device_catalog_version={catalog_ver}"));
+    details.push(format!("device_catalog_presets_verified={preset_count}"));
+
     let line_cap_files = verify_source_line_budgets(repo_root)?;
     details.push(format!("source_files_under_800_lines={line_cap_files}"));
 
