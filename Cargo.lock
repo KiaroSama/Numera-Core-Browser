@@ -281,6 +281,7 @@ dependencies = [
  "core-network",
  "core-profiles",
  "engine-chromium",
+ "engine-firefox",
  "hex",
  "rcgen",
  "rustls",
@@ -346,6 +347,7 @@ dependencies = [
  "core-network",
  "core-profiles",
  "engine-chromium",
+ "engine-firefox",
  "hex",
  "jiff",
  "rusqlite",
@@ -517,6 +519,19 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+]
+
+[[package]]
+name = "engine-firefox"
+version = "0.1.0"
+dependencies = [
+ "core-contracts",
+ "core-domain",
+ "core-identity",
+ "core-network",
+ "serde",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]

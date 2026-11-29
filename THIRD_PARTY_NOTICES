@@ -41,6 +41,10 @@ G06 additions:
   zeroize 1.9.2            Apache-2.0 OR MIT (zeroizing secret proxy credentials on drop)
   rcgen 0.14.10            MIT OR Apache-2.0 (development-only test certificates)
 
+G07 additions:
+
+  Firefox upstream source  MPL-2.0 (161.0 pinned in engines/firefox/lock.json; ESR 153.8.0esr reference)
+
 Reference-only projects (G01 ships none of their code or binaries):
 
   daijro/camoufox                        v159.0-beta.43                MPL-2.0

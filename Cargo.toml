@@ -7,6 +7,7 @@ members = [
     "crates/core-network",
     "crates/core-profiles",
     "crates/engine-chromium",
+    "crates/engine-firefox",
     "crates/core-engine-host",
     "crates/core-daemon",
     "crates/core-client",
@@ -52,6 +53,7 @@ core-identity = { path = "crates/core-identity" }
 core-network = { path = "crates/core-network" }
 core-profiles = { path = "crates/core-profiles" }
 engine-chromium = { path = "crates/engine-chromium" }
+engine-firefox = { path = "crates/engine-firefox" }
 core-engine-host = { path = "crates/core-engine-host" }
 core-daemon = { path = "crates/core-daemon" }
 core-client = { path = "crates/core-client" }

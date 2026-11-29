@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "engine_family": "firefox",
+  "upstream_version": "161.0",
+  "esr_reference": "153.8.0esr",
+  "license": "MPL-2.0",
+  "tarball_url": "https://archive.mozilla.org/pub/firefox/releases/161.0/source/firefox-161.0.source.tar.xz",
+  "tarball_sha256": "c649de11e4dc6266bc905ce4b33eb8672a1947c2e210ec53dce285cb86296a5a",
+  "tarball_sha512": "d456b1cb9d514f5be90ec9b4104dc5545dfc3a4a8626e2d862fdc60b6e8c769abfb37045ffc7abd1f8afcdef4eecba67f7ab367d8496fbae374626abd756631d",
+  "targets": {
+    "windows_x86_64": {
+      "mozconfig_path": "engines/firefox/build/windows.mozconfig",
+      "min_ram_gib": 15,
+      "min_free_disk_gib": 40
+    },
+    "linux_x86_64": {
+      "mozconfig_path": "engines/firefox/build/linux.mozconfig",
+      "min_ram_gib": 15,
+      "min_free_disk_gib": 30
+    }
+  }
+}

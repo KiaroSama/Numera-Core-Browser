@@ -20,7 +20,7 @@
 
 </div>
 
-Numera Core Browser is a Rust workspace for running browser sessions on behalf of Numera Browser Manager. Phases G01 through G06 implement the NCB-2 contract and checksummed conformance bundle, the headless `numera-core` CLI, pinned Chromium source and preflight tooling, exclusive profile locking, per-profile `numera-core-engine-host` workers, a SQLite-journaled local daemon (`numera-core-daemon`) with principal role isolation and an authenticated loopback automation broker, the typed `core-client` transport, deterministic per-profile identity derivation and truthful GPU reporting (`core-identity`), fail-closed proxy policy and zeroized protected credentials (`core-network`), and the Core-owned loopback session relay with independent `rustls` HTTPS proxy TLS verification and SOCKS5/SOCKS5h remote DNS support. Phases G07 through G11 remain in progress. This revision does not ship compiled Chromium or Firefox binaries or `numera-core-gui`.
+Numera Core Browser is a Rust workspace for running browser sessions on behalf of Numera Browser Manager. Phases G01 through G07 implement the NCB-2 contract and checksummed conformance bundle, the headless `numera-core` CLI, pinned Chromium and Firefox `161.0` source build manifests and preflight tooling, exclusive profile locking, per-profile `numera-core-engine-host` workers, a SQLite-journaled local daemon (`numera-core-daemon`) with principal role isolation and an authenticated loopback automation broker, the typed `core-client` transport, deterministic per-profile identity derivation and truthful GPU reporting (`core-identity`), fail-closed proxy policy and zeroized credentials with a loopback session relay (`core-network`), and independent `engine-chromium` and `engine-firefox` adapters with format isolation (`chromium-v1` vs `firefox-v1`) and WebDriver BiDi/Classic automation support. Phases G08 through G11 remain in progress. This revision does not ship compiled Chromium or Firefox binaries or `numera-core-gui`.
 
 ## Platform support
 
@@ -28,7 +28,7 @@ The workspace targets Windows x64 and Linux x64. Use PowerShell 7 (`pwsh`) on Wi
 
 ## Architecture
 
-[NCB-2](contracts/ncb-2/PROTOCOL.md) is the versioned interface between the runtime and its clients. The Rust control plane separates domain types, wire validation, exclusive profile leases, the SQLite WAL daemon, detached per-profile engine-host workers, the local IPC client, and the CLI. Later phases add manager automation attachment, identity and proxy enforcement, Firefox builds, signed updates, and `numera-core-gui`.
+[NCB-2](contracts/ncb-2/PROTOCOL.md) is the versioned interface between the runtime and its clients. The Rust control plane separates domain types, wire validation, identity derivation, fail-closed proxy networking, exclusive profile leases, independent Chromium and Firefox adapters, the SQLite WAL daemon, detached per-profile engine-host workers, the local IPC client, and the CLI. Later phases add honest mobile device emulation, signed TUF updates, and `numera-core-gui`.
 
 ## Workspace layout
 
@@ -40,6 +40,7 @@ The workspace targets Windows x64 and Linux x64. Use PowerShell 7 (`pwsh`) on Wi
 | `crates/core-network/` | Fail-closed proxy policy, zeroized credentials, independent proxy TLS verification, and loopback session relay |
 | `crates/core-profiles/` | Exclusive profile registration, path aliasing checks, and writer lockfiles |
 | `crates/engine-chromium/` | Sandbox-preserving Chromium launch adapter, identity/network policies, and automation descriptors |
+| `crates/engine-firefox/` | Independent Firefox launch adapter, `firefox-v1` isolation, `user.js` identity/proxy prefs, and WebDriver BiDi/Classic descriptors |
 | `crates/core-engine-host/` | Detached per-profile `numera-core-engine-host` worker binary |
 | `crates/core-daemon/` | Transactional SQLite WAL journal, persisted profile identity seeds, restart reconciliation, and local IPC daemon |
 | `crates/core-client/` | Authenticated Named Pipe / Unix domain socket NCB-2 client |
@@ -47,11 +48,12 @@ The workspace targets Windows x64 and Linux x64. Use PowerShell 7 (`pwsh`) on Wi
 | `crates/core-acceptance/` | Cross-crate acceptance tests |
 | `contracts/ncb-2/` | Protocol, schemas, conformance bundle, and wire fixtures |
 | `engines/chromium/` | Pinned Chromium source lock, Windows/Linux GN configs, and patch inventories |
+| `engines/firefox/` | Pinned Firefox `161.0` source lock, Windows/Linux `.mozconfig` files, and patch series |
 | `tests/identity/` | Cross-context identity consistency, relaunch persistence, and profile isolation suites |
 | `tests/network/` | Fail-closed proxy routing, independent TLS certificate failure, IPv6/remote DNS, and log-redaction suites |
 | `tests/integration/` | Manager-Core handshake, automation broker, and role isolation tests |
-| `tests/native/` | Relocated native Chromium smoke acceptance harness |
-| `tools/xtask/` | Schema, fixture, inventory, preflight, and bounded checkpoint checks |
+| `tests/native/` | Relocated native Chromium and Firefox smoke, isolation, identity, and proxy acceptance harnesses |
+| `tools/xtask/` | Schema, fixture, inventory, Firefox/Chromium manifest, preflight, and bounded checkpoint checks |
 | `licenses/inventory.json` | First-party license, direct dependencies, upstream sources, and reference projects |
 
 ## Build and test
