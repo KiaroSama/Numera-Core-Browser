@@ -233,13 +233,17 @@ fn read_record(path: &Path) -> Result<Option<ProfileLockRecord>, CoreError> {
 
 fn lock_guard(dir: &Path) -> Result<File, CoreError> {
     let actual = canonical_existing_dir(dir)?;
-    if !same_path(dir, &actual) {
+    #[cfg(windows)]
+    let allowed_alias = !has_symlink_component(dir)?;
+    #[cfg(not(windows))]
+    let allowed_alias = false;
+    if !same_path(dir, &actual) && !allowed_alias {
         return Err(recovery(
             "Profile lock path does not match registered storage.",
         ));
     }
     // A stable file serializes nonce checks and replacements across processes.
-    let path = dir.join(".numera-profile.lock.guard");
+    let path = actual.join(".numera-profile.lock.guard");
     match fs::symlink_metadata(&path) {
         Ok(meta) if meta.is_file() => {}
         Err(failure) if failure.kind() == io::ErrorKind::NotFound => {}
@@ -297,6 +301,21 @@ fn write_record(mut file: File, bytes: &[u8]) -> Result<(), CoreError> {
 
 fn same_path(a: &Path, b: &Path) -> bool {
     a.components().count() == b.components().count() && paths_overlap(a, b)
+}
+
+#[cfg(windows)]
+fn has_symlink_component(path: &Path) -> Result<bool, CoreError> {
+    for ancestor in path.ancestors() {
+        if ancestor.parent().is_none() {
+            break;
+        }
+        let meta = fs::symlink_metadata(ancestor)
+            .map_err(|_| recovery("Cannot inspect the profile storage path."))?;
+        if meta.file_type().is_symlink() {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 fn recovery(message: &'static str) -> CoreError {

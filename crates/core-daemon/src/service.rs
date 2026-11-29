@@ -1,5 +1,7 @@
 use crate::{
+    automation_broker::AutomationBroker,
     error,
+    ipc::PrincipalRole,
     journal::{self, Journal, OperationRecord, ProfileRecord, SessionRecord},
     journal_error,
     operations::OperationService,
@@ -11,7 +13,7 @@ use core_contracts::{
 };
 use core_domain::{
     BuildPolicy, ConfigDigest, EngineFamily, ErrorCode, OperationId, OperationState, PackageDigest,
-    RequestId, SessionId, SessionLifecycle,
+    RequestId, SecretRef, SessionId, SessionLifecycle,
 };
 use core_profiles::{
     ProfileLockRecord, acquire_profile_lock, canonicalize_profile_dir, generate_lease_nonce,
@@ -46,6 +48,7 @@ pub struct DaemonService {
     pub sessions: SessionService,
     pub(crate) workers: Mutex<BTreeMap<String, Child>>,
     changes: Mutex<()>,
+    broker: AutomationBroker,
 }
 
 impl DaemonService {
@@ -58,12 +61,45 @@ impl DaemonService {
             config,
             workers: Mutex::default(),
             changes: Mutex::default(),
+            broker: AutomationBroker::default(),
         }
     }
 
     pub fn dispatch(&self, principal: &str, request: RequestEnvelope) -> Result<Value, CoreError> {
+        self.dispatch_with_role(principal, PrincipalRole::Admin, request)
+    }
+
+    pub fn dispatch_with_role(
+        &self,
+        principal: &str,
+        role: PrincipalRole,
+        request: RequestEnvelope,
+    ) -> Result<Value, CoreError> {
         use OperationPayload as P;
         match request.payload {
+            P::EnginesInstall(_)
+            | P::EnginesRemove(_)
+            | P::UpdatesApply(_)
+            | P::UpdatesRollback(_)
+            | P::UpdatesPolicySet(_)
+                if role != PrincipalRole::Admin =>
+            {
+                Err(error(
+                    ErrorCode::AuthorizationDenied,
+                    "Principal is not authorized to modify engine packages or update policy.",
+                ))
+            }
+            P::AutomationAttach(req) => {
+                let _guard = self.changes.lock().map_err(|_| journal_error())?;
+                let session = self.owned_session(principal, &req.session_id)?;
+                self.sessions.reconcile(&session.id)?;
+                value(self.broker.attach_session(
+                    principal,
+                    &session,
+                    &req,
+                    self.config.test_worker,
+                )?)
+            }
             P::Hello(hello) => value(negotiate(&hello)?),
             P::CapabilitiesGet(query) => Ok(
                 json!({"engine_family":query.engine_family,"package_digest":query.package_digest,"host_platform":query.host_platform,"device_mode":query.device_mode,"transport":query.transport,"features":[]}),
@@ -172,6 +208,19 @@ impl DaemonService {
                 "This operation is unavailable in this daemon.",
             )),
         }
+    }
+
+    pub fn broker_token_for_ref(
+        &self,
+        principal: &str,
+        session_id: &SessionId,
+        secret_ref: &SecretRef,
+    ) -> Option<String> {
+        let session = self.owned_session(principal, session_id).ok()?;
+        if session.lifecycle != SessionLifecycle::Running {
+            return None;
+        }
+        self.broker.token_for_ref(principal, session_id, secret_ref)
     }
 
     fn owned_session(&self, principal: &str, id: &SessionId) -> Result<SessionRecord, CoreError> {
@@ -442,6 +491,7 @@ impl DaemonService {
         session.lifecycle = SessionLifecycle::Stopping;
         self.journal.update_session(&session, false)?;
         let data = self.journal.profile(&session.profile, principal)?.data;
+        self.broker.revoke(id)?;
         let outcome = self.stop_worker(&session, &data, grace_ms);
         session.lifecycle = if outcome.is_ok() {
             SessionLifecycle::Stopped

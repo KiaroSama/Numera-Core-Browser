@@ -1,0 +1,39 @@
+{
+  "namespace": "numera.core",
+  "wire_major": 2,
+  "schema_revision": 1,
+  "compatible_client_ranges": {
+    "cli": "2.1",
+    "gui": "2.1",
+    "manager": "2.1"
+  },
+  "files": {
+    "contracts/ncb-2/fixtures/negative/01-duplicate-nested-key.json": "257dc0eccee02e9f8d5f52e42de3ad86cf17806f1a8d569655ef6698fc6b8588",
+    "contracts/ncb-2/fixtures/negative/02-duplicate-escaped-key.json": "1ddf83fef35662bf9c49e6ecd906f50af9b34dd008cfecb2a9ff1e685aa40b21",
+    "contracts/ncb-2/fixtures/negative/03-wrong-wire-major.json": "b61d6108044eb00309ce9ed29fc1e29dc6675efcab3ebc2dc5d13451101a1683",
+    "contracts/ncb-2/fixtures/negative/04-wrong-namespace.json": "72c297b3e5c8e8528094e4f577c380b3e1bb32ef3eafe492352a4d0829c3c927",
+    "contracts/ncb-2/fixtures/negative/05-positional-array-struct.json": "c63bd9bd712c85383d33576541b9d3d729eb4f2ca13e5a3d2e673fb7b244d463",
+    "contracts/ncb-2/fixtures/negative/06-unknown-field.json": "eadc48e4d8e67abc9cce3b6cfea5ae024eb19b11976c5b5a720298d45321efd4",
+    "contracts/ncb-2/fixtures/negative/07-trailing-bytes.json": "58ff410cc5b795b0136f74458550a11c862fd44099f9d8c7f059b9c23dbde1ef",
+    "contracts/ncb-2/fixtures/negative/08-deadline-out-of-bounds.json": "30fa1fa30324a0e1d0103e3277503ed73f90787b542d86f7aff5645fa7527670",
+    "contracts/ncb-2/fixtures/negative/09-unsupported-engine-webkit.json": "53bd39675834c162160a056846346fcc45e1ce4c0741ac97f888aea78e8fdc44",
+    "contracts/ncb-2/fixtures/negative/10-inline-proxy-credentials.json": "fddd8279066971abae39e5deeb0f7e9eb33b74a491468fca4cc5f15257bb591e",
+    "contracts/ncb-2/fixtures/positive/01-hello.json": "df79d3f2284cc778c3c09f9dd37cf319e23c13ff4c7818b0dc4c1daa036ade54",
+    "contracts/ncb-2/fixtures/positive/02-capabilities-get.json": "1020e55825fcb67cc61bd3b0b19546ddffff4f76b3b7fdfbd1dc1e48d2574386",
+    "contracts/ncb-2/fixtures/positive/03-engines-list.json": "eeb85af22b42aabd51459ec7facfb07b2b5683015daad0770d5520283af6e98b",
+    "contracts/ncb-2/fixtures/positive/04-launch-plan.json": "805866ce6760405d2f03356d4db4e9d10e3133f5f5de64adca0b9942e2517ddf",
+    "contracts/ncb-2/fixtures/positive/05-theme-set.json": "c2b0d5278b8241caee4a090aad08477dae4cafecde004194f26409e3d93f3e1b",
+    "contracts/ncb-2/fixtures/positive/06-updates-check.json": "2a3cfa9699e494db9b8ddc09ca23db8972aa89603be5e314d5ad173df2e4c86c",
+    "contracts/ncb-2/schemas/capability-set.schema.json": "4a5eedb3a38702f704150424b207d3d08e55f6884a60fa66878578bbdcbec3d2",
+    "contracts/ncb-2/schemas/error-envelope.schema.json": "16faa9989e211e0d907a6461bde225ec9e9c7110f76d185ed929a3ba6ca9fa18",
+    "contracts/ncb-2/schemas/event-envelope.schema.json": "66098bb532791dfad728bca29cb5b9a3fa15810e7f1e69228065aa950bf6026b",
+    "contracts/ncb-2/schemas/hello-request.schema.json": "468e3a611b5fe8af5fdeb81d01c9a8a62276f2c1de512ad95a35c448159cebc2",
+    "contracts/ncb-2/schemas/hello-result.schema.json": "bd086aa64f6e3bc4b7daea9b83ef3cd4d55e7fbec69ce1a68364cc3d719c0721",
+    "contracts/ncb-2/schemas/launch-plan.schema.json": "95f9b1797cab9bcb56abde2eea77cfa59e1654cacf84a96135932c852bb80068",
+    "contracts/ncb-2/schemas/launch-snapshot.schema.json": "818e45e9125539cbdb667104a24cf5515df05fa4edb7aae8d224cd38ac86672c",
+    "contracts/ncb-2/schemas/request-envelope.schema.json": "4524e3d61415df87904e0ba5c3c9e0b28267e5e396c7c6a8818e78bd101737fe",
+    "contracts/ncb-2/schemas/success-envelope.schema.json": "07a74dfa431a1c59701bba39a22d2556fd36fa3fe8ed18ff0a210ab9056e24a2",
+    "contracts/ncb-2/theme-tokens-v1.json": "8e037afcfe97122d6c982621019c725d9264fa36189f8165286787a30bd3fbf3"
+  },
+  "bundle_digest": "80152ea191066c28b282779b5107e3ca74d5e393a409827778133b2d85c0334c"
+}

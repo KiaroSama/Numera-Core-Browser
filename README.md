@@ -20,7 +20,7 @@
 
 </div>
 
-Numera Core Browser is a Rust workspace for running browser sessions on behalf of Numera Browser Manager. Phases G01 through G03 implement the NCB-2 contract, the headless `numera-core` CLI, pinned Chromium source and preflight tooling, native relocated smoke tests, exclusive profile locking, per-profile `numera-core-engine-host` workers, a SQLite-journaled local daemon (`numera-core-daemon`), and the authenticated `core-client` transport. Phases G04 through G11 remain in progress. This revision does not ship compiled Chromium or Firefox binaries, proxy enforcement, or `numera-core-gui`.
+Numera Core Browser is a Rust workspace for running browser sessions on behalf of Numera Browser Manager. Phases G01 through G04 implement the NCB-2 contract and checksummed conformance bundle, the headless `numera-core` CLI, pinned Chromium source and preflight tooling, exclusive profile locking, per-profile `numera-core-engine-host` workers, a SQLite-journaled local daemon (`numera-core-daemon`) with principal role isolation and an authenticated loopback automation broker, the typed `core-client` transport, and Manager-Core integration tests. Phases G05 through G11 remain in progress. This revision does not ship compiled Chromium or Firefox binaries, proxy enforcement, or `numera-core-gui`.
 
 ## Platform support
 

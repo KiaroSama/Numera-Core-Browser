@@ -57,6 +57,11 @@ pub fn run_contracts_check(
         .join("theme-tokens-v1.json");
     verify_json_file(&theme_path)?;
     details.push("theme_tokens_valid=true".to_owned());
+    let bundle = crate::conformance::verify_bundle(repo_root)?;
+    details.push(format!(
+        "conformance_bundle_digest={}",
+        bundle.bundle_digest
+    ));
 
     let inv_count = verify_license_inventory(repo_root)?;
     details.push(format!("license_inventory_entries={inv_count}"));
