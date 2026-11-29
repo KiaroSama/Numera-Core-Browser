@@ -78,7 +78,9 @@ fn resolve_tar_binary() -> PathBuf {
 fn extract_archive(pin: &TargetSourcePin, archive: File, dest: &Path) -> Result<(), String> {
     let mut command = Command::new(resolve_tar_binary());
     #[cfg(windows)]
-    command.args(["--no-same-owner", "--no-same-permissions"]);
+    command
+        .args(["--no-same-owner", "--no-same-permissions"])
+        .env("MSYS", "winsymlinks:native");
     // Use the verified file handle, not a second lookup of the archive path.
     let status = command
         .env_remove("TAR_OPTIONS")
