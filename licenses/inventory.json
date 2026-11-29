@@ -252,6 +252,116 @@
       "revision": "windows:159.0.8154.34|linux:158.0.8127.88"
     },
     {
+      "id": "base64",
+      "kind": "dependency",
+      "disposition": "adopt",
+      "purpose": "RFC 7617 Basic proxy authentication encoding inside the Core-owned relay.",
+      "license_expression": "MIT OR Apache-2.0",
+      "license_paths": [],
+      "notice_paths": [
+        "THIRD_PARTY_NOTICES"
+      ],
+      "ships_in": [
+        "numera-core-daemon"
+      ],
+      "source_url": "https://crates.io/crates/base64/0.23.1",
+      "revision": "0.23.1"
+    },
+    {
+      "id": "rustls",
+      "kind": "dependency",
+      "disposition": "adopt",
+      "purpose": "Strict independent TLS certificate and hostname validation for HTTPS proxy connections.",
+      "license_expression": "Apache-2.0 OR ISC OR MIT",
+      "license_paths": [],
+      "notice_paths": [
+        "THIRD_PARTY_NOTICES"
+      ],
+      "ships_in": [
+        "numera-core-daemon"
+      ],
+      "source_url": "https://crates.io/crates/rustls/0.23.46",
+      "revision": "0.23.46"
+    },
+    {
+      "id": "tokio-rustls",
+      "kind": "dependency",
+      "disposition": "adopt",
+      "purpose": "Async TLS adapter for the Core-owned Tokio proxy relay.",
+      "license_expression": "MIT OR Apache-2.0",
+      "license_paths": [],
+      "notice_paths": [
+        "THIRD_PARTY_NOTICES"
+      ],
+      "ships_in": [
+        "numera-core-daemon"
+      ],
+      "source_url": "https://crates.io/crates/tokio-rustls/0.26.6",
+      "revision": "0.26.6"
+    },
+    {
+      "id": "rustls-pki-types",
+      "kind": "dependency",
+      "disposition": "adopt",
+      "purpose": "Typed X.509 certificate and server-name primitives for proxy TLS checks.",
+      "license_expression": "MIT OR Apache-2.0",
+      "license_paths": [],
+      "notice_paths": [
+        "THIRD_PARTY_NOTICES"
+      ],
+      "ships_in": [
+        "numera-core-daemon"
+      ],
+      "source_url": "https://crates.io/crates/rustls-pki-types/1.16.0",
+      "revision": "1.16.0"
+    },
+    {
+      "id": "webpki-roots",
+      "kind": "dependency",
+      "disposition": "adopt",
+      "purpose": "Mozilla root certificate set for HTTPS proxy validation.",
+      "license_expression": "CDLA-Permissive-2.0",
+      "license_paths": [],
+      "notice_paths": [
+        "THIRD_PARTY_NOTICES"
+      ],
+      "ships_in": [
+        "numera-core-daemon"
+      ],
+      "source_url": "https://crates.io/crates/webpki-roots/1.0.12",
+      "revision": "1.0.12"
+    },
+    {
+      "id": "zeroize",
+      "kind": "dependency",
+      "disposition": "adopt",
+      "purpose": "Zeroizing in-memory proxy credentials on drop without unsafe first-party code.",
+      "license_expression": "Apache-2.0 OR MIT",
+      "license_paths": [],
+      "notice_paths": [
+        "THIRD_PARTY_NOTICES"
+      ],
+      "ships_in": [
+        "numera-core-daemon"
+      ],
+      "source_url": "https://crates.io/crates/zeroize/1.9.2",
+      "revision": "1.9.2"
+    },
+    {
+      "id": "rcgen",
+      "kind": "dependency",
+      "disposition": "adopt",
+      "purpose": "Development-only ephemeral TLS test certificate generation for proxy failure injection.",
+      "license_expression": "MIT OR Apache-2.0",
+      "license_paths": [],
+      "notice_paths": [
+        "THIRD_PARTY_NOTICES"
+      ],
+      "ships_in": [],
+      "source_url": "https://crates.io/crates/rcgen/0.14.10",
+      "revision": "0.14.10"
+    },
+    {
       "id": "numera-brand-logo",
       "kind": "asset",
       "disposition": "adopt",
