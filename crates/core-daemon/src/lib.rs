@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+pub mod automation_broker;
 pub mod ipc;
 pub mod journal;
 pub mod operations;

@@ -217,12 +217,19 @@ checksum = "be95d4a884358a21a199689323c29e9256b4a1b315e22f183d155422041d3a9a"
 name = "core-acceptance"
 version = "0.1.0"
 dependencies = [
+ "core-client",
  "core-contracts",
+ "core-daemon",
  "core-domain",
+ "core-profiles",
+ "engine-chromium",
  "hex",
+ "serde",
  "serde_json",
  "sha2",
  "tempfile",
+ "tokio",
+ "uuid",
 ]
 
 [[package]]

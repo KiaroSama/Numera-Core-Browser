@@ -31,7 +31,7 @@ struct Harness {
 impl Harness {
     fn start(alias: bool) -> TestResult<Self> {
         let temp = tempfile::tempdir()?;
-        let root = temp.path().to_owned();
+        let root = std::fs::canonicalize(temp.path())?;
         let worker = worker_bin()?;
         let mut grants = BTreeMap::new();
         if alias {
@@ -122,7 +122,7 @@ impl Harness {
     }
 
     fn lock(&self, profile: &str) -> TestResult<core_profiles::ProfileLockRecord> {
-        core_profiles::read_profile_lock(&self.temp.path().join(profile).join("data"))?
+        core_profiles::read_profile_lock(&self.config.profile_root.join(profile).join("data"))?
             .ok_or_else(|| io::Error::other("Worker lock is missing.").into())
     }
 
@@ -355,7 +355,8 @@ async fn stop_one_profile_preserves_other() -> TestResult {
         "stopped"
     );
     assert!(
-        core_profiles::read_profile_lock(&h.temp.path().join(PROFILE_A).join("data"))?.is_none()
+        core_profiles::read_profile_lock(&h.config.profile_root.join(PROFILE_A).join("data"))?
+            .is_none()
     );
     assert_eq!(
         session(&mut c, live.session_id.as_str()).await?["lifecycle"],

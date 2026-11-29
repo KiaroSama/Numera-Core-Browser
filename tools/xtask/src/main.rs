@@ -1,6 +1,7 @@
 //! Rust workspace orchestration and verification tasks for Numera Core Browser.
 
 mod build;
+mod conformance;
 mod contracts;
 mod evidence;
 
@@ -67,6 +68,12 @@ enum TaskCommand {
         /// Regenerate `contracts/ncb-2/schemas/*.json` from `core-contracts` before verifying.
         #[arg(long)]
         update_schemas: bool,
+    },
+    /// Verify the checked-in NCB-2 conformance bundle.
+    ConformanceBundle {
+        /// Regenerate the bundle from the current contract files.
+        #[arg(long)]
+        write: bool,
     },
     /// Measure host OS, CPU, RAM, disk, and toolchain readiness for a target engine build.
     EnginePreflight {
@@ -472,6 +479,14 @@ fn main() -> ExitCode {
         TaskCommand::ContractsCheck { update_schemas } => {
             contracts::run_contracts_check(&repo_root, update_schemas)
                 .and_then(|record| emit_json(&record, None))
+        }
+        TaskCommand::ConformanceBundle { write } => {
+            let bundle = if write {
+                conformance::write_bundle(&repo_root)
+            } else {
+                conformance::verify_bundle(&repo_root)
+            };
+            bundle.and_then(|bundle| emit_json(&bundle, None))
         }
         TaskCommand::EnginePreflight {
             target,

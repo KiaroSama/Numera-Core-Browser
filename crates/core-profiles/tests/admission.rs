@@ -59,7 +59,7 @@ fn aliased_native_path_conflicts() -> Result<(), Box<dyn std::error::Error>> {
 
     #[cfg(unix)]
     {
-        let mut alias = profile(temp.path(), "alias");
+        let alias = profile(temp.path(), "alias");
         std::os::unix::fs::symlink(&first.canonical_data_dir, &alias.canonical_data_dir)?;
         assert_code(store.register(alias), ErrorCode::OwnershipConflict);
     }

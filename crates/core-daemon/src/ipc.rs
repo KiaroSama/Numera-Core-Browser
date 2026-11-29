@@ -9,10 +9,21 @@ use sha2::{Digest, Sha256};
 use std::{fmt, io, sync::Arc, time::Duration};
 use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader};
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PrincipalRole {
+    Admin,
+    SessionClient,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PrincipalEntry {
+    pub principal: String,
+    pub role: PrincipalRole,
+}
+
 #[derive(Clone)]
 pub struct Authentication {
-    principal: Arc<str>,
-    digest: [u8; 32],
+    entries: Arc<[(PrincipalEntry, [u8; 32])]>,
 }
 
 impl fmt::Debug for Authentication {
@@ -23,27 +34,63 @@ impl fmt::Debug for Authentication {
 
 impl Authentication {
     pub fn new(principal: &str, token: &str) -> io::Result<Self> {
-        core_profiles::Principal::parse(principal).map_err(io::Error::other)?;
-        if !(32..=256).contains(&token.len()) || !token.bytes().all(|b| b.is_ascii_graphic()) {
-            return Err(io::Error::new(
+        Self::with_principals(&[(principal, token, PrincipalRole::Admin)])
+    }
+
+    pub fn with_principals(entries: &[(&str, &str, PrincipalRole)]) -> io::Result<Self> {
+        let invalid = || {
+            io::Error::new(
                 io::ErrorKind::InvalidInput,
-                "Invalid local bearer token.",
+                "Invalid local principal table.",
+            )
+        };
+        if entries.is_empty() {
+            return Err(invalid());
+        }
+        let mut principals = std::collections::BTreeSet::new();
+        let mut digests = std::collections::BTreeSet::new();
+        let mut validated = Vec::with_capacity(entries.len());
+        for &(principal, token, role) in entries {
+            let parsed = core_profiles::Principal::parse(principal).map_err(|_| invalid())?;
+            if parsed.0 != principal
+                || !principals.insert(principal)
+                || !(32..=256).contains(&token.len())
+                || !token.bytes().all(|b| b.is_ascii_graphic())
+            {
+                return Err(invalid());
+            }
+            let digest: [u8; 32] = Sha256::digest(token.as_bytes()).into();
+            if !digests.insert(digest) {
+                return Err(invalid());
+            }
+            validated.push((
+                PrincipalEntry {
+                    principal: parsed.0,
+                    role,
+                },
+                digest,
             ));
         }
         Ok(Self {
-            principal: principal.into(),
-            digest: Sha256::digest(token.as_bytes()).into(),
+            entries: validated.into(),
         })
     }
 
-    fn verify(&self, token: &str) -> bool {
+    fn verify(&self, token: &str) -> Option<PrincipalEntry> {
         let digest = Sha256::digest(token.as_bytes());
-        let difference = self
-            .digest
-            .iter()
-            .zip(digest)
-            .fold(0, |acc, (a, b)| std::hint::black_box(acc | (a ^ b)));
-        difference == 0
+        let matched =
+            self.entries
+                .iter()
+                .enumerate()
+                .fold(usize::MAX, |selected, (index, (_, stored))| {
+                    let difference = stored
+                        .iter()
+                        .zip(&digest)
+                        .fold(0, |acc, (a, b)| std::hint::black_box(acc | (a ^ b)));
+                    let mask = 0usize.wrapping_sub(usize::from(difference == 0));
+                    (selected & !mask) | (index & mask)
+                });
+        self.entries.get(matched).map(|(entry, _)| entry.clone())
     }
 }
 
@@ -153,9 +200,14 @@ async fn connection<S: AsyncRead + AsyncWrite + Unpin>(
     service: Arc<DaemonService>,
 ) -> io::Result<()> {
     let mut buf = BufReader::new(stream);
-    let authenticated = matches!(tokio::time::timeout(Duration::from_secs(5),read_frame(&mut buf,1024)).await,
-        Ok(Ok(Some(frame))) if serde_json::from_slice::<AuthRequest>(&frame).is_ok_and(|a|auth.verify(&a.auth_token)));
-    if !authenticated {
+    let entry = match tokio::time::timeout(Duration::from_secs(5), read_frame(&mut buf, 1024)).await
+    {
+        Ok(Ok(Some(frame))) => serde_json::from_slice::<AuthRequest>(&frame)
+            .ok()
+            .and_then(|a| auth.verify(&a.auth_token)),
+        _ => None,
+    };
+    let Some(entry) = entry else {
         return send(
             &mut buf,
             &ErrorEnvelope::new(
@@ -167,7 +219,7 @@ async fn connection<S: AsyncRead + AsyncWrite + Unpin>(
             ),
         )
         .await;
-    }
+    };
     buf.write_all(b"{\"auth\":\"ok\"}\n").await?;
     let mut negotiated = false;
     loop {
@@ -205,10 +257,12 @@ async fn connection<S: AsyncRead + AsyncWrite + Unpin>(
             ))
         } else {
             let svc = service.clone();
-            let principal = auth.principal.clone();
-            tokio::task::spawn_blocking(move || svc.dispatch(&principal, request))
-                .await
-                .map_err(io::Error::other)?
+            let entry = entry.clone();
+            tokio::task::spawn_blocking(move || {
+                svc.dispatch_with_role(&entry.principal, entry.role, request)
+            })
+            .await
+            .map_err(io::Error::other)?
         };
         match result {
             Ok(result) => {

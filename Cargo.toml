@@ -42,6 +42,7 @@ core-contracts = { path = "crates/core-contracts" }
 core-profiles = { path = "crates/core-profiles" }
 engine-chromium = { path = "crates/engine-chromium" }
 core-engine-host = { path = "crates/core-engine-host" }
+core-daemon = { path = "crates/core-daemon" }
 core-client = { path = "crates/core-client" }
 
 [workspace.lints.rust]

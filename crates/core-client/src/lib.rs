@@ -5,6 +5,8 @@
     reason = "The public IPC API retains the correlated wire error envelope."
 )]
 
+pub mod operations;
+pub mod session;
 mod transport;
 
 #[cfg(not(windows))]
@@ -12,17 +14,13 @@ use std::path::Path;
 use std::{env, fmt, time::Duration};
 
 use core_contracts::{
-    CoreError, ErrorEnvelope, HelloRequest, HelloResult, MAX_DEADLINE_MS, MAX_FRAME_BYTES,
-    NCB_NAMESPACE, NCB_SCHEMA_REVISION, NCB_WIRE_MAJOR, OperationName, OperationPayload,
-    RequestEnvelope, SuccessEnvelope, decode_request,
+    CoreError, ErrorEnvelope, HelloResult, MAX_DEADLINE_MS, MAX_FRAME_BYTES, NCB_NAMESPACE,
+    NCB_WIRE_MAJOR, RequestEnvelope, SuccessEnvelope, decode_request,
 };
 use core_domain::{ErrorCode, RequestId, RetryHint};
 use serde::Deserialize;
-use serde_json::json;
 use tokio::time::timeout;
 use transport::{Transport, encode};
-
-const HANDSHAKE: Duration = Duration::from_secs(5);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LocalEndpoint(pub String);
@@ -105,76 +103,7 @@ impl fmt::Debug for CoreClient {
     }
 }
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct AuthReply {
-    auth: String,
-}
-
 impl CoreClient {
-    pub async fn connect(
-        endpoint: LocalEndpoint,
-        credential: CredentialRef,
-    ) -> Result<Self, CoreError> {
-        let (transport, hello) = timeout(HANDSHAKE, async {
-            let mut transport = Transport::open(endpoint.as_str())
-                .await
-                .map_err(|_| unavailable())?;
-            let auth = encode(&json!({ "auth_token": credential.token() })).map_err(|_| {
-                error(
-                    ErrorCode::AuthenticationFailed,
-                    "Invalid daemon credential.",
-                )
-            })?;
-            let bytes = transport.exchange(&auth).await.map_err(|_| auth_failed())?;
-            match serde_json::from_slice::<AuthReply>(&bytes) {
-                Ok(reply) if reply.auth == "ok" => {}
-                _ => return Err(auth_failed()),
-            }
-            let request = RequestEnvelope {
-                namespace: NCB_NAMESPACE.into(),
-                wire_major: NCB_WIRE_MAJOR,
-                schema_revision: NCB_SCHEMA_REVISION,
-                request_id: RequestId::new_v4(),
-                deadline_ms: 5_000,
-                operation: OperationName::Hello,
-                payload: OperationPayload::Hello(HelloRequest {
-                    min_wire_major: NCB_WIRE_MAJOR,
-                    max_wire_major: NCB_WIRE_MAJOR,
-                    min_schema_revision: NCB_SCHEMA_REVISION,
-                    max_schema_revision: NCB_SCHEMA_REVISION,
-                    client_name: "core-client".into(),
-                    client_version: env!("CARGO_PKG_VERSION").into(),
-                    requested_features: Vec::new(),
-                }),
-                extensions: None,
-            };
-            let data = request_data(&request).map_err(|failure| failure.error)?;
-            let reply = transport
-                .exchange(&data)
-                .await
-                .map_err(|e| transport_error(e.kind()))?;
-            let hello: HelloResult = serde_json::from_value(
-                response(&reply, &request.request_id)
-                    .map_err(|failure| failure.error)?
-                    .result,
-            )
-            .map_err(|_| protocol_mismatch())?;
-            if hello.selected_wire_major != NCB_WIRE_MAJOR
-                || hello.selected_schema_revision != NCB_SCHEMA_REVISION
-            {
-                return Err(protocol_mismatch());
-            }
-            Ok((transport, hello))
-        })
-        .await
-        .map_err(|_| unavailable())??;
-        Ok(Self {
-            transport: Some(transport),
-            hello,
-        })
-    }
-
     pub async fn call(
         &mut self,
         request: &RequestEnvelope,
@@ -292,13 +221,6 @@ fn error(code: ErrorCode, message: &str) -> CoreError {
     }
 }
 
-fn auth_failed() -> CoreError {
-    error(
-        ErrorCode::AuthenticationFailed,
-        "Daemon authentication failed.",
-    )
-}
-
 fn unavailable() -> CoreError {
     error(
         ErrorCode::UnsupportedCapability,
@@ -326,6 +248,7 @@ fn transport_error(kind: std::io::ErrorKind) -> CoreError {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
 
     #[test]
     fn credential_debug_redacts_and_rejects_control_chars() -> Result<(), CoreError> {
