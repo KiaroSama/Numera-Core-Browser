@@ -11,17 +11,24 @@ core-domain.workspace = true
 core-contracts.workspace = true
 
 [dev-dependencies]
+base64.workspace = true
+core-cli = { path = "../core-cli" }
 core-client.workspace = true
 core-daemon.workspace = true
 core-identity.workspace = true
+core-network.workspace = true
 core-profiles.workspace = true
 engine-chromium.workspace = true
 hex.workspace = true
+rcgen.workspace = true
+rustls.workspace = true
+rustls-pki-types.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
 tempfile.workspace = true
 tokio.workspace = true
+tokio-rustls.workspace = true
 uuid.workspace = true
 
 [[test]]
@@ -43,6 +50,14 @@ path = "../../tests/identity/persistence.rs"
 [[test]]
 name = "identity_isolation"
 path = "../../tests/identity/isolation.rs"
+
+[[test]]
+name = "network_native_routing"
+path = "../../tests/network/native_routing.rs"
+
+[[test]]
+name = "network_proxy_auth"
+path = "../../tests/network/proxy_auth.rs"
 
 [lints]
 workspace = true

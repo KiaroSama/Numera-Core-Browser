@@ -20,7 +20,7 @@
 
 </div>
 
-Numera Core Browser is a Rust workspace for running browser sessions on behalf of Numera Browser Manager. Phases G01 through G05 implement the NCB-2 contract and checksummed conformance bundle, the headless `numera-core` CLI, pinned Chromium source and preflight tooling, exclusive profile locking, per-profile `numera-core-engine-host` workers, a SQLite-journaled local daemon (`numera-core-daemon`) with principal role isolation and an authenticated loopback automation broker, the typed `core-client` transport, deterministic per-profile identity derivation and frozen session reporting (`core-identity`), truthful GPU and software fallback reporting, and the native identity patch inventory and regression fixtures. Phases G06 through G11 remain in progress. This revision does not ship compiled Chromium or Firefox binaries, proxy enforcement, or `numera-core-gui`.
+Numera Core Browser is a Rust workspace for running browser sessions on behalf of Numera Browser Manager. Phases G01 through G06 implement the NCB-2 contract and checksummed conformance bundle, the headless `numera-core` CLI, pinned Chromium source and preflight tooling, exclusive profile locking, per-profile `numera-core-engine-host` workers, a SQLite-journaled local daemon (`numera-core-daemon`) with principal role isolation and an authenticated loopback automation broker, the typed `core-client` transport, deterministic per-profile identity derivation and truthful GPU reporting (`core-identity`), fail-closed proxy policy and zeroized protected credentials (`core-network`), and the Core-owned loopback session relay with independent `rustls` HTTPS proxy TLS verification and SOCKS5/SOCKS5h remote DNS support. Phases G07 through G11 remain in progress. This revision does not ship compiled Chromium or Firefox binaries or `numera-core-gui`.
 
 ## Platform support
 
@@ -37,8 +37,9 @@ The workspace targets Windows x64 and Linux x64. Use PowerShell 7 (`pwsh`) on Wi
 | `crates/core-domain/` | Domain types and validation |
 | `crates/core-contracts/` | NCB-2 wire types and codec |
 | `crates/core-identity/` | Deterministic profile identity derivation, geometry/GPU validation, and drift evidence |
+| `crates/core-network/` | Fail-closed proxy policy, zeroized credentials, independent proxy TLS verification, and loopback session relay |
 | `crates/core-profiles/` | Exclusive profile registration, path aliasing checks, and writer lockfiles |
-| `crates/engine-chromium/` | Sandbox-preserving Chromium launch adapter, identity policy, and automation descriptors |
+| `crates/engine-chromium/` | Sandbox-preserving Chromium launch adapter, identity/network policies, and automation descriptors |
 | `crates/core-engine-host/` | Detached per-profile `numera-core-engine-host` worker binary |
 | `crates/core-daemon/` | Transactional SQLite WAL journal, persisted profile identity seeds, restart reconciliation, and local IPC daemon |
 | `crates/core-client/` | Authenticated Named Pipe / Unix domain socket NCB-2 client |
@@ -47,6 +48,7 @@ The workspace targets Windows x64 and Linux x64. Use PowerShell 7 (`pwsh`) on Wi
 | `contracts/ncb-2/` | Protocol, schemas, conformance bundle, and wire fixtures |
 | `engines/chromium/` | Pinned Chromium source lock, Windows/Linux GN configs, and patch inventories |
 | `tests/identity/` | Cross-context identity consistency, relaunch persistence, and profile isolation suites |
+| `tests/network/` | Fail-closed proxy routing, independent TLS certificate failure, IPv6/remote DNS, and log-redaction suites |
 | `tests/integration/` | Manager-Core handshake, automation broker, and role isolation tests |
 | `tests/native/` | Relocated native Chromium smoke acceptance harness |
 | `tools/xtask/` | Schema, fixture, inventory, preflight, and bounded checkpoint checks |

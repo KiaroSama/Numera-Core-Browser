@@ -31,6 +31,16 @@ G03 additions:
   rusqlite 0.43.0  MIT (daemon SQLite journal; bundled SQLite is public domain)
   tokio 1.54.1    MIT (local IPC and runtime)
 
+G06 additions:
+
+  base64 0.23.1            MIT OR Apache-2.0 (proxy Basic auth inside Core relay)
+  rustls 0.23.46           Apache-2.0 OR ISC OR MIT (independent HTTPS proxy TLS validation)
+  tokio-rustls 0.26.6      MIT OR Apache-2.0 (async TLS stream adapter)
+  rustls-pki-types 1.16.0  MIT OR Apache-2.0 (certificate and ServerName types)
+  webpki-roots 1.0.12      CDLA-Permissive-2.0 (root certificates for HTTPS proxy checks)
+  zeroize 1.9.2            Apache-2.0 OR MIT (zeroizing secret proxy credentials on drop)
+  rcgen 0.14.10            MIT OR Apache-2.0 (development-only test certificates)
+
 Reference-only projects (G01 ships none of their code or binaries):
 
   daijro/camoufox                        v159.0-beta.43                MPL-2.0

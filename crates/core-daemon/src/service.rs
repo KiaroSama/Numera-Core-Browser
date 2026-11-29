@@ -12,8 +12,8 @@ use core_contracts::{
     SessionView, negotiate,
 };
 use core_domain::{
-    BuildPolicy, ConfigDigest, EngineFamily, ErrorCode, OperationId, OperationState, PackageDigest,
-    RequestId, SecretRef, SessionId, SessionLifecycle,
+    BuildPolicy, ConfigDigest, EngineFamily, ErrorCode, OperationState, PackageDigest, RequestId,
+    SecretRef, SessionId, SessionLifecycle,
 };
 use core_profiles::{
     ProfileLockRecord, acquire_profile_lock, canonicalize_profile_dir, generate_lease_nonce,
@@ -271,17 +271,75 @@ impl DaemonService {
                 "Storage grant does not match the registered profile.",
             ));
         }
-        if !matches!(
-            snapshot.network_policy,
-            core_contracts::NetworkPolicy::Direct
-        ) || !snapshot.extension_refs.is_empty()
-            || !snapshot.startup_urls.is_empty()
-        {
+        if !snapshot.extension_refs.is_empty() || !snapshot.startup_urls.is_empty() {
             return Err(error(
                 ErrorCode::UnsupportedCapability,
                 "The requested launch settings cannot be applied.",
             ));
         }
+        let mut warnings =
+            vec!["Resolved identity is planned; engine application has not been verified.".into()];
+        let mut network = BTreeMap::new();
+        let mut field = |key: &str, value, origin| {
+            network.insert(
+                key.into(),
+                core_domain::EffectiveFieldValue {
+                    value,
+                    origin,
+                    limitation: None,
+                },
+            );
+        };
+        use core_domain::{
+            EffectiveFieldOrigin::{Configured, SeedDerived},
+            ProxyDnsMode, ProxyScheme,
+        };
+        field(
+            "network_transport_class",
+            "browser_session_proxy".into(),
+            SeedDerived,
+        );
+        let supported = match &snapshot.network_policy {
+            core_contracts::NetworkPolicy::Direct => {
+                field("network_policy", "direct".into(), Configured);
+                "direct networking"
+            }
+            core_contracts::NetworkPolicy::RequiredProxy(spec) => {
+                let validated = core_network::validate_proxy_spec(
+                    spec,
+                    core_network::UnencryptedAuthPolicy::Reject,
+                )?;
+                core_network::plan_dns(&validated)?;
+                let scheme = match validated.scheme {
+                    ProxyScheme::Http => "http",
+                    ProxyScheme::Https => "https",
+                    ProxyScheme::Socks5 => "socks5",
+                    ProxyScheme::Socks5h => "socks5h",
+                };
+                let dns = match validated.dns_mode {
+                    ProxyDnsMode::Remote => "remote",
+                    ProxyDnsMode::Local => "local",
+                };
+                field("network_policy", "required_proxy".into(), Configured);
+                field("proxy_scheme", scheme.into(), Configured);
+                field(
+                    "proxy_endpoint",
+                    validated.host.authority(validated.port),
+                    Configured,
+                );
+                field("proxy_dns_mode", dns.into(), Configured);
+                field("network_excluded_transports", "webrtc_udp_unproxied,quic_udp_unproxied,sdk_http_separate,manager_scraper_http_separate".into(), SeedDerived);
+                if !validated.limitations.is_empty() {
+                    field(
+                        "network_limitations",
+                        validated.limitations.join("; "),
+                        SeedDerived,
+                    );
+                }
+                warnings.push("Required proxy policy validated; live Chromium relay enforcement awaits native browser launch.".into());
+                "required_proxy_policy_validated"
+            }
+        };
         let package = self.config.chromium_digest.as_ref().ok_or_else(|| {
             error(
                 ErrorCode::MissingPackage,
@@ -341,6 +399,8 @@ impl DaemonService {
         } else {
             Vec::new()
         };
+        let mut fields = effective_identity_fields(&effective_identity)?;
+        fields.extend(network);
         Ok(LaunchPlan {
             package_digest: package.clone(),
             effective_config: core_domain::EffectiveConfig {
@@ -351,14 +411,12 @@ impl DaemonService {
                 desktop_os_profile: effective_identity.desktop_os_profile,
                 seed_derivation_revision: identity_request.schema_revision,
                 native_profile_format: profile.format,
-                fields: effective_identity_fields(&effective_identity)?,
+                fields,
                 unsupported_requests: unsupported.clone(),
             },
-            supported_settings: vec!["direct networking".into()],
+            supported_settings: vec![supported.into()],
             unsupported_settings: unsupported,
-            warnings: vec![
-                "Resolved identity is planned; engine application has not been verified.".into(),
-            ],
+            warnings,
             preparation_requirements: Vec::new(),
             plan_digest,
         })
@@ -383,6 +441,15 @@ impl DaemonService {
             return Err(error(
                 ErrorCode::InvalidConfiguration,
                 "The launch plan digest no longer matches.",
+            ));
+        }
+        if matches!(
+            &snapshot.network_policy,
+            core_contracts::NetworkPolicy::RequiredProxy(_)
+        ) {
+            return Err(error(
+                ErrorCode::UnsupportedCapability,
+                "The required Chromium proxy relay is not attached.",
             ));
         }
         let profile = self.journal.profile(&snapshot.profile_id, principal)?;
@@ -505,7 +572,7 @@ impl DaemonService {
             ));
         }
         let op = OperationRecord {
-            id: id_value()?,
+            id: self::id()?,
             session: id.clone(),
             state: OperationState::Accepted,
             result: None,
@@ -543,15 +610,11 @@ impl DaemonService {
         accepted(&op)
     }
 }
-
 fn id<T: std::str::FromStr>() -> Result<T, CoreError> {
     Uuid::new_v4()
         .to_string()
         .parse()
         .map_err(|_| journal_error())
-}
-fn id_value() -> Result<OperationId, CoreError> {
-    id()
 }
 fn value<T: Serialize>(item: T) -> Result<Value, CoreError> {
     serde_json::to_value(item).map_err(|_| journal_error())
@@ -565,7 +628,6 @@ fn accepted(op: &OperationRecord) -> Result<Value, CoreError> {
 fn profile_view(profile: &ProfileRecord) -> Value {
     json!({"profile_id":profile.id,"engine_family":profile.engine,"native_profile_format":profile.format})
 }
-
 fn map_origin(source: core_identity::FieldProvenance) -> core_domain::EffectiveFieldOrigin {
     match source {
         core_identity::FieldProvenance::RealHost => core_domain::EffectiveFieldOrigin::RealHost,
@@ -576,7 +638,6 @@ fn map_origin(source: core_identity::FieldProvenance) -> core_domain::EffectiveF
         }
     }
 }
-
 fn effective_identity_fields(
     identity: &core_identity::EffectiveIdentity,
 ) -> Result<BTreeMap<String, core_domain::EffectiveFieldValue>, CoreError> {

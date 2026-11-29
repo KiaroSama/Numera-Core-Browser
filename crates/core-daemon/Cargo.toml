@@ -14,6 +14,7 @@ path = "src/main.rs"
 [dependencies]
 core-domain.workspace = true
 core-identity.workspace = true
+core-network.workspace = true
 core-contracts.workspace = true
 core-profiles.workspace = true
 core-engine-host.workspace = true
