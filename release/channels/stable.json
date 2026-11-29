@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "channel": "stable",
+  "tuf_spec_version": "1.0.37",
+  "upstream_watch_schedule_hours": 6,
+  "client_periodic_check_hours": 24,
+  "requires_signed_promotion": true,
+  "components": {
+    "core": {
+      "upstream_observed_version": "0.1.0",
+      "approved_version": "0.1.0",
+      "publisher_authorization_state": "awaiting_signed_release",
+      "ci_provenance_separate_from_publisher": true,
+      "auto_stable_default": true
+    },
+    "chromium": {
+      "upstream_observed_version": "windows:159.0.8154.34|linux:158.0.8127.88",
+      "approved_version": "windows:159.0.8154.34|linux:158.0.8127.88",
+      "publisher_authorization_state": "awaiting_signed_release",
+      "ci_provenance_separate_from_publisher": true,
+      "auto_stable_default": true
+    },
+    "firefox": {
+      "upstream_observed_version": "161.0",
+      "approved_version": "161.0",
+      "publisher_authorization_state": "awaiting_signed_release",
+      "ci_provenance_separate_from_publisher": true,
+      "auto_stable_default": true
+    }
+  }
+}

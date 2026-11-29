@@ -1,0 +1,91 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Stable release channel promotion policy",
+  "description": "Repository policy only. A recorded version does not authorize installation.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "channel",
+    "tuf_spec_version",
+    "upstream_watch_schedule_hours",
+    "client_periodic_check_hours",
+    "requires_signed_promotion",
+    "components"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "channel": {
+      "const": "stable"
+    },
+    "tuf_spec_version": {
+      "const": "1.0.37"
+    },
+    "upstream_watch_schedule_hours": {
+      "const": 6
+    },
+    "client_periodic_check_hours": {
+      "const": 24
+    },
+    "requires_signed_promotion": {
+      "const": true
+    },
+    "components": {
+      "type": "object",
+      "required": [
+        "core",
+        "chromium",
+        "firefox"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "core": {
+          "$ref": "#/$defs/component"
+        },
+        "chromium": {
+          "$ref": "#/$defs/component"
+        },
+        "firefox": {
+          "$ref": "#/$defs/component"
+        }
+      }
+    }
+  },
+  "$defs": {
+    "component": {
+      "type": "object",
+      "required": [
+        "upstream_observed_version",
+        "approved_version",
+        "publisher_authorization_state",
+        "ci_provenance_separate_from_publisher",
+        "auto_stable_default"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "upstream_observed_version": {
+          "type": "string",
+          "minLength": 1
+        },
+        "approved_version": {
+          "type": "string",
+          "minLength": 1
+        },
+        "publisher_authorization_state": {
+          "enum": [
+            "awaiting_signed_release",
+            "signed_release"
+          ]
+        },
+        "ci_provenance_separate_from_publisher": {
+          "const": true
+        },
+        "auto_stable_default": {
+          "const": true
+        }
+      }
+    }
+  }
+}

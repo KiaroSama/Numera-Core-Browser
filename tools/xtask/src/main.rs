@@ -7,6 +7,7 @@ mod device_catalog;
 mod evidence;
 mod firefox_manifests;
 mod identity_inventory;
+mod release_channels;
 
 use std::fs;
 use std::path::{Path, PathBuf};

@@ -20,7 +20,7 @@
 
 </div>
 
-Numera Core Browser is a Rust workspace for running browser sessions on behalf of Numera Browser Manager. Phases G01 through G08 implement the NCB-2 contract and checksummed conformance bundle, the headless `numera-core` CLI, pinned Chromium and Firefox `161.0` source build manifests and preflight tooling, exclusive profile locking, per-profile `numera-core-engine-host` workers, a SQLite-journaled local daemon (`numera-core-daemon`) with principal role isolation and an authenticated loopback automation broker, the typed `core-client` transport, deterministic per-profile identity derivation and truthful GPU reporting (`core-identity`), fail-closed proxy policy and zeroized credentials with a loopback session relay (`core-network`), independent `engine-chromium` and `engine-firefox` adapters with format isolation (`chromium-v1` vs `firefox-v1`), and the provenance-backed `devices/catalog-v1.json` mobile simulation catalog with honest Chromium and Firefox capability limits (`docs/device-compatibility.md`). Phases G09 through G11 remain in progress. This revision does not ship compiled Chromium or Firefox binaries or `numera-core-gui`.
+Numera Core Browser is a Rust workspace for running browser sessions on behalf of Numera Browser Manager. Phases G01 through G09 implement the NCB-2 contract and checksummed conformance bundle, the headless `numera-core` CLI, pinned Chromium and Firefox `161.0` source build manifests and preflight tooling, exclusive profile locking, per-profile `numera-core-engine-host` workers, a SQLite-journaled local daemon (`numera-core-daemon`) with principal role isolation and an authenticated loopback automation broker, the typed `core-client` transport, deterministic per-profile identity derivation and truthful GPU reporting (`core-identity`), fail-closed proxy policy and zeroized credentials with a loopback session relay (`core-network`), independent `engine-chromium` and `engine-firefox` adapters with format isolation (`chromium-v1` vs `firefox-v1`), the provenance-backed `devices/catalog-v1.json` mobile simulation catalog (`docs/device-compatibility.md`), and the TUF `v1.0.37` Ed25519 verified updater (`core-updater`) with root rotation, active-session package GC protection, copy-first native profile upgrades, snapshot-guarded rollbacks, and 6-hour upstream release observation (`.github/workflows/upstream-watch.yml`). Phases G10 and G11 remain in progress. This revision does not ship compiled Chromium or Firefox binaries or `numera-core-gui`.
 
 ## Platform support
 
@@ -28,7 +28,7 @@ The workspace targets Windows x64 and Linux x64. Use PowerShell 7 (`pwsh`) on Wi
 
 ## Architecture
 
-[NCB-2](contracts/ncb-2/PROTOCOL.md) is the versioned interface between the runtime and its clients. The Rust control plane separates domain types, wire validation, identity derivation and versioned device resolution, fail-closed proxy networking, exclusive profile leases, independent Chromium and Firefox adapters, the SQLite WAL daemon, detached per-profile engine-host workers, the local IPC client, and the CLI. Later phases add signed TUF updates and `numera-core-gui`.
+[NCB-2](contracts/ncb-2/PROTOCOL.md) is the versioned interface between the runtime and its clients. The Rust control plane separates domain types, wire validation, identity derivation and versioned device resolution, fail-closed proxy networking, exclusive profile leases, TUF `v1.0.37` verified updates and copy-first profile recovery, independent Chromium and Firefox adapters, the SQLite WAL daemon, detached per-profile engine-host workers, the local IPC client, and the CLI. Phases G10 and G11 add `numera-core-gui`, installers, and release acceptance.
 
 ## Workspace layout
 
@@ -39,6 +39,7 @@ The workspace targets Windows x64 and Linux x64. Use PowerShell 7 (`pwsh`) on Wi
 | `crates/core-identity/` | Deterministic profile identity derivation, versioned device catalog resolution, geometry/GPU validation, and drift evidence |
 | `crates/core-network/` | Fail-closed proxy policy, zeroized credentials, independent proxy TLS verification, and loopback session relay |
 | `crates/core-profiles/` | Exclusive profile registration, path aliasing checks, and writer lockfiles |
+| `crates/core-updater/` | TUF `v1.0.37` Ed25519 update verification, root rotation, immutable staging, lease-protected GC, and copy-first profile recovery |
 | `crates/engine-chromium/` | Sandbox-preserving Chromium launch adapter, identity/mobile/network policies, and automation descriptors |
 | `crates/engine-firefox/` | Independent Firefox launch adapter, `firefox-v1` isolation, `user.js` identity/mobile/proxy prefs, and WebDriver BiDi/Classic descriptors |
 | `crates/core-engine-host/` | Detached per-profile `numera-core-engine-host` worker binary |
@@ -48,9 +49,10 @@ The workspace targets Windows x64 and Linux x64. Use PowerShell 7 (`pwsh`) on Wi
 | `crates/core-acceptance/` | Cross-crate acceptance tests |
 | `contracts/ncb-2/` | Protocol, schemas, conformance bundle, and wire fixtures |
 | `devices/` | Provenance-backed `catalog-v1.json` device preset catalog |
-| `docs/` | Architecture decisions and honest `device-compatibility.md` capability matrix |
+| `docs/` | Architecture decisions (`docs/adr/updates.md`) and honest `device-compatibility.md` capability matrix |
 | `engines/chromium/` | Pinned Chromium source lock, Windows/Linux GN configs, and patch inventories |
 | `engines/firefox/` | Pinned Firefox `161.0` source lock, Windows/Linux `.mozconfig` files, and patch series |
+| `release/` | Stable channel manifest and Draft 2020-12 schemas for TUF metadata and channel promotion |
 | `tests/identity/` | Cross-context identity consistency, relaunch persistence, profile isolation, and mobile emulation suites |
 | `tests/network/` | Fail-closed proxy routing, independent TLS certificate failure, IPv6/remote DNS, and log-redaction suites |
 | `tests/integration/` | Manager-Core handshake, automation broker, and role isolation tests |

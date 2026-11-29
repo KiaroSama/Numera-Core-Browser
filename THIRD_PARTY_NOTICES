@@ -45,6 +45,10 @@ G07 additions:
 
   Firefox upstream source  MPL-2.0 (161.0 pinned in engines/firefox/lock.json; ESR 153.8.0esr reference)
 
+G09 additions:
+
+  ed25519-dalek 3.0.0      BSD-3-Clause (TUF v1.0.37 strict Ed25519 update signature verification)
+
 Reference-only projects (G01 ships none of their code or binaries):
 
   daijro/camoufox                        v159.0-beta.43                MPL-2.0
