@@ -1,0 +1,81 @@
+{
+  "schema_version": 1,
+  "policy": {
+    "raw_measurements_only": true,
+    "promotional_scores_prohibited": true
+  },
+  "workloads": [
+    {
+      "workload_id": "control-plane-conformance-verify",
+      "category": "control_plane",
+      "engine_family": "control_plane",
+      "description": "Verify the NCB-2 conformance bundle and count the files checked.",
+      "metrics": ["elapsed_ms", "item_count"],
+      "requires_compiled_engine": false
+    },
+    {
+      "workload_id": "control-plane-schema-export",
+      "category": "control_plane",
+      "engine_family": "control_plane",
+      "description": "Serialize the NCB-2 schemas and count the schemas exported.",
+      "metrics": ["elapsed_ms", "item_count"],
+      "requires_compiled_engine": false
+    },
+    {
+      "workload_id": "control-plane-catalog-and-theme-parse",
+      "category": "control_plane",
+      "engine_family": "control_plane",
+      "description": "Parse the device catalog and theme tokens and count the items processed.",
+      "metrics": ["elapsed_us", "item_count"],
+      "requires_compiled_engine": false
+    },
+    {
+      "workload_id": "chromium-cold-warm-launch",
+      "category": "engine_comparison",
+      "engine_family": "chromium",
+      "description": "Measure cold and warm launches of matched upstream and Numera Chromium builds on the same host.",
+      "metrics": ["cold_launch_ms", "warm_launch_ms"],
+      "requires_compiled_engine": true
+    },
+    {
+      "workload_id": "firefox-cold-warm-launch",
+      "category": "engine_comparison",
+      "engine_family": "firefox",
+      "description": "Measure cold and warm launches of matched upstream and Numera Firefox builds on the same host.",
+      "metrics": ["cold_launch_ms", "warm_launch_ms"],
+      "requires_compiled_engine": true
+    },
+    {
+      "workload_id": "multi-profile-5-memory-rss",
+      "category": "engine_comparison",
+      "engine_family": "chromium_and_firefox",
+      "description": "Measure process-tree peak resident memory with five independent profiles running the same workload for each build.",
+      "metrics": ["peak_rss_mib"],
+      "requires_compiled_engine": true
+    },
+    {
+      "workload_id": "gpu-backend-responsiveness",
+      "category": "engine_comparison",
+      "engine_family": "chromium_and_firefox",
+      "description": "Record the observed graphics backend and measure the time and CPU use of a controlled rendering workload.",
+      "metrics": ["gpu_backend", "elapsed_ms", "cpu_ms"],
+      "requires_compiled_engine": true
+    },
+    {
+      "workload_id": "update-package-transfer-size",
+      "category": "engine_comparison",
+      "engine_family": "chromium_and_firefox",
+      "description": "Count bytes transferred for comparable update packages from the matched engine builds.",
+      "metrics": ["update_package_bytes"],
+      "requires_compiled_engine": true
+    },
+    {
+      "workload_id": "mobile-simulation-overhead",
+      "category": "engine_comparison",
+      "engine_family": "chromium_and_firefox",
+      "description": "Record time, CPU use, and peak resident memory for the same workload in desktop and simulated mobile modes.",
+      "metrics": ["elapsed_ms", "cpu_ms", "peak_rss_mib"],
+      "requires_compiled_engine": true
+    }
+  ]
+}

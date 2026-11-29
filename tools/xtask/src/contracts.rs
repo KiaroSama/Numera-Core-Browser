@@ -106,6 +106,17 @@ pub fn run_contracts_check(
     ));
     details.push(format!("release_schemas_verified={release_schemas}"));
     details.extend(crate::packaging_check::verify_packaging_and_theme_contracts(repo_root)?);
+    let acceptance_summary = crate::acceptance::verify_acceptance_matrix(repo_root)?;
+    details.push(format!(
+        "acceptance_records_verified={} (pass={}, blocked={}, not_run={}, fail={})",
+        acceptance_summary.total,
+        acceptance_summary.pass,
+        acceptance_summary.blocked,
+        acceptance_summary.not_run,
+        acceptance_summary.fail
+    ));
+    let workloads_count = crate::benchmark::verify_workloads_manifest(repo_root)?;
+    details.push(format!("benchmark_workloads_verified={workloads_count}"));
 
     let line_cap_files = verify_source_line_budgets(repo_root)?;
     details.push(format!("source_files_under_800_lines={line_cap_files}"));
