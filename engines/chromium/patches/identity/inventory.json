@@ -1,0 +1,46 @@
+{
+  "schema_version": 1,
+  "engine_family": "chromium",
+  "entries": [
+    {
+      "id": "blink-navigator-ua-worker-parity",
+      "rationale": "Keeps WICG NavigatorUA and locale metadata consistent across top documents, frames, popups, and Web Workers when profile configuration overrides host defaults.",
+      "upstream_version": "159.0.8154.x",
+      "license": "BSD-3-Clause",
+      "affected_surface": "third_party/blink/renderer/core/frame/navigator_ua.cc",
+      "regression_fixture": "tests/fixtures/identity/desktop-macos-on-linux.json",
+      "rebase_condition": "Rebase on every Chromium milestone update in engines/chromium/lock.json or retire once upstream exposes unified worker-scoped UA and locale configuration.",
+      "status": "cataloged"
+    },
+    {
+      "id": "blink-screen-viewport-dpr-coherence",
+      "rationale": "Aligns screen, available area, viewport, and devicePixelRatio reporting inside document and worker subsystems with validated profile ScreenGeometry.",
+      "upstream_version": "159.0.8154.x",
+      "license": "BSD-3-Clause",
+      "affected_surface": "third_party/blink/renderer/core/frame/screen.cc",
+      "regression_fixture": "tests/fixtures/identity/desktop-windows-coherent.json",
+      "rebase_condition": "Rebase on every Chromium milestone update or retire when upstream exposes coherent screen-metric policy hooks.",
+      "status": "cataloged"
+    },
+    {
+      "id": "blink-worker-drift-audit-hooks",
+      "rationale": "Exposes read-only diagnostic verification hooks for detecting locale, timezone, and user-agent divergence across DedicatedWorker, SharedWorker, and ServiceWorker contexts.",
+      "upstream_version": "159.0.8154.x",
+      "license": "BSD-3-Clause",
+      "affected_surface": "third_party/blink/renderer/core/workers/worker_navigator.cc",
+      "regression_fixture": "tests/fixtures/identity/worker-drift-negative.json",
+      "rebase_condition": "Rebase on every Chromium milestone update when WorkerNavigator interfaces change.",
+      "status": "cataloged"
+    },
+    {
+      "id": "gpu-backend-truthful-telemetry",
+      "rationale": "Preserves GPU acceleration by default and reports observed Direct3D, Vulkan, OpenGL, or SwiftShader fallback status with an explicit fallback_reason.",
+      "upstream_version": "159.0.8154.x",
+      "license": "BSD-3-Clause",
+      "affected_surface": "content/browser/gpu/gpu_data_manager_impl_private.cc",
+      "regression_fixture": "tests/fixtures/identity/desktop-windows-coherent.json",
+      "rebase_condition": "Rebase when Chromium GpuDataManager telemetry structs change.",
+      "status": "cataloged"
+    }
+  ]
+}

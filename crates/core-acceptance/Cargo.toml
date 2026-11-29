@@ -13,6 +13,7 @@ core-contracts.workspace = true
 [dev-dependencies]
 core-client.workspace = true
 core-daemon.workspace = true
+core-identity.workspace = true
 core-profiles.workspace = true
 engine-chromium.workspace = true
 hex.workspace = true
@@ -30,6 +31,18 @@ path = "../../tests/native/chromium_smoke.rs"
 [[test]]
 name = "manager_core"
 path = "../../tests/integration/manager_core.rs"
+
+[[test]]
+name = "identity_consistency"
+path = "../../tests/identity/consistency.rs"
+
+[[test]]
+name = "identity_persistence"
+path = "../../tests/identity/persistence.rs"
+
+[[test]]
+name = "identity_isolation"
+path = "../../tests/identity/isolation.rs"
 
 [lints]
 workspace = true

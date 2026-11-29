@@ -1,0 +1,137 @@
+{
+  "fixture_id": "worker-drift-negative",
+  "description": "Negative regression fixture where DedicatedWorker language and ServiceWorker timezone diverge from the resolved desktop Linux identity.",
+  "expected_passed": false,
+  "expected_mismatch_count": 2,
+  "effective_identity": {
+    "profile_seed_digest": "9999999999999999999999999999999999999999999999999999999999999999",
+    "derivation_revision": 1,
+    "desktop_os_profile": "linux",
+    "language": "en-US",
+    "timezone": "UTC",
+    "user_agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+    "geometry": {
+      "screen_width": 1920,
+      "screen_height": 1080,
+      "avail_width": 1920,
+      "avail_height": 1052,
+      "viewport_width": 1280,
+      "viewport_height": 720,
+      "device_pixel_ratio": 1.0
+    },
+    "hardware_concurrency": 4,
+    "device_memory_gib": 8,
+    "graphics": {
+      "backend": "vulkan",
+      "vendor": "Mesa",
+      "renderer": "Mesa Intel Graphics (Vulkan)",
+      "hardware_accelerated": true,
+      "fallback_reason": null
+    },
+    "provenance": {
+      "desktop_os_profile": "configured",
+      "device_memory_gib": "derived",
+      "device_pixel_ratio": "configured",
+      "graphics_backend": "real_host",
+      "hardware_concurrency": "derived",
+      "language": "configured",
+      "screen": "configured",
+      "timezone": "configured",
+      "user_agent": "derived",
+      "viewport": "configured"
+    },
+    "derived_fingerprints": {
+      "audio_noise": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "canvas_noise": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "webgl_noise": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+    }
+  },
+  "observation_set": {
+    "observations": [
+      {
+        "context": "top_document",
+        "language": "en-US",
+        "timezone": "UTC",
+        "user_agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+        "screen_width": 1920,
+        "screen_height": 1080,
+        "viewport_width": 1280,
+        "viewport_height": 720,
+        "device_pixel_ratio": 1.0,
+        "hardware_concurrency": 4,
+        "device_memory_gib": 8,
+        "graphics_backend": "vulkan"
+      },
+      {
+        "context": "cross_origin_frame",
+        "language": "en-US",
+        "timezone": "UTC",
+        "user_agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+        "screen_width": 1920,
+        "screen_height": 1080,
+        "viewport_width": 1280,
+        "viewport_height": 720,
+        "device_pixel_ratio": 1.0,
+        "hardware_concurrency": 4,
+        "device_memory_gib": 8,
+        "graphics_backend": "vulkan"
+      },
+      {
+        "context": "popup",
+        "language": "en-US",
+        "timezone": "UTC",
+        "user_agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+        "screen_width": 1920,
+        "screen_height": 1080,
+        "viewport_width": 1280,
+        "viewport_height": 720,
+        "device_pixel_ratio": 1.0,
+        "hardware_concurrency": 4,
+        "device_memory_gib": 8,
+        "graphics_backend": "vulkan"
+      },
+      {
+        "context": "dedicated_worker",
+        "language": "fr-FR",
+        "timezone": "UTC",
+        "user_agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+        "screen_width": 1920,
+        "screen_height": 1080,
+        "viewport_width": 1280,
+        "viewport_height": 720,
+        "device_pixel_ratio": 1.0,
+        "hardware_concurrency": 4,
+        "device_memory_gib": 8,
+        "graphics_backend": "vulkan"
+      },
+      {
+        "context": "shared_worker",
+        "language": "en-US",
+        "timezone": "UTC",
+        "user_agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+        "screen_width": 1920,
+        "screen_height": 1080,
+        "viewport_width": 1280,
+        "viewport_height": 720,
+        "device_pixel_ratio": 1.0,
+        "hardware_concurrency": 4,
+        "device_memory_gib": 8,
+        "graphics_backend": "vulkan"
+      },
+      {
+        "context": "service_worker",
+        "language": "en-US",
+        "timezone": "Europe/Paris",
+        "user_agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+        "screen_width": 1920,
+        "screen_height": 1080,
+        "viewport_width": 1280,
+        "viewport_height": 720,
+        "device_pixel_ratio": 1.0,
+        "hardware_concurrency": 4,
+        "device_memory_gib": 8,
+        "graphics_backend": "vulkan"
+      }
+    ]
+  }
+}

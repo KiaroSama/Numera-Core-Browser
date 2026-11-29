@@ -48,10 +48,14 @@ jobs:
           printf '%s  %s\n' '9991e0b2903da4c8f6122b5c3186448b927a5da4deef1fe45271c3793f4ee29c' "$work/$archive" | sha256sum --check --status
           tar -xzf "$work/$archive" -C "$work" gitleaks
           cat <<'EOF' > "$work/.gitleaksignore"
-          # Verified historical public SHA-256 checksum false positives (legacy commits, zero secrets)
+          # Verified historical public SHA-256 checksum false positives (legacy + NCB-2 conformance bundle, zero secrets)
           7237e7ef222c8d6e072c99b937fed280c9cb64f2:contracts/v1/manifest.json:generic-api-key:9
           7237e7ef222c8d6e072c99b937fed280c9cb64f2:contracts/v1/manifest.json:generic-api-key:15
           0ea1a277d507eda77407b675e781cd94f0020424:docs/evidence/chromium-object-probe-45003337977.json:generic-api-key:43
+          190b8f58e5db597b304a68a106beb404e70f7c12:contracts/ncb-2/conformance/bundle.json:generic-api-key:11
+          190b8f58e5db597b304a68a106beb404e70f7c12:contracts/ncb-2/conformance/bundle.json:generic-api-key:12
+          190b8f58e5db597b304a68a106beb404e70f7c12:contracts/ncb-2/conformance/bundle.json:generic-api-key:20
+          190b8f58e5db597b304a68a106beb404e70f7c12:contracts/ncb-2/conformance/bundle.json:generic-api-key:36
           EOF
           scan_status=0
           "$work/gitleaks" git --gitleaks-ignore-path "$work/.gitleaksignore" \

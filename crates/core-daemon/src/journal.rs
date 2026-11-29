@@ -1,9 +1,10 @@
 use crate::{error, journal_error, now};
 use core_contracts::{CoreError, EventEnvelope};
 use core_domain::{
-    ErrorCode, LaunchId, OperationId, OperationState, PackageDigest, ProfileId, RequestId,
-    SessionId, SessionLifecycle,
+    ErrorCode, IdentitySeed, LaunchId, OperationId, OperationState, PackageDigest, ProfileId,
+    RequestId, SessionId, SessionLifecycle,
 };
+use core_identity::DerivationRevision;
 use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::Value;
@@ -59,6 +60,9 @@ CREATE TABLE IF NOT EXISTS profiles (
  profile_id TEXT PRIMARY KEY, engine_family TEXT NOT NULL, canonical_data_dir TEXT NOT NULL UNIQUE,
  canonical_cache_dir TEXT NOT NULL UNIQUE, native_profile_format TEXT NOT NULL,
  owner_principal TEXT NOT NULL, created_at_utc TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS profile_identities (
+ profile_id TEXT PRIMARY KEY REFERENCES profiles(profile_id), identity_seed TEXT NOT NULL,
+ derivation_revision INTEGER NOT NULL CHECK(derivation_revision > 0), created_at_utc TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS admissions (
  profile_id TEXT PRIMARY KEY REFERENCES profiles(profile_id), canonical_data_dir TEXT NOT NULL UNIQUE,
  session_id TEXT NOT NULL UNIQUE REFERENCES sessions(session_id), launch_id TEXT NOT NULL UNIQUE,
@@ -126,6 +130,37 @@ impl Journal {
         f(&db)
     }
 
+    pub(crate) fn profile_identity(
+        &self,
+        id: &ProfileId,
+    ) -> Result<Option<(IdentitySeed, DerivationRevision)>, CoreError> {
+        self.read(|db| read_profile_identity(db, id))
+    }
+
+    pub(crate) fn ensure_profile_identity(
+        &self,
+        profile_id: &ProfileId,
+        requested_seed: &IdentitySeed,
+        requested_revision: u32,
+    ) -> Result<(IdentitySeed, DerivationRevision), CoreError> {
+        self.write(|tx| {
+            if let Some(identity) = read_profile_identity(tx, profile_id)? {
+                return Ok(identity);
+            }
+            let revision = DerivationRevision::new(requested_revision.max(1))?;
+            sql(tx.execute(
+                "INSERT INTO profile_identities VALUES (?1,?2,?3,?4)",
+                params![
+                    profile_id.as_str(),
+                    requested_seed.as_hex(),
+                    revision.value(),
+                    now()
+                ],
+            ))?;
+            Ok((requested_seed.clone(), revision))
+        })
+    }
+
     pub(crate) fn profile(
         &self,
         id: &ProfileId,
@@ -161,6 +196,23 @@ impl Journal {
             sql(tx.execute("INSERT INTO profiles VALUES (?1,?2,?3,?4,?5,?6,?7)", params![profile.id.as_str(), tag(&profile.engine)?, path(&profile.data)?, path(&profile.cache)?, profile.format, profile.owner, now()]))?;
             Ok(())
         })
+    }
+
+    pub fn session_effective_config(
+        &self,
+        id: &SessionId,
+    ) -> Result<Option<core_domain::EffectiveConfig>, CoreError> {
+        let row = self.read(|db| {
+            sql(db
+                .query_row(
+                    &format!("{SESSION_QUERY} WHERE session_id=?1"),
+                    [id.as_str()],
+                    session_row,
+                )
+                .optional())
+        })?;
+        row.map(|session| serde_json::from_value(session.config).map_err(|_| journal_error()))
+            .transpose()
     }
 
     pub(crate) fn session(&self, id: &SessionId) -> Result<SessionRecord, CoreError> {
@@ -292,6 +344,27 @@ fn session_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<SessionRecord> {
     })
 }
 
+fn read_profile_identity(
+    db: &Connection,
+    id: &ProfileId,
+) -> Result<Option<(IdentitySeed, DerivationRevision)>, CoreError> {
+    let entry = sql(db
+        .query_row(
+            "SELECT identity_seed, derivation_revision FROM profile_identities WHERE profile_id=?1",
+            [id.as_str()],
+            |row| Ok((row.get::<_, String>(0)?, row.get::<_, u32>(1)?)),
+        )
+        .optional())?;
+    entry
+        .map(|(seed, revision)| {
+            Ok((
+                IdentitySeed::parse(seed).map_err(|_| journal_error())?,
+                DerivationRevision::new(revision).map_err(|_| journal_error())?,
+            ))
+        })
+        .transpose()
+}
+
 fn profile_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<ProfileRecord> {
     Ok(ProfileRecord {
         id: id_at(row, 0)?,
@@ -354,11 +427,15 @@ pub(crate) fn path(value: &Path) -> Result<&str, CoreError> {
 
 pub(crate) fn overlaps(a: &Path, b: &Path) -> bool {
     #[cfg(windows)]
-    let (a, b) = (
-        PathBuf::from(a.to_string_lossy().to_lowercase()),
-        PathBuf::from(b.to_string_lossy().to_lowercase()),
-    );
-    a.starts_with(&b) || b.starts_with(&a)
+    {
+        let a = PathBuf::from(a.to_string_lossy().to_lowercase());
+        let b = PathBuf::from(b.to_string_lossy().to_lowercase());
+        a.starts_with(&b) || b.starts_with(&a)
+    }
+    #[cfg(not(windows))]
+    {
+        a.starts_with(b) || b.starts_with(a)
+    }
 }
 
 pub(crate) fn persist_launch(

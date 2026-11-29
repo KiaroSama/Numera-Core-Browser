@@ -1,0 +1,137 @@
+{
+  "fixture_id": "desktop-macos-on-linux",
+  "description": "Coherent macOS desktop profile hosted on Linux with truthful SwiftShader software fallback reporting across all six execution contexts.",
+  "expected_passed": true,
+  "expected_mismatch_count": 0,
+  "effective_identity": {
+    "profile_seed_digest": "5555555555555555555555555555555555555555555555555555555555555555",
+    "derivation_revision": 1,
+    "desktop_os_profile": "macos",
+    "language": "en-US",
+    "timezone": "UTC",
+    "user_agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+    "geometry": {
+      "screen_width": 2560,
+      "screen_height": 1440,
+      "avail_width": 2560,
+      "avail_height": 1415,
+      "viewport_width": 1440,
+      "viewport_height": 900,
+      "device_pixel_ratio": 2.0
+    },
+    "hardware_concurrency": 8,
+    "device_memory_gib": 16,
+    "graphics": {
+      "backend": "swift_shader",
+      "vendor": "Google Inc.",
+      "renderer": "Google SwiftShader",
+      "hardware_accelerated": false,
+      "fallback_reason": "headless_linux_runner_has_no_hardware_gpu"
+    },
+    "provenance": {
+      "desktop_os_profile": "configured",
+      "device_memory_gib": "derived",
+      "device_pixel_ratio": "configured",
+      "graphics_backend": "real_host",
+      "hardware_concurrency": "derived",
+      "language": "configured",
+      "screen": "configured",
+      "timezone": "configured",
+      "user_agent": "derived",
+      "viewport": "configured"
+    },
+    "derived_fingerprints": {
+      "audio_noise": "6666666666666666666666666666666666666666666666666666666666666666",
+      "canvas_noise": "7777777777777777777777777777777777777777777777777777777777777777",
+      "webgl_noise": "8888888888888888888888888888888888888888888888888888888888888888"
+    }
+  },
+  "observation_set": {
+    "observations": [
+      {
+        "context": "top_document",
+        "language": "en-US",
+        "timezone": "UTC",
+        "user_agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+        "screen_width": 2560,
+        "screen_height": 1440,
+        "viewport_width": 1440,
+        "viewport_height": 900,
+        "device_pixel_ratio": 2.0,
+        "hardware_concurrency": 8,
+        "device_memory_gib": 16,
+        "graphics_backend": "swift_shader"
+      },
+      {
+        "context": "cross_origin_frame",
+        "language": "en-US",
+        "timezone": "UTC",
+        "user_agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+        "screen_width": 2560,
+        "screen_height": 1440,
+        "viewport_width": 1440,
+        "viewport_height": 900,
+        "device_pixel_ratio": 2.0,
+        "hardware_concurrency": 8,
+        "device_memory_gib": 16,
+        "graphics_backend": "swift_shader"
+      },
+      {
+        "context": "popup",
+        "language": "en-US",
+        "timezone": "UTC",
+        "user_agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+        "screen_width": 2560,
+        "screen_height": 1440,
+        "viewport_width": 1440,
+        "viewport_height": 900,
+        "device_pixel_ratio": 2.0,
+        "hardware_concurrency": 8,
+        "device_memory_gib": 16,
+        "graphics_backend": "swift_shader"
+      },
+      {
+        "context": "dedicated_worker",
+        "language": "en-US",
+        "timezone": "UTC",
+        "user_agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+        "screen_width": 2560,
+        "screen_height": 1440,
+        "viewport_width": 1440,
+        "viewport_height": 900,
+        "device_pixel_ratio": 2.0,
+        "hardware_concurrency": 8,
+        "device_memory_gib": 16,
+        "graphics_backend": "swift_shader"
+      },
+      {
+        "context": "shared_worker",
+        "language": "en-US",
+        "timezone": "UTC",
+        "user_agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+        "screen_width": 2560,
+        "screen_height": 1440,
+        "viewport_width": 1440,
+        "viewport_height": 900,
+        "device_pixel_ratio": 2.0,
+        "hardware_concurrency": 8,
+        "device_memory_gib": 16,
+        "graphics_backend": "swift_shader"
+      },
+      {
+        "context": "service_worker",
+        "language": "en-US",
+        "timezone": "UTC",
+        "user_agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+        "screen_width": 2560,
+        "screen_height": 1440,
+        "viewport_width": 1440,
+        "viewport_height": 900,
+        "device_pixel_ratio": 2.0,
+        "hardware_concurrency": 8,
+        "device_memory_gib": 16,
+        "graphics_backend": "swift_shader"
+      }
+    ]
+  }
+}
