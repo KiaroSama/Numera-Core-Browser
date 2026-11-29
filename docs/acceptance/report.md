@@ -4,15 +4,15 @@ Generated: 2026-11-29T02:45:00Z
 Repository: `KiaroSama/Numera-Core-Browser`  
 Source matrix: [matrix.json](matrix.json)
 
-The [acceptance matrix](matrix.json) records 11 PASS, 3 BLOCKED, 3 NOT_RUN, and 0 FAIL across 17 requirements. These results verify the pure-Rust control plane, contract, identity, network, updater, GUI, and packaging workspace. They do not qualify compiled Chromium or Firefox binaries or approve a signed release.
+The [acceptance matrix](matrix.json) records 12 PASS, 3 BLOCKED, 2 NOT_RUN, and 0 FAIL across 17 requirements. These results verify the pure-Rust control plane, contract, identity, network, updater, GUI, packaging, and adversarial security workspace. They do not qualify compiled Chromium or Firefox binaries or approve a signed release.
 
 ## Outcome summary
 
 | Outcome | Count |
 | --- | ---: |
-| PASS | 11 |
+| PASS | 12 |
 | BLOCKED | 3 |
-| NOT_RUN | 3 |
+| NOT_RUN | 2 |
 | FAIL | 0 |
 
 ## Requirement matrix
@@ -30,7 +30,7 @@ The [acceptance matrix](matrix.json) records 11 PASS, 3 BLOCKED, 3 NOT_RUN, and 
 | `G08.iphone-testing-only-honesty` | G08 | PASS | `3defdba` | `windows_and_linux_x86_64` | `chromium_and_firefox` | `tests/identity/mobile.rs` (`iphone_emulation_requires_testing_only_and_reports_limits`); [device compatibility](../device-compatibility.md) |
 | `G09.tuf-verified-updater` | G09 | PASS | `a2fd33c` | `windows_and_linux_x86_64` | `chromium_and_firefox` | `crates/core-updater/tests/{trust,lifecycle}.rs`; [CI 46214714332][g09]; Gitleaks `46214713828`; CodeQL `46214713925`; [Upstream Watch 46214716901][g09-watch] |
 | `G10.gui-themes-and-packaging` | G10 | PASS | `0765094` | `windows_and_linux_x86_64` | `control_plane` | `tests/native/gui.rs` (3 passed); `tests/native/installation.rs` (5 passed); `xtask contracts-check` (118 files under 800 lines); [exact-SHA CI 46217256789][g10] |
-| `G11.adversarial-security-boundaries` | G11 | NOT_RUN | `pending-release` | `windows_and_linux_x86_64` | `control_plane` | Pending G11 adversarial test execution and exact-SHA CI confirmation. |
+| `G11.adversarial-security-boundaries` | G11 | PASS | `5030d3a` | `windows_and_linux_x86_64` | `control_plane` | `tests/security/adversarial.rs` (6 passed); [exact-SHA CI 46218982051][g11]; Gitleaks `46218981422`; CodeQL `46218981310` |
 | `G11.native-chromium-binary-acceptance` | G11 | BLOCKED | `pending-release` | `windows_and_linux_x86_64` | `chromium` | The pinned greenfield Chromium 159/158 source build workflow (`chromium-source.yml`) has not published browser binaries for native acceptance. |
 | `G11.native-firefox-binary-acceptance` | G11 | BLOCKED | `pending-release` | `windows_and_linux_x86_64` | `firefox` | The pinned Firefox 161.0 source build workflow (`firefox-source.yml`) has not published browser binaries for native acceptance. |
 | `G11.windows-authenticode-and-tuf-signing` | G11 | BLOCKED | `pending-release` | `windows_x86_64` | `control_plane` | GitHub reported zero deployment environments. The protected `numera-signing` environment and its signing credentials have not been provisioned. |
@@ -59,3 +59,4 @@ GitHub Actions build-provenance attestations (`actions/attest-build-provenance`)
 [g09]: https://github.com/KiaroSama/Numera-Core-Browser/actions/runs/46214714332
 [g09-watch]: https://github.com/KiaroSama/Numera-Core-Browser/actions/runs/46214716901
 [g10]: https://github.com/KiaroSama/Numera-Core-Browser/actions/runs/46217256789
+[g11]: https://github.com/KiaroSama/Numera-Core-Browser/actions/runs/46218982051
