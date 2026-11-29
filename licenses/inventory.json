@@ -252,6 +252,22 @@
       "revision": "windows:159.0.8154.34|linux:158.0.8127.88"
     },
     {
+      "id": "firefox-upstream-source",
+      "kind": "engine_source",
+      "disposition": "adopt",
+      "purpose": "Pinned official Mozilla Firefox source tarball built from source for Windows x64 and Linux x64.",
+      "license_expression": "MPL-2.0",
+      "license_paths": [],
+      "notice_paths": [
+        "THIRD_PARTY_NOTICES"
+      ],
+      "ships_in": [
+        "dev-unsigned-firefox"
+      ],
+      "source_url": "https://archive.mozilla.org/pub/firefox/releases/161.0/source/firefox-161.0.source.tar.xz",
+      "revision": "161.0"
+    },
+    {
       "id": "base64",
       "kind": "dependency",
       "disposition": "adopt",

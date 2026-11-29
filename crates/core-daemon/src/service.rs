@@ -5,6 +5,10 @@ use crate::{
     journal::{self, Journal, OperationRecord, ProfileRecord, SessionRecord},
     journal_error,
     operations::OperationService,
+    plan_fields::{
+        effective_identity_fields, native_profile_format, network_fields, registration_engine,
+        validate_profile_family,
+    },
     reconcile::{self, SessionService},
 };
 use core_contracts::{
@@ -49,6 +53,8 @@ pub struct DaemonService {
     pub(crate) workers: Mutex<BTreeMap<String, Child>>,
     changes: Mutex<()>,
     broker: AutomationBroker,
+    firefox_digest: Option<PackageDigest>,
+    firefox_bin: Option<PathBuf>,
 }
 
 impl DaemonService {
@@ -62,7 +68,19 @@ impl DaemonService {
             workers: Mutex::default(),
             changes: Mutex::default(),
             broker: AutomationBroker::default(),
+            firefox_digest: None,
+            firefox_bin: None,
         }
+    }
+
+    pub fn with_firefox_digest(mut self, digest: PackageDigest) -> Self {
+        self.firefox_digest = Some(digest);
+        self
+    }
+
+    pub fn with_firefox_bin(mut self, bin: PathBuf) -> Self {
+        self.firefox_bin = Some(bin);
+        self
     }
 
     pub fn dispatch(&self, principal: &str, request: RequestEnvelope) -> Result<Value, CoreError> {
@@ -105,9 +123,14 @@ impl DaemonService {
                 json!({"engine_family":query.engine_family,"package_digest":query.package_digest,"host_platform":query.host_platform,"device_mode":query.device_mode,"transport":query.transport,"features":[]}),
             ),
             P::EnginesList(_) => Ok(json!(
-                self.config.chromium_digest.iter().collect::<Vec<_>>()
+                self.config
+                    .chromium_digest
+                    .iter()
+                    .chain(&self.firefox_digest)
+                    .collect::<Vec<_>>()
             )),
             P::ProfileRegister(reg) => {
+                let engine = registration_engine(request.extensions.as_ref())?;
                 let grant = reg.resource_grant.as_str();
                 let (data, cache) = if let Some(paths) = self.config.grants.get(grant) {
                     paths.clone()
@@ -128,12 +151,13 @@ impl DaemonService {
                         "Profile storage overlaps.",
                     ));
                 }
+                validate_profile_family(engine, &data)?;
                 let record = ProfileRecord {
                     id: reg.profile_id,
-                    engine: EngineFamily::Chromium,
+                    engine,
                     data,
                     cache,
-                    format: "chromium-v1".into(),
+                    format: native_profile_format(engine).into(),
                     owner: principal.into(),
                 };
                 self.journal.register(&record)?;
@@ -279,71 +303,16 @@ impl DaemonService {
         }
         let mut warnings =
             vec!["Resolved identity is planned; engine application has not been verified.".into()];
-        let mut network = BTreeMap::new();
-        let mut field = |key: &str, value, origin| {
-            network.insert(
-                key.into(),
-                core_domain::EffectiveFieldValue {
-                    value,
-                    origin,
-                    limitation: None,
-                },
-            );
-        };
-        use core_domain::{
-            EffectiveFieldOrigin::{Configured, SeedDerived},
-            ProxyDnsMode, ProxyScheme,
-        };
-        field(
-            "network_transport_class",
-            "browser_session_proxy".into(),
-            SeedDerived,
-        );
-        let supported = match &snapshot.network_policy {
-            core_contracts::NetworkPolicy::Direct => {
-                field("network_policy", "direct".into(), Configured);
-                "direct networking"
-            }
-            core_contracts::NetworkPolicy::RequiredProxy(spec) => {
-                let validated = core_network::validate_proxy_spec(
-                    spec,
-                    core_network::UnencryptedAuthPolicy::Reject,
-                )?;
-                core_network::plan_dns(&validated)?;
-                let scheme = match validated.scheme {
-                    ProxyScheme::Http => "http",
-                    ProxyScheme::Https => "https",
-                    ProxyScheme::Socks5 => "socks5",
-                    ProxyScheme::Socks5h => "socks5h",
-                };
-                let dns = match validated.dns_mode {
-                    ProxyDnsMode::Remote => "remote",
-                    ProxyDnsMode::Local => "local",
-                };
-                field("network_policy", "required_proxy".into(), Configured);
-                field("proxy_scheme", scheme.into(), Configured);
-                field(
-                    "proxy_endpoint",
-                    validated.host.authority(validated.port),
-                    Configured,
-                );
-                field("proxy_dns_mode", dns.into(), Configured);
-                field("network_excluded_transports", "webrtc_udp_unproxied,quic_udp_unproxied,sdk_http_separate,manager_scraper_http_separate".into(), SeedDerived);
-                if !validated.limitations.is_empty() {
-                    field(
-                        "network_limitations",
-                        validated.limitations.join("; "),
-                        SeedDerived,
-                    );
-                }
-                warnings.push("Required proxy policy validated; live Chromium relay enforcement awaits native browser launch.".into());
-                "required_proxy_policy_validated"
-            }
-        };
-        let package = self.config.chromium_digest.as_ref().ok_or_else(|| {
+        let (network, supported) = network_fields(&snapshot.network_policy, &mut warnings)?;
+        validate_profile_family(profile.engine, &profile.data)?;
+        let package = match profile.engine {
+            EngineFamily::Chromium => self.config.chromium_digest.as_ref(),
+            EngineFamily::Firefox => self.firefox_digest.as_ref(),
+        }
+        .ok_or_else(|| {
             error(
                 ErrorCode::MissingPackage,
-                "No Chromium package is configured.",
+                "No package is configured for the registered engine.",
             )
         })?;
         if snapshot.build_policy == BuildPolicy::PinnedDigest
@@ -361,9 +330,11 @@ impl DaemonService {
         } else {
             identity_request.schema_revision = identity_request.schema_revision.max(1);
         }
+        let mut capabilities = core_identity::EngineCapabilities::chromium_default();
+        capabilities.engine_family = profile.engine;
         let effective_identity = core_identity::resolve_identity(
             &identity_request,
-            &core_identity::EngineCapabilities::chromium_default(),
+            &capabilities,
             &core_identity::HostFacts::for_current_host(),
             &snapshot.required_capabilities,
         )?;
@@ -452,6 +423,16 @@ impl DaemonService {
                 "The required Chromium proxy relay is not attached.",
             ));
         }
+        if snapshot.engine == EngineFamily::Firefox {
+            return Err(error(
+                ErrorCode::UnsupportedCapability,
+                if self.firefox_bin.is_some() {
+                    "The Firefox worker launch path is unavailable."
+                } else {
+                    "No Firefox worker binary is configured."
+                },
+            ));
+        }
         let profile = self.journal.profile(&snapshot.profile_id, principal)?;
         let (seed, revision) = self.journal.ensure_profile_identity(
             &profile.id,
@@ -476,11 +457,7 @@ impl DaemonService {
             profile: profile.id.clone(),
             launch: snapshot.launch_id,
             engine: profile.engine,
-            package: self
-                .config
-                .chromium_digest
-                .clone()
-                .ok_or_else(journal_error)?,
+            package: plan.package_digest,
             lifecycle: SessionLifecycle::Admitted,
             lifetime: snapshot.lifetime_policy,
             pid: None,
@@ -627,133 +604,4 @@ fn accepted(op: &OperationRecord) -> Result<Value, CoreError> {
 }
 fn profile_view(profile: &ProfileRecord) -> Value {
     json!({"profile_id":profile.id,"engine_family":profile.engine,"native_profile_format":profile.format})
-}
-fn map_origin(source: core_identity::FieldProvenance) -> core_domain::EffectiveFieldOrigin {
-    match source {
-        core_identity::FieldProvenance::RealHost => core_domain::EffectiveFieldOrigin::RealHost,
-        core_identity::FieldProvenance::Configured => core_domain::EffectiveFieldOrigin::Configured,
-        core_identity::FieldProvenance::Derived => core_domain::EffectiveFieldOrigin::SeedDerived,
-        core_identity::FieldProvenance::Unsupported => {
-            core_domain::EffectiveFieldOrigin::Unsupported
-        }
-    }
-}
-fn effective_identity_fields(
-    identity: &core_identity::EffectiveIdentity,
-) -> Result<BTreeMap<String, core_domain::EffectiveFieldValue>, CoreError> {
-    let origin_for = |key: &str| {
-        identity
-            .provenance
-            .get(key)
-            .copied()
-            .map_or(core_domain::EffectiveFieldOrigin::SeedDerived, map_origin)
-    };
-    let mut fields = BTreeMap::new();
-    let mut put =
-        |key: &str, val: String, origin: core_domain::EffectiveFieldOrigin, limit: Option<&str>| {
-            fields.insert(
-                key.into(),
-                core_domain::EffectiveFieldValue {
-                    value: val,
-                    origin,
-                    limitation: limit.map(str::to_owned),
-                },
-            );
-        };
-    put(
-        "profile_seed_digest",
-        identity.profile_seed_digest.clone(),
-        core_domain::EffectiveFieldOrigin::SeedDerived,
-        None,
-    );
-    put(
-        "language",
-        identity.language.clone(),
-        origin_for("language"),
-        None,
-    );
-    put(
-        "timezone",
-        identity.timezone.clone(),
-        origin_for("timezone"),
-        None,
-    );
-    put(
-        "user_agent",
-        identity.user_agent.clone(),
-        origin_for("user_agent"),
-        None,
-    );
-    put(
-        "screen_width",
-        identity.geometry.screen_width.to_string(),
-        origin_for("screen"),
-        None,
-    );
-    put(
-        "screen_height",
-        identity.geometry.screen_height.to_string(),
-        origin_for("screen"),
-        None,
-    );
-    put(
-        "viewport_width",
-        identity.geometry.viewport_width.to_string(),
-        origin_for("viewport"),
-        None,
-    );
-    put(
-        "viewport_height",
-        identity.geometry.viewport_height.to_string(),
-        origin_for("viewport"),
-        None,
-    );
-    put(
-        "device_pixel_ratio",
-        identity.geometry.device_pixel_ratio.to_string(),
-        origin_for("device_pixel_ratio"),
-        None,
-    );
-    put(
-        "hardware_concurrency",
-        identity.hardware_concurrency.to_string(),
-        origin_for("hardware_concurrency"),
-        None,
-    );
-    put(
-        "device_memory_gib",
-        identity.device_memory_gib.to_string(),
-        origin_for("device_memory_gib"),
-        None,
-    );
-    put(
-        "graphics_backend",
-        serde_json::to_string(&identity.graphics.backend)
-            .map_err(|_| journal_error())?
-            .trim_matches('"')
-            .to_owned(),
-        origin_for("graphics_backend"),
-        identity.graphics.fallback_reason.as_deref(),
-    );
-    put(
-        "graphics_hardware_accelerated",
-        identity.graphics.hardware_accelerated.to_string(),
-        origin_for("graphics_backend"),
-        identity.graphics.fallback_reason.as_deref(),
-    );
-    for (domain, digest) in &identity.derived_fingerprints {
-        put(
-            &format!("derived.{domain}"),
-            digest.clone(),
-            core_domain::EffectiveFieldOrigin::SeedDerived,
-            Some("planned_not_verified_in_engine"),
-        );
-    }
-    put(
-        "effective_identity",
-        serde_json::to_string(identity).map_err(|_| journal_error())?,
-        core_domain::EffectiveFieldOrigin::SeedDerived,
-        Some("planned_not_verified_in_engine"),
-    );
-    Ok(fields)
 }

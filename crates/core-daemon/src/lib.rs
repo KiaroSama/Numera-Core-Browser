@@ -4,6 +4,7 @@ pub mod automation_broker;
 pub mod ipc;
 pub mod journal;
 pub mod operations;
+mod plan_fields;
 pub mod reconcile;
 pub mod service;
 

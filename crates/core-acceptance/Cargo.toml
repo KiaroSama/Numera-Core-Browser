@@ -19,6 +19,7 @@ core-identity.workspace = true
 core-network.workspace = true
 core-profiles.workspace = true
 engine-chromium.workspace = true
+engine-firefox.workspace = true
 hex.workspace = true
 rcgen.workspace = true
 rustls.workspace = true
@@ -34,6 +35,10 @@ uuid.workspace = true
 [[test]]
 name = "chromium_smoke"
 path = "../../tests/native/chromium_smoke.rs"
+
+[[test]]
+name = "firefox_smoke"
+path = "../../tests/native/firefox_smoke.rs"
 
 [[test]]
 name = "manager_core"

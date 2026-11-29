@@ -91,6 +91,10 @@ pub fn run_contracts_check(
         "identity_regression_fixtures_verified={identity_fixtures}"
     ));
 
+    let (ff_targets, ff_patches) = crate::firefox_manifests::verify_firefox_manifests(repo_root)?;
+    details.push(format!("firefox_targets_verified={ff_targets}"));
+    details.push(format!("firefox_patches_verified={ff_patches}"));
+
     let line_cap_files = verify_source_line_budgets(repo_root)?;
     details.push(format!("source_files_under_800_lines={line_cap_files}"));
 

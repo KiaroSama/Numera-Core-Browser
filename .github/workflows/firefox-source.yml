@@ -1,0 +1,160 @@
+name: Firefox Source Build
+
+"on":
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Inspect runners, verify the source archive, or build Firefox from source
+        type: choice
+        options: [preflight, source_verify, full_build]
+        default: preflight
+  workflow_call:
+    inputs:
+      mode:
+        description: One of preflight, source_verify, or full_build
+        type: string
+        default: preflight
+
+permissions:
+  contents: read
+
+jobs:
+  firefox:
+    name: Firefox (${{ matrix.target }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-latest
+            target: windows_x86_64
+          - runner: ubuntu-latest
+            target: linux_x86_64
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      MODE: ${{ inputs.mode }}
+      TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Validate source manifest and inspect runner
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:MODE -cnotin @('preflight', 'source_verify', 'full_build')) { throw 'Unknown Firefox workflow mode.' }
+          $lock = Get-Content -Raw -LiteralPath 'engines/firefox/lock.json' | ConvertFrom-Json -AsHashtable
+          $fields = @('schema_version', 'engine_family', 'upstream_version', 'esr_reference', 'license', 'tarball_url', 'tarball_sha256', 'tarball_sha512', 'targets')
+          if ($lock.Count -ne $fields.Count -or @($fields | Where-Object { -not $lock.Contains($_) }).Count -ne 0 -or
+              $lock.schema_version -ne 1 -or $lock.engine_family -cne 'firefox' -or $lock.license -cne 'MPL-2.0' -or
+              $lock.upstream_version -cnotmatch '^\d+\.\d+(\.\d+)?$' -or $lock.esr_reference -cnotmatch '^\d+\.\d+(\.\d+)?esr$' -or
+              $lock.tarball_sha256 -cnotmatch '^[0-9a-f]{64}$' -or $lock.tarball_sha512 -cnotmatch '^[0-9a-f]{128}$') {
+            throw 'Invalid Firefox source lock.'
+          }
+          $version = $lock.upstream_version
+          if ($lock.tarball_url -cne "https://archive.mozilla.org/pub/firefox/releases/$version/source/firefox-$version.source.tar.xz" -or
+              $lock.targets.Count -ne 2 -or -not $lock.targets.Contains('windows_x86_64') -or -not $lock.targets.Contains('linux_x86_64')) {
+            throw 'The source lock must use Mozilla source and exactly the two approved targets.'
+          }
+          $cfg = $lock.targets[$env:TARGET]
+          $expectedOs = if ($IsWindows) { 'windows' } else { 'linux' }
+          if ($env:TARGET -cne "${expectedOs}_x86_64" -or $env:RUNNER_ARCH -cne 'X64' -or
+              $cfg.mozconfig_path -cne "engines/firefox/build/$expectedOs.mozconfig" -or
+              $cfg.min_ram_gib -lt 15 -or $cfg.min_free_disk_gib -lt 30 -or ($IsWindows -and $cfg.min_free_disk_gib -lt 40)) {
+            throw 'Invalid runner or Firefox target configuration.'
+          }
+          $work = Join-Path $env:RUNNER_TEMP 'firefox-source'
+          New-Item -ItemType Directory -Path $work -ErrorAction Stop | Out-Null
+          $drive = Get-Item -LiteralPath $work | Select-Object -ExpandProperty PSDrive
+          $disk = [math]::Round($drive.Free / 1GB, 2)
+          $ramBytes = if ($IsWindows) { (Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory } else {
+            $mem = Select-String -LiteralPath '/proc/meminfo' -Pattern '^MemTotal:\s+(\d+)\s+kB'
+            [long]$mem.Matches[0].Groups[1].Value * 1KB
+          }
+          $ram = [math]::Round($ramBytes / 1GB, 2)
+          $tools = @(foreach ($name in @('curl', 'tar', 'python', 'rustc', 'clang', 'ninja')) {
+            $tool = Get-Command -Name $name -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+            [ordered]@{ name = $name; available = ($null -ne $tool) }
+          })
+          $mozShell = if ($IsWindows) { 'C:\mozilla-build\msys2\usr\bin\bash.exe' } else { '/bin/bash' }
+          $resourceOk = $ramBytes -ge ($cfg.min_ram_gib * 1GB) -and $drive.Free -ge ($cfg.min_free_disk_gib * 1GB)
+          $report = [ordered]@{
+            target = $env:TARGET; mode = $env:MODE; version = $version; cpu_threads = [Environment]::ProcessorCount
+            ram_gib = $ram; free_disk_gib = $disk; min_ram_gib = $cfg.min_ram_gib; min_free_disk_gib = $cfg.min_free_disk_gib
+            build_resources_sufficient = $resourceOk; tools = $tools; build_shell_available = (Test-Path -LiteralPath $mozShell)
+            artifact_scope = 'unsigned-development-only'
+          }
+          $report | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $work 'preflight.json') -Encoding utf8
+          if ($env:MODE -eq 'full_build' -and (-not $resourceOk -or -not (Test-Path -LiteralPath $mozShell))) {
+            throw 'Full build preflight failed. See preflight.json for runner resources and the MozillaBuild shell check.'
+          }
+
+      - name: Download and verify Mozilla source
+        if: inputs.mode == 'source_verify' || inputs.mode == 'full_build'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $lock = Get-Content -Raw -LiteralPath 'engines/firefox/lock.json' | ConvertFrom-Json -AsHashtable
+          $work = Join-Path $env:RUNNER_TEMP 'firefox-source'
+          $archive = Join-Path $work 'firefox.source.tar.xz'
+          try {
+            & curl --fail --show-error --silent --location --proto '=https' --proto-redir '=https' --connect-timeout 30 --max-time 1800 --output $archive $lock.tarball_url
+            if ($LASTEXITCODE -ne 0) { throw 'Mozilla source download failed.' }
+            $sha256 = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
+            $sha512 = (Get-FileHash -LiteralPath $archive -Algorithm SHA512).Hash.ToLowerInvariant()
+            if ($sha256 -cne $lock.tarball_sha256 -or $sha512 -cne $lock.tarball_sha512) { throw 'Mozilla source checksum mismatch.' }
+            [ordered]@{ version = $lock.upstream_version; sha256 = $sha256; sha512 = $sha512 } |
+              ConvertTo-Json | Set-Content -LiteralPath (Join-Path $work 'source-verified.json') -Encoding utf8
+          } finally {
+            if (($env:MODE -ne 'full_build' -or -not (Test-Path -LiteralPath (Join-Path $work 'source-verified.json'))) -and
+                (Test-Path -LiteralPath $archive)) { Remove-Item -LiteralPath $archive -Force }
+          }
+
+      # The finished package is unsigned and for development. Nothing in this workflow publishes a release.
+      - name: Build and package from verified source
+        if: inputs.mode == 'full_build'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $lock = Get-Content -Raw -LiteralPath 'engines/firefox/lock.json' | ConvertFrom-Json -AsHashtable
+          $work = Join-Path $env:RUNNER_TEMP 'firefox-source'
+          $source = Join-Path $work "firefox-$($lock.upstream_version)"
+          & tar -xJf (Join-Path $work 'firefox.source.tar.xz') -C $work
+          if ($LASTEXITCODE -ne 0) { throw 'Firefox source extraction failed.' }
+          Copy-Item -LiteralPath $lock.targets[$env:TARGET].mozconfig_path -Destination (Join-Path $source '.mozconfig')
+          Push-Location -LiteralPath $source
+          try {
+            if ($IsWindows) {
+              $env:MOZILLABUILD = 'C:\mozilla-build\'
+              & 'C:\mozilla-build\msys2\usr\bin\bash.exe' -lc './mach build && ./mach package'
+            } else {
+              & /bin/bash -c './mach build && ./mach package'
+            }
+            if ($LASTEXITCODE -ne 0) { throw 'Firefox source build or packaging failed.' }
+          } finally { Pop-Location }
+          $dist = Join-Path $source 'obj-numera/dist'
+          $packages = @(Get-ChildItem -LiteralPath $dist -File | Where-Object { $_.Name -match '^firefox-.*\.(zip|tar\.(xz|bz2|gz|zst))$' })
+          if ($packages.Count -ne 1) { throw 'Expected one Firefox runtime package.' }
+          $output = Join-Path $work 'dev-unsigned'
+          New-Item -ItemType Directory -Path $output | Out-Null
+          Copy-Item -LiteralPath $packages[0].FullName -Destination $output
+          'Unsigned development package. Not approved for production.' | Set-Content -LiteralPath (Join-Path $output 'ARTIFACT-SCOPE.txt') -Encoding utf8
+
+      - name: Upload preflight and source verification reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: firefox-evidence-${{ matrix.target }}
+          path: |
+            ${{ runner.temp }}/firefox-source/preflight.json
+            ${{ runner.temp }}/firefox-source/source-verified.json
+          if-no-files-found: warn
+
+      - name: Upload unsigned development package
+        if: inputs.mode == 'full_build'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: firefox-dev-unsigned-${{ matrix.target }}
+          path: ${{ runner.temp }}/firefox-source/dev-unsigned/
+          if-no-files-found: error

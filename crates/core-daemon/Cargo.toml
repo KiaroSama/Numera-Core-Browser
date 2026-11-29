@@ -19,6 +19,7 @@ core-contracts.workspace = true
 core-profiles.workspace = true
 core-engine-host.workspace = true
 engine-chromium.workspace = true
+engine-firefox.workspace = true
 clap.workspace = true
 jiff.workspace = true
 rusqlite.workspace = true
