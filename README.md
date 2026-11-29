@@ -20,15 +20,15 @@
 
 </div>
 
-Numera Core Browser is a Rust workspace for running browser sessions on behalf of Numera Browser Manager. G01 and G02 implement the NCB-2 contract, a headless `numera-core` CLI with a `doctor` command, pinned Chromium source/build/patch manifests, free-runner preflight and bounded verifiable checkpoint tooling, native relocated Chromium smoke tests, and checks for schemas, fixtures, and license inventory. Phases G03 through G11 remain in progress. This revision does not run browser sessions or ship compiled browser binaries, a daemon, or `numera-core-gui`.
+Numera Core Browser is a Rust workspace for running browser sessions on behalf of Numera Browser Manager. Phases G01 through G03 implement the NCB-2 contract, the headless `numera-core` CLI, pinned Chromium source and preflight tooling, native relocated smoke tests, exclusive profile locking, per-profile `numera-core-engine-host` workers, a SQLite-journaled local daemon (`numera-core-daemon`), and the authenticated `core-client` transport. Phases G04 through G11 remain in progress. This revision does not ship compiled Chromium or Firefox binaries, proxy enforcement, or `numera-core-gui`.
 
 ## Platform support
 
-G01 targets Windows x64 and Linux x64. Use PowerShell 7 (`pwsh`) on Windows or a POSIX shell on Linux. Install Rust through `rustup`; [the toolchain file](rust-toolchain.toml) pins Rust 1.100.1 with `rustfmt` and `clippy`. G01 checks do not require a display server, an installed browser, Python, or Node.js.
+The workspace targets Windows x64 and Linux x64. Use PowerShell 7 (`pwsh`) on Windows or a POSIX shell on Linux. Install Rust through `rustup`; [the toolchain file](rust-toolchain.toml) pins Rust 1.100.1 with `rustfmt` and `clippy`. Workspace checks do not require a display server, an installed browser, Python, or Node.js.
 
 ## Architecture
 
-[NCB-2](contracts/ncb-2/PROTOCOL.md) is the versioned interface between the runtime and its clients. The Rust control plane owns the domain types, wire rules, and CLI diagnostics. Later phases will use source-built Chromium and Firefox and add the per-user daemon, per-profile engine workers, and `numera-core-gui`.
+[NCB-2](contracts/ncb-2/PROTOCOL.md) is the versioned interface between the runtime and its clients. The Rust control plane separates domain types, wire validation, exclusive profile leases, the SQLite WAL daemon, detached per-profile engine-host workers, the local IPC client, and the CLI. Later phases add manager automation attachment, identity and proxy enforcement, Firefox builds, signed updates, and `numera-core-gui`.
 
 ## Workspace layout
 
@@ -36,7 +36,12 @@ G01 targets Windows x64 and Linux x64. Use PowerShell 7 (`pwsh`) on Windows or a
 | --- | --- |
 | `crates/core-domain/` | Domain types and validation |
 | `crates/core-contracts/` | NCB-2 wire types and codec |
-| `crates/core-cli/` | Headless `numera-core` entry point and diagnostics |
+| `crates/core-profiles/` | Exclusive profile registration, path aliasing checks, and writer lockfiles |
+| `crates/engine-chromium/` | Sandbox-preserving Chromium launch adapter |
+| `crates/core-engine-host/` | Detached per-profile `numera-core-engine-host` worker binary |
+| `crates/core-daemon/` | Transactional SQLite WAL journal, restart reconciliation, and local IPC daemon |
+| `crates/core-client/` | Authenticated Named Pipe / Unix domain socket NCB-2 client |
+| `crates/core-cli/` | Headless `numera-core` CLI, daemon commands, and diagnostics |
 | `crates/core-acceptance/` | Cross-crate acceptance tests |
 | `contracts/ncb-2/` | Protocol, schemas, and wire fixtures |
 | `engines/chromium/` | Pinned Chromium source lock, Windows/Linux GN configs, and patch ledger |
@@ -57,6 +62,7 @@ The [CI workflow](.github/workflows/ci.yml) runs these checks on Windows x64 and
 
 ```text
 cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo build --locked -p core-engine-host --bin numera-core-engine-host
 cargo test --workspace --locked
 cargo run --locked -p xtask -- contracts-check
 ```
@@ -68,7 +74,7 @@ cargo run --locked -p core-cli -- doctor
 cargo run --locked -p core-cli -- --json doctor
 ```
 
-`doctor` checks the CLI and reports the engine status separately. An exit code of `0` does not mean Chromium or Firefox is installed. Session operations require the future daemon; G01 reports `unsupported_capability` and exits `3`. GitHub Actions is the build route for release binaries and browser engines. Do not run heavy or release builds locally.
+`doctor` checks the CLI and reports engine status separately. An exit code of `0` does not mean Chromium or Firefox is installed. Live session operations talk to `numera-core-daemon` over a local Named Pipe or Unix domain socket using an authenticated token; without a running daemon, the CLI exits `3`. GitHub Actions is the build route for release binaries and browser engines. Do not run heavy or release builds locally.
 
 ## Logging and diagnostics
 

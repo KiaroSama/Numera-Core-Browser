@@ -1,0 +1,389 @@
+#![forbid(unsafe_code)]
+
+use core_client::{CoreClient, CredentialRef, LocalEndpoint};
+use core_contracts::decode_request;
+use core_daemon::{
+    ipc::{Authentication, serve},
+    journal::Journal,
+    service::{DaemonConfig, DaemonService},
+};
+use core_domain::ErrorCode;
+use core_engine_host::worker_protocol::{WorkerCommand, send_worker_command};
+use serde_json::{Value, json};
+use std::{collections::BTreeMap, error::Error, io, path::PathBuf, sync::Arc, time::Duration};
+use tempfile::TempDir;
+use tokio::{task::JoinHandle, time::sleep};
+use uuid::Uuid;
+
+type TestResult<T = ()> = Result<T, Box<dyn Error>>;
+const TOKEN: &str = "fixture-only-local-bearer-token-2026-test";
+const PROFILE_A: &str = "19246c44-de2f-49f8-8d6a-bf033fcfe361";
+const PROFILE_B: &str = "54270c1b-b253-4111-be48-836c4a909f4e";
+
+struct Harness {
+    temp: TempDir,
+    config: DaemonConfig,
+    endpoint: LocalEndpoint,
+    server: JoinHandle<io::Result<()>>,
+    daemon: Arc<DaemonService>,
+}
+
+impl Harness {
+    fn start(alias: bool) -> TestResult<Self> {
+        let temp = tempfile::tempdir()?;
+        let root = temp.path().to_owned();
+        let worker = worker_bin()?;
+        let mut grants = BTreeMap::new();
+        if alias {
+            grants.insert(
+                "alias-storage".into(),
+                (
+                    root.join(PROFILE_A).join("data"),
+                    root.join(PROFILE_B).join("cache"),
+                ),
+            );
+        }
+        let config = DaemonConfig {
+            profile_root: root.clone(),
+            engine_host_bin: worker,
+            test_worker: true,
+            chromium_bin: None,
+            chromium_digest: Some(format!("sha256:{}", "4".repeat(64)).parse()?),
+            grants,
+        };
+        let endpoint = endpoint(&temp);
+        let daemon = Arc::new(DaemonService::new(
+            Journal::open(&root.join("journal.sqlite"))?,
+            config.clone(),
+        ));
+        let server = spawn_server(&endpoint, daemon.clone())?;
+        Ok(Self {
+            temp,
+            config,
+            endpoint,
+            server,
+            daemon,
+        })
+    }
+
+    async fn connect(&self) -> TestResult<CoreClient> {
+        for _ in 0..50 {
+            if let Ok(client) =
+                CoreClient::connect(self.endpoint.clone(), CredentialRef::new(TOKEN.into())?).await
+            {
+                return Ok(client);
+            }
+            if self.server.is_finished() {
+                return Err(io::Error::other("Test daemon stopped before connection.").into());
+            }
+            sleep(Duration::from_millis(20)).await;
+        }
+        Err(io::Error::other("Test daemon did not accept local connections.").into())
+    }
+
+    async fn register(client: &mut CoreClient, profile: &str, grant: &str) -> TestResult<Value> {
+        call(
+            client,
+            "profile.register",
+            json!({"profile_id":profile,"resource_grant":grant}),
+            &Uuid::new_v4().to_string(),
+        )
+        .await
+    }
+
+    async fn launch_request(
+        client: &mut CoreClient,
+        profile: &str,
+    ) -> TestResult<core_contracts::RequestEnvelope> {
+        let snapshot = json!({
+            "profile_id":profile,"launch_id":Uuid::new_v4(),"idempotency_key":Uuid::new_v4().to_string(),"authority_ref":"local",
+            "engine":"chromium","build_policy":"approved_stable","device_mode":"desktop","required_capabilities":[],
+            "identity":{"schema_revision":1,"seed":"ab".repeat(32),"strict":false},"startup_urls":[],"extension_refs":[],
+            "chrome_theme":{"token_revision":"1.0.0","mode":"dark"},"website_appearance":"light","resource_grant":profile,
+            "network_policy":"direct","lifetime_policy":"retain_until_explicit_stop"
+        });
+        let plan = call(
+            client,
+            "launch.plan",
+            snapshot.clone(),
+            &Uuid::new_v4().to_string(),
+        )
+        .await?;
+        request(
+            "session.launch",
+            json!({"snapshot":snapshot,"plan_digest":plan["plan_digest"]}),
+            &Uuid::new_v4().to_string(),
+        )
+    }
+
+    async fn launch(client: &mut CoreClient, profile: &str) -> TestResult<Value> {
+        let frame = Self::launch_request(client, profile).await?;
+        Ok(client.call(&frame).await.map_err(|e| e.error)?.result)
+    }
+
+    fn lock(&self, profile: &str) -> TestResult<core_profiles::ProfileLockRecord> {
+        core_profiles::read_profile_lock(&self.temp.path().join(profile).join("data"))?
+            .ok_or_else(|| io::Error::other("Worker lock is missing.").into())
+    }
+
+    fn reopen(&self) -> TestResult<DaemonService> {
+        Ok(DaemonService::new(
+            Journal::open(&self.temp.path().join("journal.sqlite"))?,
+            self.config.clone(),
+        ))
+    }
+}
+
+impl Drop for Harness {
+    fn drop(&mut self) {
+        self.server.abort();
+        for profile in [PROFILE_A, PROFILE_B] {
+            if let Ok(lock) = self.lock(profile) {
+                let _ = send_worker_command(
+                    &lock.control_endpoint,
+                    &WorkerCommand::Stop {
+                        nonce: lock.lease_nonce,
+                        grace_ms: 1000,
+                    },
+                    Duration::from_secs(3),
+                );
+            }
+        }
+        self.daemon.reap_test_workers();
+    }
+}
+
+fn worker_bin() -> TestResult<PathBuf> {
+    if let Some(path) = std::env::var_os("CARGO_BIN_EXE_numera-core-engine-host")
+        .map(PathBuf::from)
+        .filter(|p| p.is_file())
+    {
+        return Ok(path);
+    }
+    let exe = std::env::current_exe()?;
+    let bin_name = format!("numera-core-engine-host{}", std::env::consts::EXE_SUFFIX);
+    if let Some(path) = exe
+        .ancestors()
+        .skip(1)
+        .take(6)
+        .map(|dir| dir.join(&bin_name))
+        .find(|p| p.is_file())
+    {
+        Ok(path)
+    } else {
+        Err(io::Error::other("Build numera-core-engine-host or set CARGO_BIN_EXE_numera-core-engine-host before running lifecycle tests.").into())
+    }
+}
+
+fn endpoint(temp: &TempDir) -> LocalEndpoint {
+    #[cfg(windows)]
+    {
+        let _ = temp;
+        LocalEndpoint::new(format!(r"\\.\pipe\numera-core-test-{}", Uuid::new_v4()))
+    }
+    #[cfg(unix)]
+    {
+        LocalEndpoint::new(
+            temp.path()
+                .join("daemon.sock")
+                .to_string_lossy()
+                .into_owned(),
+        )
+    }
+}
+
+fn spawn_server(
+    endpoint: &LocalEndpoint,
+    daemon: Arc<DaemonService>,
+) -> TestResult<JoinHandle<io::Result<()>>> {
+    let name = endpoint.as_str().to_owned();
+    let auth = Authentication::new("local", TOKEN)?;
+    Ok(tokio::spawn(
+        async move { serve(&name, auth, daemon).await },
+    ))
+}
+
+fn request(op: &str, payload: Value, id: &str) -> TestResult<core_contracts::RequestEnvelope> {
+    let bytes = serde_json::to_vec(
+        &json!({"namespace":"numera.core","wire_major":2,"schema_revision":1,"request_id":id,"deadline_ms":15000,"operation":op,"payload":payload}),
+    )?;
+    decode_request(&bytes).map_err(|e| e.error.into())
+}
+
+async fn call(client: &mut CoreClient, op: &str, payload: Value, id: &str) -> TestResult<Value> {
+    Ok(client
+        .call(&request(op, payload, id)?)
+        .await
+        .map_err(|e| e.error)?
+        .result)
+}
+
+async fn session(client: &mut CoreClient, session_id: &str) -> TestResult<Value> {
+    call(
+        client,
+        "session.get",
+        json!({"session_id":session_id}),
+        &Uuid::new_v4().to_string(),
+    )
+    .await
+}
+
+#[tokio::test]
+async fn same_profile_conflicts() -> TestResult {
+    let h = Harness::start(false)?;
+    let mut c = h.connect().await?;
+    Harness::register(&mut c, PROFILE_A, PROFILE_A).await?;
+    Harness::launch(&mut c, PROFILE_A).await?;
+    let conflicting = Harness::launch_request(&mut c, PROFILE_A).await?;
+    assert!(
+        matches!(c.call(&conflicting).await,Err(e) if e.error.code==ErrorCode::OwnershipConflict)
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn aliased_native_path_conflicts() -> TestResult {
+    let h = Harness::start(true)?;
+    let mut c = h.connect().await?;
+    Harness::register(&mut c, PROFILE_A, PROFILE_A).await?;
+    Harness::launch(&mut c, PROFILE_A).await?;
+    let alias = request(
+        "profile.register",
+        json!({"profile_id":PROFILE_B,"resource_grant":"alias-storage"}),
+        &Uuid::new_v4().to_string(),
+    )?;
+    assert!(matches!(c.call(&alias).await,Err(e) if e.error.code==ErrorCode::OwnershipConflict));
+    Ok(())
+}
+
+#[tokio::test]
+async fn different_profiles_are_independent() -> TestResult {
+    let h = Harness::start(false)?;
+    let mut c = h.connect().await?;
+    for profile in [PROFILE_A, PROFILE_B] {
+        Harness::register(&mut c, profile, profile).await?;
+        Harness::launch(&mut c, profile).await?;
+    }
+    assert_ne!(h.lock(PROFILE_A)?.pid, h.lock(PROFILE_B)?.pid);
+    Ok(())
+}
+
+#[tokio::test]
+async fn lost_launch_reply_creates_one_browser() -> TestResult {
+    let h = Harness::start(false)?;
+    let mut c = h.connect().await?;
+    Harness::register(&mut c, PROFILE_A, PROFILE_A).await?;
+    let frame = Harness::launch_request(&mut c, PROFILE_A).await?;
+    // Discard the reply at the authenticated service boundary before the reconnect.
+    let id = h.daemon.dispatch("local", frame.clone())?["operation_id"].clone();
+    let original = h.lock(PROFILE_A)?;
+    c.disconnect();
+    let mut c = h.connect().await?;
+    let replay = c.call(&frame).await.map_err(|e| e.error)?.result;
+    assert_eq!(replay["operation_id"], id);
+    assert_eq!(h.lock(PROFILE_A)?, original);
+    let sessions = call(
+        &mut c,
+        "session.list",
+        json!({}),
+        &Uuid::new_v4().to_string(),
+    )
+    .await?;
+    assert_eq!(sessions.as_array().map(Vec::len), Some(1));
+    Ok(())
+}
+
+#[tokio::test]
+async fn client_detach_preserves_session() -> TestResult {
+    let h = Harness::start(false)?;
+    let mut c = h.connect().await?;
+    Harness::register(&mut c, PROFILE_A, PROFILE_A).await?;
+    Harness::launch(&mut c, PROFILE_A).await?;
+    let lock = h.lock(PROFILE_A)?;
+    call(
+        &mut c,
+        "session.detach",
+        json!({"session_id":lock.session_id}),
+        &Uuid::new_v4().to_string(),
+    )
+    .await?;
+    c.disconnect();
+    let mut c = h.connect().await?;
+    assert_eq!(
+        session(&mut c, lock.session_id.as_str()).await?["lifecycle"],
+        "running"
+    );
+    assert_eq!(h.lock(PROFILE_A)?, lock);
+    Ok(())
+}
+
+#[tokio::test]
+async fn daemon_restart_reconciles_live_worker() -> TestResult {
+    let h = Harness::start(false)?;
+    let mut c = h.connect().await?;
+    Harness::register(&mut c, PROFILE_A, PROFILE_A).await?;
+    Harness::launch(&mut c, PROFILE_A).await?;
+    let lock = h.lock(PROFILE_A)?;
+    c.disconnect();
+    h.server.abort();
+    let reopened = h.reopen()?;
+    let session = reopened.sessions.reconcile(&lock.session_id)?;
+    assert_eq!(session.lifecycle, core_domain::SessionLifecycle::Running);
+    assert_eq!(h.lock(PROFILE_A)?, lock);
+    Ok(())
+}
+
+#[tokio::test]
+async fn stop_one_profile_preserves_other() -> TestResult {
+    let h = Harness::start(false)?;
+    let mut c = h.connect().await?;
+    for profile in [PROFILE_A, PROFILE_B] {
+        Harness::register(&mut c, profile, profile).await?;
+        Harness::launch(&mut c, profile).await?;
+    }
+    let stopped = h.lock(PROFILE_A)?;
+    let live = h.lock(PROFILE_B)?;
+    call(
+        &mut c,
+        "session.stop",
+        json!({"session_id":stopped.session_id,"stop_policy":"graceful"}),
+        &Uuid::new_v4().to_string(),
+    )
+    .await?;
+    assert_eq!(
+        session(&mut c, stopped.session_id.as_str()).await?["lifecycle"],
+        "stopped"
+    );
+    assert!(
+        core_profiles::read_profile_lock(&h.temp.path().join(PROFILE_A).join("data"))?.is_none()
+    );
+    assert_eq!(
+        session(&mut c, live.session_id.as_str()).await?["lifecycle"],
+        "running"
+    );
+    assert_eq!(h.lock(PROFILE_B)?, live);
+    Ok(())
+}
+
+#[tokio::test]
+async fn ambiguous_owner_requires_recovery() -> TestResult {
+    let h = Harness::start(false)?;
+    let mut c = h.connect().await?;
+    Harness::register(&mut c, PROFILE_A, PROFILE_A).await?;
+    Harness::launch(&mut c, PROFILE_A).await?;
+    let original = h.lock(PROFILE_A)?;
+    // Keep the worker's lock intact so teardown can authenticate and reap it.
+    let db = rusqlite::Connection::open(h.temp.path().join("journal.sqlite"))?;
+    db.execute(
+        "UPDATE sessions SET worker_pid=0 WHERE session_id=?1",
+        [original.session_id.as_str()],
+    )?;
+    let reopened = h.reopen()?;
+    assert!(
+        matches!(reopened.sessions.reconcile(&original.session_id),Err(e) if e.code==ErrorCode::RecoveryRequired)
+    );
+    let retry = Harness::launch_request(&mut c, PROFILE_A).await?;
+    assert!(matches!(c.call(&retry).await,Err(e) if e.error.code==ErrorCode::OwnershipConflict));
+    assert_eq!(h.lock(PROFILE_A)?, original);
+    Ok(())
+}

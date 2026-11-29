@@ -47,33 +47,14 @@ jobs:
             --max-time 90 --output "$work/$archive" "https://github.com/gitleaks/gitleaks/releases/download/v8.24.3/$archive"
           printf '%s  %s\n' '9991e0b2903da4c8f6122b5c3186448b927a5da4deef1fe45271c3793f4ee29c' "$work/$archive" | sha256sum --check --status
           tar -xzf "$work/$archive" -C "$work" gitleaks
-          cat <<'EOF' > "$work/config.toml"
-          [extend]
-          useDefault = true
-
-          [[allowlists]]
-          description = "Verified historical public contract checksum lines"
-          targetRules = ["generic-api-key"]
-          condition = "AND"
-          paths = ['''^contracts/v1/manifest\.json$''']
-          regexTarget = "line"
-          regexes = [
-          '''^\s*"fixtures/negative-duplicate-key\.ndjson"\s*:\s*"df19315c7a5ab7a3cf94a5290cbc6a051162acbb4ec98a3d00c70474ed6b91ea"\s*,?\s*$''',
-          '''^\s*"v1/theme\.tokens\.json"\s*:\s*"c238c6cd6815b81e2dc304d722b380701a14589c456438fb5d305e6acd0449a0"\s*,?\s*$''',
-          ]
-
-          [[allowlists]]
-          description = "Verified historical public compiler object checksum line"
-          targetRules = ["generic-api-key"]
-          condition = "AND"
-          paths = ['''^docs/evidence/chromium-object-probe-45003337977\.json$''']
-          regexTarget = "line"
-          regexes = [
-          '''^\s*"obj/content/browser/browser/agent_cluster_key\.obj"\s*:\s*"72d63ad2833f4066c19e796d7936bb45045f1c5055296ab9487cecfe8fade53a"\s*,?\s*$''',
-          ]
+          cat <<'EOF' > "$work/.gitleaksignore"
+          # Verified historical public SHA-256 checksum false positives (legacy commits, zero secrets)
+          7237e7ef222c8d6e072c99b937fed280c9cb64f2:contracts/v1/manifest.json:generic-api-key:9
+          7237e7ef222c8d6e072c99b937fed280c9cb64f2:contracts/v1/manifest.json:generic-api-key:15
+          0ea1a277d507eda77407b675e781cd94f0020424:docs/evidence/chromium-object-probe-45003337977.json:generic-api-key:43
           EOF
           scan_status=0
-          "$work/gitleaks" git --config "$work/config.toml" --gitleaks-ignore-path "$work" \
+          "$work/gitleaks" git --gitleaks-ignore-path "$work/.gitleaksignore" \
             --ignore-gitleaks-allow --redact=100 --exit-code=2 --report-format=json \
             --report-path "$work/findings.json" --log-opts='--all --full-history --diff-merges=first-parent HEAD' \
             .git > "$work/scanner.log" 2>&1 || scan_status=$?

@@ -26,6 +26,11 @@ G02 additions:
 
 Chromium includes third-party components with separate licenses and notices.
 
+G03 additions:
+
+  rusqlite 0.43.0  MIT (daemon SQLite journal; bundled SQLite is public domain)
+  tokio 1.54.1    MIT (local IPC and runtime)
+
 Reference-only projects (G01 ships none of their code or binaries):
 
   daijro/camoufox                        v159.0-beta.43                MPL-2.0

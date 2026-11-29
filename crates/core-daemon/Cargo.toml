@@ -1,0 +1,35 @@
+[package]
+name = "core-daemon"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "numera-core-daemon"
+path = "src/main.rs"
+
+[dependencies]
+core-domain.workspace = true
+core-contracts.workspace = true
+core-profiles.workspace = true
+core-engine-host.workspace = true
+engine-chromium.workspace = true
+clap.workspace = true
+jiff.workspace = true
+rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+hex.workspace = true
+tokio.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+core-client.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

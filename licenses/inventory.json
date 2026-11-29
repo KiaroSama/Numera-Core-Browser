@@ -19,6 +19,39 @@
       "license_git_blob": "373e1b5b82fb98ca689731c206faa0661153941a"
     },
     {
+      "id": "dep-rusqlite",
+      "kind": "dependency",
+      "disposition": "adopt",
+      "purpose": "SQLite journal access for the daemon.",
+      "license_expression": "MIT",
+      "license_paths": [],
+      "notice_paths": [
+        "THIRD_PARTY_NOTICES"
+      ],
+      "ships_in": [
+        "numera-core-daemon"
+      ],
+      "source_url": "https://crates.io/crates/rusqlite",
+      "revision": "0.43.0"
+    },
+    {
+      "id": "dep-tokio",
+      "kind": "dependency",
+      "disposition": "adopt",
+      "purpose": "Asynchronous local IPC and daemon runtime.",
+      "license_expression": "MIT",
+      "license_paths": [],
+      "notice_paths": [
+        "THIRD_PARTY_NOTICES"
+      ],
+      "ships_in": [
+        "numera-core",
+        "numera-core-daemon"
+      ],
+      "source_url": "https://crates.io/crates/tokio",
+      "revision": "1.54.1"
+    },
+    {
       "id": "dep-toml",
       "kind": "dependency",
       "disposition": "adopt",
