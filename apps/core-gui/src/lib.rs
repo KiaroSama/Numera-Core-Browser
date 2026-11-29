@@ -1,0 +1,383 @@
+//! Native launcher state and view.
+#![forbid(unsafe_code)]
+
+pub mod profiles;
+pub mod theme;
+pub mod updates;
+
+pub use profiles::{ProfileRow, format_rtl_isolated, verify_website_identity_unchanged};
+pub use theme::{
+    InkVioletPalette, ResolvedChromeMode, contrast_ratio, load_palette, parse_hex_color,
+    to_iced_theme,
+};
+pub use updates::{ComponentUpdateRow, CoreClientActions, LauncherActions, UpdatePanelState};
+
+use core_contracts::CoreError;
+use core_domain::{ChromeTheme, ChromeThemeMode, EngineFamily, ErrorCode, ProfileId, RetryHint};
+use core_updater::UpdateComponent;
+use iced::{Subscription, Theme, keyboard};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UiLocale {
+    EnglishLtr,
+    PersianRtl,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FocusTarget {
+    EnginePicker,
+    LaunchProfile,
+    SwitchTheme,
+    CheckUpdates,
+    ExportDiagnostics,
+}
+
+impl FocusTarget {
+    pub const ALL: [Self; 5] = [
+        Self::EnginePicker,
+        Self::LaunchProfile,
+        Self::SwitchTheme,
+        Self::CheckUpdates,
+        Self::ExportDiagnostics,
+    ];
+
+    pub fn accessible_label(&self, locale: UiLocale) -> &'static str {
+        match self {
+            Self::EnginePicker => translate(
+                locale,
+                "Switch engine",
+                "\u{200f}\u{2067}تغییر موتور مرورگر\u{2069}",
+            ),
+            Self::LaunchProfile => translate(
+                locale,
+                "Launch profile",
+                "\u{200f}\u{2067}اجرای پروفایل\u{2069}",
+            ),
+            Self::SwitchTheme => translate(
+                locale,
+                "Switch launcher theme",
+                "\u{200f}\u{2067}تغییر پوستهٔ برنامه\u{2069}",
+            ),
+            Self::CheckUpdates => translate(
+                locale,
+                "Check for updates",
+                "\u{200f}\u{2067}بررسی به‌روزرسانی\u{2069}",
+            ),
+            Self::ExportDiagnostics => translate(
+                locale,
+                "Save diagnostics",
+                "\u{200f}\u{2067}ذخیرهٔ گزارش عیب‌یابی\u{2069}",
+            ),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LauncherMessage {
+    SetChromeThemeMode(ChromeThemeMode),
+    SetHostSystemDark(bool),
+    SetLocale(UiLocale),
+    SelectEngine(EngineFamily),
+    SelectProfile(ProfileId),
+    LaunchSelectedProfile,
+    StopSelectedProfile,
+    FocusNext,
+    FocusPrevious,
+    ActivateFocused,
+    CheckComponentUpdate(UpdateComponent),
+    ApplyComponentUpdate(UpdateComponent),
+    ToggleAutoStable(UpdateComponent),
+    ExportDiagnostics,
+}
+
+#[derive(Debug, Clone)]
+pub struct LauncherApp {
+    chrome_theme: ChromeTheme,
+    palette: InkVioletPalette,
+    host_dark: bool,
+    profiles: Vec<ProfileRow>,
+    selected_profile: Option<ProfileId>,
+    selected_engine: EngineFamily,
+    locale: UiLocale,
+    focus: usize,
+    update_panel: UpdatePanelState,
+    last_status: String,
+}
+
+impl LauncherApp {
+    pub fn new(profiles: Vec<ProfileRow>, host_dark: bool) -> Result<Self, CoreError> {
+        let palette = load_palette(ChromeThemeMode::System, host_dark)?;
+        let chrome_theme = ChromeTheme {
+            token_revision: palette.token_revision.clone(),
+            mode: ChromeThemeMode::System,
+            profile_color_hex: None,
+            profile_avatar_id: None,
+        };
+        let selected_profile = profiles.first().map(|row| row.profile_id.clone());
+        let selected_engine = profiles
+            .first()
+            .map_or(EngineFamily::Chromium, |row| row.engine_family);
+        let last_status = if profiles.is_empty() {
+            "No profiles loaded. Connect numera-core-daemon and open a registered profile from your client."
+        } else { "Select a profile to launch or stop." }.into();
+        Ok(Self {
+            chrome_theme,
+            palette,
+            host_dark,
+            profiles,
+            selected_profile,
+            selected_engine,
+            locale: UiLocale::EnglishLtr,
+            focus: 0,
+            update_panel: UpdatePanelState::default_rows(),
+            last_status,
+        })
+    }
+
+    pub fn chrome_theme(&self) -> &ChromeTheme {
+        &self.chrome_theme
+    }
+    pub fn palette(&self) -> &InkVioletPalette {
+        &self.palette
+    }
+    pub fn profiles(&self) -> &[ProfileRow] {
+        &self.profiles
+    }
+    pub fn focus_order(&self) -> &[FocusTarget] {
+        &FocusTarget::ALL
+    }
+    pub fn focused_target(&self) -> FocusTarget {
+        FocusTarget::ALL[self.focus]
+    }
+    pub fn focus_ring_hex(&self) -> &str {
+        &self.palette.focus_ring_hex
+    }
+    pub fn locale(&self) -> UiLocale {
+        self.locale
+    }
+    pub fn selected_engine(&self) -> EngineFamily {
+        self.selected_engine
+    }
+    pub fn update_panel(&self) -> &UpdatePanelState {
+        &self.update_panel
+    }
+    pub fn last_status(&self) -> &str {
+        &self.last_status
+    }
+
+    pub fn apply_message(&mut self, msg: LauncherMessage) -> Result<(), CoreError> {
+        self.apply_message_with_actions(msg, &mut CoreClientActions::from_env())
+    }
+
+    pub fn apply_message_with_actions(
+        &mut self,
+        msg: LauncherMessage,
+        actions: &mut dyn LauncherActions,
+    ) -> Result<(), CoreError> {
+        let update = match &msg {
+            LauncherMessage::CheckComponentUpdate(component)
+            | LauncherMessage::ApplyComponentUpdate(component)
+            | LauncherMessage::ToggleAutoStable(component) => Some(*component),
+            _ => None,
+        };
+        let result = self.handle(msg, actions);
+        if let Err(failure) = &result {
+            self.last_status.clone_from(&failure.message);
+            if let Some(component) = update {
+                self.update_panel
+                    .set_status(component, failure.message.clone());
+            }
+        }
+        result
+    }
+
+    fn handle(
+        &mut self,
+        msg: LauncherMessage,
+        actions: &mut dyn LauncherActions,
+    ) -> Result<(), CoreError> {
+        use LauncherMessage::*;
+        match msg {
+            SetChromeThemeMode(mode) => {
+                self.palette = load_palette(mode, self.host_dark)?;
+                self.chrome_theme.mode = mode;
+            }
+            SetHostSystemDark(dark) => {
+                self.palette = load_palette(self.chrome_theme.mode, dark)?;
+                self.host_dark = dark;
+            }
+            SetLocale(locale) => self.locale = locale,
+            SelectEngine(engine) => {
+                self.selected_engine = engine;
+                self.selected_profile = self
+                    .profiles
+                    .iter()
+                    .find(|row| row.engine_family == engine)
+                    .map(|row| row.profile_id.clone());
+            }
+            SelectProfile(id) => {
+                let profile = self
+                    .profiles
+                    .iter()
+                    .find(|row| row.profile_id == id)
+                    .ok_or_else(|| {
+                        error(
+                            ErrorCode::InvalidConfiguration,
+                            "The selected profile is unavailable.",
+                        )
+                    })?;
+                self.selected_engine = profile.engine_family;
+                self.selected_profile = Some(id);
+            }
+            FocusNext => self.focus = (self.focus + 1) % FocusTarget::ALL.len(),
+            FocusPrevious => {
+                self.focus = (self.focus + FocusTarget::ALL.len() - 1) % FocusTarget::ALL.len()
+            }
+            ActivateFocused => {
+                return self.apply_message_with_actions(self.focused_message(), actions);
+            }
+            LaunchSelectedProfile | StopSelectedProfile => {
+                let id = self.selected_profile.as_ref().ok_or_else(|| {
+                    error(
+                        ErrorCode::InvalidConfiguration,
+                        "Select a registered profile first.",
+                    )
+                })?;
+                self.last_status = if msg == LaunchSelectedProfile {
+                    actions.launch_profile(id)?
+                } else {
+                    actions.stop_profile(id)?
+                };
+            }
+            CheckComponentUpdate(component) | ApplyComponentUpdate(component) => {
+                let status = if matches!(msg, CheckComponentUpdate(_)) {
+                    actions.check_updates(component)?
+                } else {
+                    actions.apply_update(component)?
+                };
+                self.update_panel.set_status(component, status.clone());
+                self.last_status = status;
+            }
+            ToggleAutoStable(component) => {
+                let current = self
+                    .update_panel
+                    .components
+                    .iter()
+                    .find(|row| row.component == component)
+                    .is_some_and(|row| row.auto_stable_enabled);
+                actions.set_auto_stable(component, !current)?;
+                self.update_panel.toggle_auto_stable(component);
+                let status = if current {
+                    "Automatic stable updates off."
+                } else {
+                    "Automatic stable updates on."
+                };
+                self.update_panel.set_status(component, status);
+                self.last_status = status.into();
+            }
+            ExportDiagnostics => {
+                let target = std::env::current_dir().map_err(|_| {
+                    error(
+                        ErrorCode::InvalidConfiguration,
+                        "No diagnostics export directory is available.",
+                    )
+                })?;
+                let saved = actions.export_diagnostics(&target)?;
+                self.last_status = format!("Diagnostics saved to {}", saved.display());
+            }
+        }
+        Ok(())
+    }
+
+    fn focused_message(&self) -> LauncherMessage {
+        self.message_for(self.focused_target())
+    }
+
+    fn message_for(&self, target: FocusTarget) -> LauncherMessage {
+        match target {
+            FocusTarget::EnginePicker => {
+                LauncherMessage::SelectEngine(match self.selected_engine {
+                    EngineFamily::Chromium => EngineFamily::Firefox,
+                    EngineFamily::Firefox => EngineFamily::Chromium,
+                })
+            }
+            FocusTarget::LaunchProfile => LauncherMessage::LaunchSelectedProfile,
+            FocusTarget::SwitchTheme => {
+                LauncherMessage::SetChromeThemeMode(match self.chrome_theme.mode {
+                    ChromeThemeMode::System => ChromeThemeMode::Dark,
+                    ChromeThemeMode::Dark => ChromeThemeMode::Light,
+                    ChromeThemeMode::Light => ChromeThemeMode::System,
+                })
+            }
+            FocusTarget::CheckUpdates => {
+                LauncherMessage::CheckComponentUpdate(match self.selected_engine {
+                    EngineFamily::Chromium => UpdateComponent::Chromium,
+                    EngineFamily::Firefox => UpdateComponent::Firefox,
+                })
+            }
+            FocusTarget::ExportDiagnostics => LauncherMessage::ExportDiagnostics,
+        }
+    }
+
+    pub fn render_profile_path_label(&self, profile: &ProfileRow) -> String {
+        let path = profile.data_dir.to_string_lossy();
+        match self.locale {
+            UiLocale::EnglishLtr => format!("Profile path: {path}"),
+            UiLocale::PersianRtl => format_rtl_isolated("مسیر پروفایل:", &path),
+        }
+    }
+
+    pub fn theme(&self) -> Theme {
+        to_iced_theme(&self.palette).unwrap_or(Theme::Dark)
+    }
+
+    pub fn subscription(&self) -> Subscription<LauncherMessage> {
+        Subscription::batch([
+            iced::keyboard::listen().filter_map(keypress),
+            iced::system::theme_changes().map(host_theme_message),
+        ])
+    }
+}
+
+pub fn host_theme_message(mode: iced::theme::Mode) -> LauncherMessage {
+    LauncherMessage::SetHostSystemDark(matches!(
+        mode,
+        iced::theme::Mode::Dark | iced::theme::Mode::None
+    ))
+}
+
+fn keypress(event: keyboard::Event) -> Option<LauncherMessage> {
+    use keyboard::key::Named;
+    let keyboard::Event::KeyPressed {
+        key: keyboard::Key::Named(key),
+        modifiers,
+        repeat: false,
+        ..
+    } = event
+    else {
+        return None;
+    };
+    match key {
+        Named::Tab if modifiers.shift() => Some(LauncherMessage::FocusPrevious),
+        Named::Tab => Some(LauncherMessage::FocusNext),
+        Named::Enter | Named::Space => Some(LauncherMessage::ActivateFocused),
+        _ => None,
+    }
+}
+
+fn translate(locale: UiLocale, english: &'static str, persian: &'static str) -> &'static str {
+    match locale {
+        UiLocale::EnglishLtr => english,
+        UiLocale::PersianRtl => persian,
+    }
+}
+
+fn error(code: ErrorCode, message: &str) -> CoreError {
+    CoreError {
+        code,
+        message: message.into(),
+        retry_hint: RetryHint::Never,
+        operation_id: None,
+        safe_details: Default::default(),
+    }
+}

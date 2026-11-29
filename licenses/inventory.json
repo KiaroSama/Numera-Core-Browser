@@ -395,6 +395,42 @@
       "revision": "3.0.0"
     },
     {
+      "id": "iced",
+      "kind": "dependency",
+      "disposition": "adopt",
+      "purpose": "Pure-Rust native GUI launcher and settings interface (tiny-skia + advanced-shaping RTL, zero WebView).",
+      "license_expression": "MIT",
+      "license_paths": [],
+      "notice_paths": [
+        "THIRD_PARTY_NOTICES"
+      ],
+      "ships_in": [
+        "numera-core-gui"
+      ],
+      "source_url": "https://crates.io/crates/iced/0.14.0",
+      "revision": "0.14.0"
+    },
+    {
+      "id": "embed-resource",
+      "kind": "dependency",
+      "disposition": "adopt",
+      "purpose": "Build-time Windows PE icon resource embedding for compiled executables.",
+      "license_expression": "MIT",
+      "license_paths": [],
+      "notice_paths": [
+        "THIRD_PARTY_NOTICES"
+      ],
+      "ships_in": [
+        "numera-core",
+        "numera-core-daemon",
+        "numera-core-engine-host",
+        "numera-core-gui",
+        "uninstall"
+      ],
+      "source_url": "https://crates.io/crates/embed-resource/3.0.12",
+      "revision": "3.0.12"
+    },
+    {
       "id": "numera-brand-logo",
       "kind": "asset",
       "disposition": "adopt",

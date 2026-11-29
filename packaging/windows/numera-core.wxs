@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="Numera Core Browser" Manufacturer="Numera" Version="$(var.PackageVersion)"
+           Language="1033" Scope="perUser" UpgradeCode="{1C71D863-D287-42E3-992E-49C794B5B838}">
+    <MajorUpgrade DowngradeErrorMessage="A newer version of Numera Core Browser is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+    <Icon Id="NumeraCoreIcon" SourceFile="$(var.BrandingDir)\numera-core.ico" />
+    <Property Id="ARPPRODUCTICON" Value="NumeraCoreIcon" />
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="INSTALLFOLDER" Name="NumeraCoreBrowser" />
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Directory Id="StartMenuFolder" Name="Numera Core Browser" />
+    </StandardDirectory>
+    <Feature Id="Core" Title="Numera Core Browser" Level="1">
+      <ComponentGroupRef Id="CoreFiles" />
+      <ComponentRef Id="StartMenuShortcuts" />
+    </Feature>
+    <ComponentGroup Id="CoreFiles" Directory="INSTALLFOLDER">
+      <Component Id="CoreCli" Guid="*">
+        <File Id="CoreCliFile" Source="$(var.StageDir)\numera-core.exe" />
+        <RegistryValue Root="HKCU" Key="Software\Numera\CoreBrowser\Components" Name="CoreCli"
+                       Type="integer" Value="1" KeyPath="yes" />
+        <RemoveFolder Id="RemoveInstallFolder" On="uninstall" />
+      </Component>
+      <Component Id="CoreDaemon" Guid="*">
+        <File Id="CoreDaemonFile" Source="$(var.StageDir)\numera-core-daemon.exe" />
+        <RegistryValue Root="HKCU" Key="Software\Numera\CoreBrowser\Components" Name="CoreDaemon"
+                       Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+      <Component Id="EngineHost" Guid="*">
+        <File Id="EngineHostFile" Source="$(var.StageDir)\numera-core-engine-host.exe" />
+        <RegistryValue Root="HKCU" Key="Software\Numera\CoreBrowser\Components" Name="EngineHost"
+                       Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+      <Component Id="CoreGui" Guid="*">
+        <File Id="CoreGuiFile" Source="$(var.StageDir)\numera-core-gui.exe" />
+        <RegistryValue Root="HKCU" Key="Software\Numera\CoreBrowser\Components" Name="CoreGui"
+                       Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+      <Component Id="CoreUninstaller" Guid="*">
+        <File Id="CoreUninstallerFile" Source="$(var.StageDir)\uninstall.exe" />
+        <RegistryValue Root="HKCU" Key="Software\Numera\CoreBrowser\Components" Name="CoreUninstaller"
+                       Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
+    <DirectoryRef Id="StartMenuFolder">
+      <Component Id="StartMenuShortcuts" Guid="*">
+        <Shortcut Id="LaunchCore" Name="Numera Core Browser" Target="[#CoreGuiFile]"
+                  WorkingDirectory="INSTALLFOLDER" Icon="NumeraCoreIcon" />
+        <Shortcut Id="RemoveCore" Name="Uninstall Numera Core Browser" Target="[#CoreUninstallerFile]"
+                  Arguments="--product-code [ProductCode]" Icon="NumeraCoreIcon" />
+        <RemoveFolder Id="RemoveStartMenuFolder" On="uninstall" />
+        <RegistryValue Root="HKCU" Key="Software\Numera\CoreBrowser" Name="StartMenuInstalled"
+                       Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </DirectoryRef>
+    <!-- User data under INSTALLFOLDER\data is not an MSI component and is not recursively removed. -->
+  </Package>
+</Wix>

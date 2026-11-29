@@ -20,20 +20,22 @@
 
 </div>
 
-Numera Core Browser is a Rust workspace for running browser sessions on behalf of Numera Browser Manager. Phases G01 through G09 implement the NCB-2 contract and checksummed conformance bundle, the headless `numera-core` CLI, pinned Chromium and Firefox `161.0` source build manifests and preflight tooling, exclusive profile locking, per-profile `numera-core-engine-host` workers, a SQLite-journaled local daemon (`numera-core-daemon`) with principal role isolation and an authenticated loopback automation broker, the typed `core-client` transport, deterministic per-profile identity derivation and truthful GPU reporting (`core-identity`), fail-closed proxy policy and zeroized credentials with a loopback session relay (`core-network`), independent `engine-chromium` and `engine-firefox` adapters with format isolation (`chromium-v1` vs `firefox-v1`), the provenance-backed `devices/catalog-v1.json` mobile simulation catalog (`docs/device-compatibility.md`), and the TUF `v1.0.37` Ed25519 verified updater (`core-updater`) with root rotation, active-session package GC protection, copy-first native profile upgrades, snapshot-guarded rollbacks, and 6-hour upstream release observation (`.github/workflows/upstream-watch.yml`). Phases G10 and G11 remain in progress. This revision does not ship compiled Chromium or Firefox binaries or `numera-core-gui`.
+Numera Core Browser is a Rust workspace for running browser sessions standalone or on behalf of Numera Browser Manager. Phases G01 through G10 implement the NCB-2 contract and checksummed conformance bundle, the headless `numera-core` CLI and standalone component installer (`install`, `repair`, `uninstall`, `media-inventory`), pinned Chromium and Firefox `161.0` source build manifests and preflight tooling, exclusive profile locking, per-profile `numera-core-engine-host` workers, a SQLite-journaled local daemon (`numera-core-daemon`) with principal role isolation and an authenticated loopback automation broker, the typed `core-client` transport, deterministic per-profile identity derivation and truthful GPU reporting (`core-identity`), fail-closed proxy policy and zeroized credentials with a loopback session relay (`core-network`), independent `engine-chromium` and `engine-firefox` adapters with format isolation (`chromium-v1` vs `firefox-v1`), the provenance-backed `devices/catalog-v1.json` mobile simulation catalog (`docs/device-compatibility.md`), the TUF `v1.0.37` Ed25519 verified updater (`core-updater`) with root rotation, copy-first native profile upgrades, and 6-hour upstream release observation (`.github/workflows/upstream-watch.yml`), the pure-Rust `iced 0.14.0` launcher (`apps/core-gui`) aligned with the Numera Browser Ink-Violet dark and light theme tokens (`contracts/ncb-2/theme-tokens-v1.json`), Windows PE logo embedding (`embed-resource 3.0.12`), the pure-Rust Windows `uninstall.exe` (`apps/core-uninstaller`), and Windows WiX MSI and Linux `.deb`/AppImage packaging (`packaging/`). Phase G11 (release acceptance matrix, benchmarks, and final signed-release workflow) remains in progress. This revision does not ship prebuilt Chromium or Firefox browser binaries or signed installers.
 
 ## Platform support
 
-The workspace targets Windows x64 and Linux x64. Use PowerShell 7 (`pwsh`) on Windows or a POSIX shell on Linux. Install Rust through `rustup`; [the toolchain file](rust-toolchain.toml) pins Rust 1.100.1 with `rustfmt` and `clippy`. Workspace checks do not require a display server, an installed browser, Python, or Node.js.
+The workspace targets Windows x64 and Linux x64. Use PowerShell 7 (`pwsh`) on Windows or a POSIX shell on Linux. Install Rust through `rustup`; [the toolchain file](rust-toolchain.toml) pins Rust 1.100.1 with `rustfmt` and `clippy`. Linux builds of `apps/core-gui` require `libxkbcommon-dev`. Headless `core-cli` has zero GUI or display dependencies and runs without a display server, an installed browser, Python, or Node.js.
 
 ## Architecture
 
-[NCB-2](contracts/ncb-2/PROTOCOL.md) is the versioned interface between the runtime and its clients. The Rust control plane separates domain types, wire validation, identity derivation and versioned device resolution, fail-closed proxy networking, exclusive profile leases, TUF `v1.0.37` verified updates and copy-first profile recovery, independent Chromium and Firefox adapters, the SQLite WAL daemon, detached per-profile engine-host workers, the local IPC client, and the CLI. Phases G10 and G11 add `numera-core-gui`, installers, and release acceptance.
+[NCB-2](contracts/ncb-2/PROTOCOL.md) is the versioned interface between the runtime and its clients. The Rust control plane separates domain types, wire validation, identity derivation and versioned device resolution, fail-closed proxy networking, exclusive profile leases, TUF `v1.0.37` verified updates and copy-first profile recovery, independent Chromium and Firefox adapters, the SQLite WAL daemon, detached per-profile engine-host workers, the local IPC client, the headless CLI and installer, the pure-Rust `numera-core-gui` launcher, and `uninstall.exe`. Phase G11 adds release acceptance evidence, benchmark workloads, and the final release workflow.
 
 ## Workspace layout
 
 | Path | Purpose |
 | --- | --- |
+| `apps/core-gui/` | Pure-Rust `iced 0.14.0` launcher (`numera-core-gui`) with Ink-Violet dark and light themes isolated from website identity |
+| `apps/core-uninstaller/` | Pure-Rust Windows `uninstall.exe` preserving user profile data unless `--purge-data` is selected |
 | `crates/core-domain/` | Domain types and validation |
 | `crates/core-contracts/` | NCB-2 wire types and codec |
 | `crates/core-identity/` | Deterministic profile identity derivation, versioned device catalog resolution, geometry/GPU validation, and drift evidence |
@@ -45,19 +47,20 @@ The workspace targets Windows x64 and Linux x64. Use PowerShell 7 (`pwsh`) on Wi
 | `crates/core-engine-host/` | Detached per-profile `numera-core-engine-host` worker binary |
 | `crates/core-daemon/` | Transactional SQLite WAL journal, persisted profile identity seeds, restart reconciliation, and local IPC daemon |
 | `crates/core-client/` | Authenticated Named Pipe / Unix domain socket NCB-2 client |
-| `crates/core-cli/` | Headless `numera-core` CLI, daemon commands, and diagnostics |
+| `crates/core-cli/` | Headless `numera-core` CLI, standalone installer/repair/uninstall, daemon commands, and diagnostics |
 | `crates/core-acceptance/` | Cross-crate acceptance tests |
-| `contracts/ncb-2/` | Protocol, schemas, conformance bundle, and wire fixtures |
+| `contracts/ncb-2/` | Protocol, schemas, conformance bundle, Ink-Violet theme tokens, and wire fixtures |
 | `devices/` | Provenance-backed `catalog-v1.json` device preset catalog |
-| `docs/` | Architecture decisions (`docs/adr/updates.md`) and honest `device-compatibility.md` capability matrix |
+| `docs/` | Architecture decisions (`docs/adr/updates.md`), `device-compatibility.md`, `media-and-extensions.md`, and Manager handoff |
 | `engines/chromium/` | Pinned Chromium source lock, Windows/Linux GN configs, and patch inventories |
 | `engines/firefox/` | Pinned Firefox `161.0` source lock, Windows/Linux `.mozconfig` files, and patch series |
+| `packaging/` | Per-user Windows WiX MSI (`packaging/windows/`) and Linux `.deb`/AppImage/headless tarball scripts (`packaging/linux/`) |
 | `release/` | Stable channel manifest and Draft 2020-12 schemas for TUF metadata and channel promotion |
 | `tests/identity/` | Cross-context identity consistency, relaunch persistence, profile isolation, and mobile emulation suites |
 | `tests/network/` | Fail-closed proxy routing, independent TLS certificate failure, IPv6/remote DNS, and log-redaction suites |
 | `tests/integration/` | Manager-Core handshake, automation broker, and role isolation tests |
-| `tests/native/` | Relocated native Chromium and Firefox smoke, isolation, identity, and proxy acceptance harnesses |
-| `tools/xtask/` | Schema, fixture, inventory, Firefox/Chromium manifest, preflight, and bounded checkpoint checks |
+| `tests/native/` | Native Chromium, Firefox, Ink-Violet GUI, and portable/read-only installation acceptance suites |
+| `tools/xtask/` | Schema, fixture, inventory, packaging, theme, Firefox/Chromium manifest, preflight, and bounded checkpoint checks |
 | `licenses/inventory.json` | First-party license, direct dependencies, upstream sources, and reference projects |
 
 ## Build and test

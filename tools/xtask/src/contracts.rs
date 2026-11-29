@@ -105,6 +105,7 @@ pub fn run_contracts_check(
         "release_channel_components_verified={channel_components}"
     ));
     details.push(format!("release_schemas_verified={release_schemas}"));
+    details.extend(crate::packaging_check::verify_packaging_and_theme_contracts(repo_root)?);
 
     let line_cap_files = verify_source_line_budgets(repo_root)?;
     details.push(format!("source_files_under_800_lines={line_cap_files}"));
@@ -327,7 +328,7 @@ fn verify_json_file(path: &Path) -> Result<(), String> {
 
 fn verify_source_line_budgets(repo_root: &Path) -> Result<usize, String> {
     let mut checked = 0usize;
-    for dir in ["crates", "tools", "tests"] {
+    for dir in ["apps", "crates", "tools", "tests"] {
         let root = repo_root.join(dir);
         if !root.is_dir() {
             continue;

@@ -7,6 +7,7 @@ mod device_catalog;
 mod evidence;
 mod firefox_manifests;
 mod identity_inventory;
+mod packaging_check;
 mod release_channels;
 
 use std::fs;

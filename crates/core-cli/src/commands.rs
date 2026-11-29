@@ -12,6 +12,7 @@ use core_domain::ErrorCode;
 use serde::Serialize;
 
 use crate::doctor;
+use crate::install::{self, InstallComponent};
 use crate::logging::{FileLogger, LogLevel, LogRecord};
 use crate::output::{EXIT_INVALID_INPUT, EXIT_OK, EXIT_RUNTIME_ERROR, write_json};
 
@@ -56,6 +57,44 @@ struct Cli {
 enum Command {
     /// Inspect CLI health and browser readiness without launching a browser.
     Doctor,
+    /// Plan or install selected component descriptors.
+    Install {
+        #[arg(long, value_enum, value_delimiter = ',')]
+        component: Vec<InstallComponent>,
+        #[arg(long)]
+        install_dir: PathBuf,
+        #[arg(long)]
+        data_root: Option<PathBuf>,
+        #[arg(long)]
+        portable: bool,
+        #[arg(long)]
+        offline_bundle: Option<PathBuf>,
+        #[arg(long)]
+        plan_only: bool,
+    },
+    /// Restore managed component files without changing profile data.
+    Repair {
+        #[arg(long)]
+        install_dir: PathBuf,
+        #[arg(long)]
+        data_root: PathBuf,
+        #[arg(long)]
+        offline_bundle: Option<PathBuf>,
+    },
+    /// Remove managed component files, preserving data unless explicitly purged.
+    Uninstall {
+        #[arg(long)]
+        install_dir: PathBuf,
+        #[arg(long)]
+        data_root: PathBuf,
+        #[arg(long)]
+        purge_data: bool,
+    },
+    /// Report codec policy or inspect a local extension file or directory.
+    MediaInventory {
+        #[arg(long)]
+        extension: Option<PathBuf>,
+    },
     #[command(subcommand)]
     Daemon(Daemon),
     #[command(subcommand)]
@@ -251,6 +290,10 @@ impl Command {
     const fn name(&self) -> &'static str {
         match self {
             Self::Doctor => "doctor",
+            Self::Install { .. } => "install",
+            Self::Repair { .. } => "repair",
+            Self::Uninstall { .. } => "uninstall",
+            Self::MediaInventory { .. } => "media-inventory",
             Self::Daemon(Daemon::Start { .. }) => "daemon start",
             Self::Daemon(Daemon::Status) => "daemon status",
             Self::Daemon(Daemon::Stop) => "daemon stop",
@@ -337,7 +380,7 @@ pub fn run(args: impl IntoIterator<Item = impl Into<OsString> + Clone>) -> u8 {
         };
         (EXIT_OK, result)
     } else {
-        match live::dispatch(cli.command, cli.endpoint, cli.auth_token) {
+        match dispatch(cli.command, cli.endpoint, cli.auth_token) {
             Ok(value) => {
                 let result = if cli.json {
                     write_json(&mut stdout, &value)
@@ -383,6 +426,72 @@ pub fn run(args: impl IntoIterator<Item = impl Into<OsString> + Clone>) -> u8 {
     code
 }
 
+fn dispatch(
+    command: Command,
+    endpoint: Option<String>,
+    auth_token: Option<live::AuthToken>,
+) -> Result<serde_json::Value, live::Failure> {
+    let result = match command {
+        Command::Install {
+            component,
+            install_dir,
+            data_root,
+            portable,
+            offline_bundle,
+            plan_only,
+        } => install::build_install_plan(
+            &component,
+            install_dir,
+            data_root,
+            portable,
+            offline_bundle,
+        )
+        .and_then(|plan| {
+            if plan_only {
+                Ok(serde_json::to_value(plan))
+            } else {
+                install::execute_install(&plan).map(serde_json::to_value)
+            }
+        }),
+        Command::Repair {
+            install_dir,
+            data_root,
+            offline_bundle,
+        } => install::repair_install(&install_dir, &data_root, offline_bundle.as_deref())
+            .map(serde_json::to_value),
+        Command::Uninstall {
+            install_dir,
+            data_root,
+            purge_data,
+        } => install::uninstall_install(&install_dir, &data_root, purge_data)
+            .map(serde_json::to_value),
+        Command::MediaInventory { extension } => match extension {
+            Some(path) => install::inspect_extension_provenance(&path).map(serde_json::to_value),
+            None => Ok(serde_json::to_value(install::media_codec_inventory())),
+        },
+        other => return live::dispatch(other, endpoint, auth_token),
+    };
+    result
+        .map_err(|error| live::Failure {
+            code: error.code,
+            message: match error.code {
+                ErrorCode::InvalidConfiguration => {
+                    "The installation request or its paths are invalid."
+                }
+                ErrorCode::MissingPackage => "A required installation file is missing.",
+                ErrorCode::SignatureFailed => {
+                    "An installation file did not match its expected SHA-256 inventory."
+                }
+                ErrorCode::UnsupportedCapability => "The extension format is unsupported.",
+                _ => "The installation operation could not be completed.",
+            },
+        })?
+        .map_err(|_| live::Failure {
+            code: ErrorCode::OutcomeUnknown,
+            message: "Could not encode the installation result.",
+        })
+}
+
 fn report_parse_error(error: &clap::Error) -> u8 {
     if matches!(
         error.kind(),
@@ -417,16 +526,22 @@ fn known_flag(context: &str) -> Option<&'static str> {
         "--data-root",
         "--db",
         "--endpoint",
+        "--extension",
         "--help",
+        "--install-dir",
         "--json",
         "--log-dir",
         "--manifest",
         "--mode",
+        "--offline-bundle",
         "--package-root",
         "--plan-digest",
+        "--plan-only",
         "--policy",
+        "--portable",
         "--profile",
         "--profile-root",
+        "--purge-data",
         "--sanitized",
         "--session",
         "--snapshot",

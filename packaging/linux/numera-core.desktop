@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Numera Core Browser
+Exec=numera-core-gui
+Icon=numera-core
+Terminal=false
+Categories=Network;WebBrowser;
+StartupWMClass=numera-core-gui
