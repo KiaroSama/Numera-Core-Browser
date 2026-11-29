@@ -378,6 +378,23 @@
       "revision": "0.14.10"
     },
     {
+      "id": "ed25519-dalek",
+      "kind": "dependency",
+      "disposition": "adopt",
+      "purpose": "Strict Ed25519 signature verification for TUF v1.0.37 update metadata.",
+      "license_expression": "BSD-3-Clause",
+      "license_paths": [],
+      "notice_paths": [
+        "THIRD_PARTY_NOTICES"
+      ],
+      "ships_in": [
+        "numera-core",
+        "numera-core-daemon"
+      ],
+      "source_url": "https://crates.io/crates/ed25519-dalek/3.0.0",
+      "revision": "3.0.0"
+    },
+    {
       "id": "numera-brand-logo",
       "kind": "asset",
       "disposition": "adopt",

@@ -99,6 +99,13 @@ pub fn run_contracts_check(
     details.push(format!("device_catalog_version={catalog_ver}"));
     details.push(format!("device_catalog_presets_verified={preset_count}"));
 
+    let (channel_components, release_schemas) =
+        crate::release_channels::verify_release_channels(repo_root)?;
+    details.push(format!(
+        "release_channel_components_verified={channel_components}"
+    ));
+    details.push(format!("release_schemas_verified={release_schemas}"));
+
     let line_cap_files = verify_source_line_budgets(repo_root)?;
     details.push(format!("source_files_under_800_lines={line_cap_files}"));
 

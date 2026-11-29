@@ -1,0 +1,401 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Numera TUF 1.0.37 signed metadata envelope",
+  "description": "Structural validation does not establish publisher authorization or verify signatures, linkage, versions, or expiration.",
+  "type": "object",
+  "required": [
+    "signed",
+    "signatures"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "signed": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/root"
+        },
+        {
+          "$ref": "#/$defs/timestamp"
+        },
+        {
+          "$ref": "#/$defs/snapshot"
+        },
+        {
+          "$ref": "#/$defs/targets"
+        }
+      ]
+    },
+    "signatures": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "key_id",
+          "sig_hex"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "key_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "sig_hex": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{128}$"
+          }
+        }
+      },
+      "minItems": 1
+    }
+  },
+  "$defs": {
+    "root": {
+      "type": "object",
+      "required": [
+        "spec_version",
+        "version",
+        "expires_utc",
+        "consistent_snapshot",
+        "keys",
+        "roles"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "spec_version": {
+          "const": "1.0.37"
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "expires_utc": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "Z$"
+        },
+        "consistent_snapshot": {
+          "type": "boolean"
+        },
+        "keys": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "required": [
+              "key_type"
+            ],
+            "properties": {
+              "key_type": {
+                "const": "ed25519"
+              }
+            }
+          },
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "minProperties": 1
+        },
+        "roles": {
+          "type": "object",
+          "required": [
+            "root",
+            "timestamp",
+            "snapshot",
+            "targets"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "root": {
+              "type": "object",
+              "required": [
+                "threshold",
+                "key_ids"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "threshold": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "key_ids": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
+                  },
+                  "minItems": 1,
+                  "uniqueItems": true
+                }
+              }
+            },
+            "timestamp": {
+              "type": "object",
+              "required": [
+                "threshold",
+                "key_ids"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "threshold": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "key_ids": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
+                  },
+                  "minItems": 1,
+                  "uniqueItems": true
+                }
+              }
+            },
+            "snapshot": {
+              "type": "object",
+              "required": [
+                "threshold",
+                "key_ids"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "threshold": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "key_ids": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
+                  },
+                  "minItems": 1,
+                  "uniqueItems": true
+                }
+              }
+            },
+            "targets": {
+              "type": "object",
+              "required": [
+                "threshold",
+                "key_ids"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "threshold": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "key_ids": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
+                  },
+                  "minItems": 1,
+                  "uniqueItems": true
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "timestamp": {
+      "type": "object",
+      "required": [
+        "spec_version",
+        "version",
+        "expires_utc",
+        "snapshot_version",
+        "snapshot_sha256",
+        "snapshot_length"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "spec_version": {
+          "const": "1.0.37"
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "expires_utc": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "Z$"
+        },
+        "snapshot_version": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "snapshot_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "snapshot_length": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "snapshot": {
+      "type": "object",
+      "required": [
+        "spec_version",
+        "version",
+        "expires_utc",
+        "targets_version",
+        "targets_sha256",
+        "targets_length"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "spec_version": {
+          "const": "1.0.37"
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "expires_utc": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "Z$"
+        },
+        "targets_version": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "targets_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "targets_length": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "targets": {
+      "type": "object",
+      "required": [
+        "spec_version",
+        "version",
+        "expires_utc",
+        "channel",
+        "upstream_observed",
+        "targets"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "spec_version": {
+          "const": "1.0.37"
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "expires_utc": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "Z$"
+        },
+        "channel": {
+          "type": "string",
+          "minLength": 1
+        },
+        "upstream_observed": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "targets": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/artifact"
+          }
+        }
+      }
+    },
+    "artifact": {
+      "type": "object",
+      "required": [
+        "component",
+        "version",
+        "package_digest",
+        "sha256",
+        "length",
+        "min_profile_schema",
+        "max_profile_schema",
+        "ci_provenance",
+        "publisher_approved"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "component": {
+          "enum": [
+            "core",
+            "chromium",
+            "firefox"
+          ]
+        },
+        "version": {
+          "type": "string",
+          "minLength": 1
+        },
+        "package_digest": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "length": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "min_profile_schema": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "max_profile_schema": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "ci_provenance": {
+          "$ref": "#/$defs/ci_provenance"
+        },
+        "publisher_approved": {
+          "type": "boolean"
+        }
+      }
+    },
+    "ci_provenance": {
+      "type": "object",
+      "required": [
+        "workflow_ref",
+        "commit_sha",
+        "artifact_sha256"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "workflow_ref": {
+          "type": "string",
+          "minLength": 1
+        },
+        "commit_sha": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{40}$"
+        },
+        "artifact_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      }
+    }
+  }
+}
