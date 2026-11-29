@@ -44,6 +44,8 @@ jobs:
         run: cargo fmt --all -- --check
       - name: Run Clippy
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Build engine-host worker binary for lifecycle tests
+        run: cargo build --locked -p core-engine-host --bin numera-core-engine-host
       - name: Test the workspace
         run: cargo test --workspace --locked
       - name: Check NCB-2 contracts and licenses

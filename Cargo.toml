@@ -3,6 +3,11 @@ resolver = "3"
 members = [
     "crates/core-domain",
     "crates/core-contracts",
+    "crates/core-profiles",
+    "crates/engine-chromium",
+    "crates/core-engine-host",
+    "crates/core-daemon",
+    "crates/core-client",
     "crates/core-cli",
     "crates/core-acceptance",
     "tools/xtask",
@@ -21,17 +26,23 @@ clap = { version = "4.6.10", features = ["derive", "env"] }
 hex = "0.4.3"
 jiff = "1.0.3"
 proptest = "1.12.0"
+rusqlite = { version = "0.43.0", features = ["bundled"] }
 schemars = "1.2.3"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 sha2 = "0.11.2"
 tempfile = "3.27.0"
 thiserror = "2.0.21"
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "net", "io-util", "sync", "time", "process", "signal"] }
 toml = "1.2.3"
 uuid = { version = "1.29.3", features = ["v4", "v7", "serde"] }
 
 core-domain = { path = "crates/core-domain" }
 core-contracts = { path = "crates/core-contracts" }
+core-profiles = { path = "crates/core-profiles" }
+engine-chromium = { path = "crates/engine-chromium" }
+core-engine-host = { path = "crates/core-engine-host" }
+core-client = { path = "crates/core-client" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

@@ -1,4 +1,6 @@
-//! Command-line parsing and dispatch. Runtime commands are reserved for later phases.
+//! Command-line parsing and dispatch.
+
+mod live;
 
 use std::ffi::OsString;
 use std::io::{self, Write};
@@ -11,9 +13,7 @@ use serde::Serialize;
 
 use crate::doctor;
 use crate::logging::{FileLogger, LogLevel, LogRecord};
-use crate::output::{
-    EXIT_INVALID_INPUT, EXIT_OK, EXIT_RUNTIME_ERROR, EXIT_UNAVAILABLE, write_json,
-};
+use crate::output::{EXIT_INVALID_INPUT, EXIT_OK, EXIT_RUNTIME_ERROR, write_json};
 
 const BINARY_NAME: &str = "numera-core";
 
@@ -32,6 +32,22 @@ struct Cli {
     /// Inspect this package directory instead of assuming no package was supplied.
     #[arg(long, global = true)]
     package_root: Option<PathBuf>,
+    /// Local daemon socket or named pipe.
+    #[arg(
+        long,
+        global = true,
+        env = "NUMERA_CORE_ENDPOINT",
+        hide_env_values = true
+    )]
+    endpoint: Option<String>,
+    /// Daemon credential. Prefer NUMERA_CORE_AUTH_TOKEN to keep it off the command line.
+    #[arg(
+        long,
+        global = true,
+        env = "NUMERA_CORE_AUTH_TOKEN",
+        hide_env_values = true
+    )]
+    auth_token: Option<live::AuthToken>,
     #[command(subcommand)]
     command: Command,
 }
@@ -62,6 +78,17 @@ enum Command {
 
 #[derive(Debug, Subcommand)]
 enum Daemon {
+    /// Start the sibling numera-core-daemon executable.
+    Start {
+        #[arg(long)]
+        db: PathBuf,
+        #[arg(long)]
+        profile_root: Option<PathBuf>,
+    },
+    /// Report whether the configured daemon answers the NCB-2 handshake.
+    Status,
+    /// Request daemon shutdown when supported by the protocol.
+    Stop,
     Run {
         #[arg(long, value_name = "ABSOLUTE_PATH")]
         data_root: PathBuf,
@@ -102,6 +129,16 @@ enum Launch {
     },
 }
 
+#[derive(Debug, Clone, Copy, ValueEnum)]
+enum AttachMode {
+    Observe,
+}
+
+#[derive(Debug, Clone, Copy, ValueEnum)]
+enum StopPolicy {
+    Graceful,
+}
+
 #[derive(Debug, Subcommand)]
 enum Session {
     Launch {
@@ -115,12 +152,16 @@ enum Session {
     },
     Attach {
         session_id: String,
+        #[arg(long, default_value = "observe")]
+        mode: AttachMode,
     },
     Detach {
         session_id: String,
     },
     Stop {
         session_id: String,
+        #[arg(long, default_value = "graceful")]
+        policy: StopPolicy,
     },
 }
 
@@ -182,9 +223,17 @@ enum ThemeMode {
 
 #[derive(Debug, Subcommand)]
 enum Theme {
-    Set {
+    Get {
+        #[arg(long, conflicts_with = "profile")]
+        session: Option<String>,
         #[arg(long)]
-        session: String,
+        profile: Option<String>,
+    },
+    Set {
+        #[arg(long, conflicts_with = "profile")]
+        session: Option<String>,
+        #[arg(long)]
+        profile: Option<String>,
         #[arg(long)]
         mode: ThemeMode,
     },
@@ -202,6 +251,9 @@ impl Command {
     const fn name(&self) -> &'static str {
         match self {
             Self::Doctor => "doctor",
+            Self::Daemon(Daemon::Start { .. }) => "daemon start",
+            Self::Daemon(Daemon::Status) => "daemon status",
+            Self::Daemon(Daemon::Stop) => "daemon stop",
             Self::Daemon(Daemon::Run { .. }) => "daemon run",
             Self::Engines(Engines::List) => "engines list",
             Self::Engines(Engines::Install { .. }) => "engines install",
@@ -221,6 +273,7 @@ impl Command {
             Self::Updates(Updates::Apply { .. }) => "updates apply",
             Self::Updates(Updates::Policy(UpdatesPolicy::Set { .. })) => "updates policy set",
             Self::Updates(Updates::Rollback { .. }) => "updates rollback",
+            Self::Theme(Theme::Get { .. }) => "theme get",
             Self::Theme(Theme::Set { .. }) => "theme set",
             Self::Diagnostics(Diagnostics::Collect { .. }) => "diagnostics collect",
         }
@@ -228,7 +281,7 @@ impl Command {
 }
 
 #[derive(Debug, Serialize)]
-struct UnsupportedCapability {
+struct CommandFailure {
     code: ErrorCode,
     command: &'static str,
     message: String,
@@ -284,19 +337,33 @@ pub fn run(args: impl IntoIterator<Item = impl Into<OsString> + Clone>) -> u8 {
         };
         (EXIT_OK, result)
     } else {
-        let message = format!("The command '{command}' is not available in this build.");
-        log(&mut logger, &mut stderr, LogLevel::Error, &message);
-        let result = if cli.json {
-            write_json(
-                &mut stdout,
-                &serde_json::json!({
-                    "error": UnsupportedCapability { code: ErrorCode::UnsupportedCapability, command, message },
-                }),
-            )
-        } else {
-            Ok(())
-        };
-        (EXIT_UNAVAILABLE, result)
+        match live::dispatch(cli.command, cli.endpoint, cli.auth_token) {
+            Ok(value) => {
+                let result = if cli.json {
+                    write_json(&mut stdout, &value)
+                } else {
+                    serde_json::to_writer_pretty(&mut stdout, &value)
+                        .map_err(io::Error::from)
+                        .and_then(|()| writeln!(stdout))
+                };
+                (EXIT_OK, result)
+            }
+            Err(failure) => {
+                let message = failure.message.to_owned();
+                log(&mut logger, &mut stderr, LogLevel::Error, &message);
+                let result = if cli.json {
+                    write_json(
+                        &mut stdout,
+                        &serde_json::json!({
+                            "error": CommandFailure { code: failure.code, command, message },
+                        }),
+                    )
+                } else {
+                    Ok(())
+                };
+                (live::exit_code(failure.code), result)
+            }
+        }
     };
     if result.and_then(|()| stdout.flush()).is_err() {
         log(
@@ -344,9 +411,12 @@ fn report_parse_error(error: &clap::Error) -> u8 {
 
 fn known_flag(context: &str) -> Option<&'static str> {
     const FLAGS: &[&str] = &[
+        "--auth-token",
         "--auto-stable",
         "--component",
         "--data-root",
+        "--db",
+        "--endpoint",
         "--help",
         "--json",
         "--log-dir",
@@ -354,6 +424,9 @@ fn known_flag(context: &str) -> Option<&'static str> {
         "--mode",
         "--package-root",
         "--plan-digest",
+        "--policy",
+        "--profile",
+        "--profile-root",
         "--sanitized",
         "--session",
         "--snapshot",
