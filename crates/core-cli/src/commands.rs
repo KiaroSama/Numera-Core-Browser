@@ -57,6 +57,11 @@ struct Cli {
 enum Command {
     /// Inspect CLI health and browser readiness without launching a browser.
     Doctor,
+    Hello,
+    Capabilities {
+        #[arg(long)]
+        query: PathBuf,
+    },
     /// Plan or install selected component descriptors.
     Install {
         #[arg(long, value_enum, value_delimiter = ',')]
@@ -108,6 +113,10 @@ enum Command {
     #[command(subcommand)]
     Operation(Operation),
     #[command(subcommand)]
+    Events(Events),
+    #[command(subcommand)]
+    Automation(Automation),
+    #[command(subcommand)]
     Updates(Updates),
     #[command(subcommand)]
     Theme(Theme),
@@ -137,6 +146,9 @@ enum Daemon {
 #[derive(Debug, Subcommand)]
 enum Engines {
     List,
+    Verify {
+        package_digest: String,
+    },
     Install {
         #[arg(long)]
         manifest: PathBuf,
@@ -180,6 +192,10 @@ enum StopPolicy {
 
 #[derive(Debug, Subcommand)]
 enum Session {
+    List {
+        #[arg(long)]
+        profile: Option<String>,
+    },
     Launch {
         #[arg(long)]
         snapshot: PathBuf,
@@ -201,6 +217,23 @@ enum Session {
         session_id: String,
         #[arg(long, default_value = "graceful")]
         policy: StopPolicy,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+enum Events {
+    Subscribe {
+        stream_id: String,
+        #[arg(long)]
+        after_sequence: Option<u64>,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+enum Automation {
+    Attach {
+        #[arg(long)]
+        request: PathBuf,
     },
 }
 
@@ -232,6 +265,8 @@ enum Updates {
     Apply {
         #[arg(long)]
         component: Component,
+        #[arg(long)]
+        package_digest: Option<String>,
     },
     #[command(subcommand)]
     Policy(UpdatesPolicy),
@@ -290,6 +325,8 @@ impl Command {
     const fn name(&self) -> &'static str {
         match self {
             Self::Doctor => "doctor",
+            Self::Hello => "hello",
+            Self::Capabilities { .. } => "capabilities",
             Self::Install { .. } => "install",
             Self::Repair { .. } => "repair",
             Self::Uninstall { .. } => "uninstall",
@@ -299,6 +336,7 @@ impl Command {
             Self::Daemon(Daemon::Stop) => "daemon stop",
             Self::Daemon(Daemon::Run { .. }) => "daemon run",
             Self::Engines(Engines::List) => "engines list",
+            Self::Engines(Engines::Verify { .. }) => "engines verify",
             Self::Engines(Engines::Install { .. }) => "engines install",
             Self::Engines(Engines::Remove { .. }) => "engines remove",
             Self::Profile(Profile::Register { .. }) => "profile register",
@@ -307,9 +345,12 @@ impl Command {
             Self::Launch(Launch::Plan { .. }) => "launch plan",
             Self::Session(Session::Launch { .. }) => "session launch",
             Self::Session(Session::Get { .. }) => "session get",
+            Self::Session(Session::List { .. }) => "session list",
             Self::Session(Session::Attach { .. }) => "session attach",
             Self::Session(Session::Detach { .. }) => "session detach",
             Self::Session(Session::Stop { .. }) => "session stop",
+            Self::Events(Events::Subscribe { .. }) => "events subscribe",
+            Self::Automation(Automation::Attach { .. }) => "automation attach",
             Self::Operation(Operation::Get { .. }) => "operation get",
             Self::Operation(Operation::Cancel { .. }) => "operation cancel",
             Self::Updates(Updates::Check { .. }) => "updates check",

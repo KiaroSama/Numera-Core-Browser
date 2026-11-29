@@ -15,6 +15,7 @@ base64.workspace = true
 core-cli = { path = "../core-cli" }
 core-client.workspace = true
 core-daemon.workspace = true
+core-engine-host.workspace = true
 core-gui.workspace = true
 core-identity.workspace = true
 core-network.workspace = true
@@ -82,6 +83,10 @@ path = "../../tests/native/installation.rs"
 [[test]]
 name = "security_adversarial"
 path = "../../tests/security/adversarial.rs"
+
+[[test]]
+name = "end_to_end_runtime"
+path = "../../tests/native/end_to_end_runtime.rs"
 
 [lints]
 workspace = true

@@ -2,7 +2,7 @@
 
 use std::{
     path::{Path, PathBuf},
-    process::Child,
+    process::{Child, Command, Stdio},
     thread,
     time::{Duration, Instant},
 };
@@ -14,6 +14,9 @@ use core_profiles::{
     update_profile_lock,
 };
 use engine_chromium::{ChromiumLaunchSpec, ChromiumLauncher, WorkerRuntime};
+use engine_firefox::{FirefoxLaunchSpec, launch::build_firefox_command};
+
+use crate::bootstrap::ActiveRelay;
 
 use crate::worker_protocol::{WorkerReady, nonce_matches};
 
@@ -78,46 +81,97 @@ fn profile_error(error: CoreError) -> String {
 
 #[derive(Debug)]
 pub enum EngineChild {
-    Chromium(Child),
-    ControlledTest { active: bool },
+    Chromium {
+        child: Child,
+        _relay: Option<ActiveRelay>,
+    },
+    Firefox {
+        child: Child,
+        _relay: Option<ActiveRelay>,
+    },
+    ControlledTest {
+        active: bool,
+        _relay: Option<ActiveRelay>,
+    },
 }
 
 impl EngineChild {
     pub fn spawn(spec: &ChromiumLaunchSpec) -> Result<Self, String> {
         if matches!(spec.runtime, WorkerRuntime::ControlledTestWorker) {
-            return Ok(Self::ControlledTest { active: true });
+            Ok(Self::spawn_test_with_relay(None))
+        } else {
+            Self::spawn_chromium(spec, None)
         }
-        let mut command = ChromiumLauncher::build_command(spec).map_err(|error| error.message)?;
-        use std::process::Stdio;
-        command
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null());
-        command
-            .spawn()
-            .map(Self::Chromium)
-            .map_err(|error| format!("Could not start Chromium: {error}"))
+    }
+
+    pub fn spawn_chromium(
+        spec: &ChromiumLaunchSpec,
+        relay: Option<ActiveRelay>,
+    ) -> Result<Self, String> {
+        let command = ChromiumLauncher::build_command(spec).map_err(|error| error.message)?;
+        let child = spawn_browser(command, "Chromium")?;
+        Ok(Self::Chromium {
+            child,
+            _relay: relay,
+        })
+    }
+
+    pub fn spawn_firefox(
+        spec: &FirefoxLaunchSpec,
+        relay: Option<ActiveRelay>,
+    ) -> Result<Self, String> {
+        let command = build_firefox_command(spec).map_err(|error| error.message)?;
+        let child = spawn_browser(command, "Firefox")?;
+        Ok(Self::Firefox {
+            child,
+            _relay: relay,
+        })
+    }
+
+    pub fn spawn_test_with_relay(relay: Option<ActiveRelay>) -> Self {
+        Self::ControlledTest {
+            active: true,
+            _relay: relay,
+        }
     }
 
     pub fn is_alive(&mut self) -> Result<bool, String> {
         match self {
-            Self::Chromium(child) => child
-                .try_wait()
-                .map(|status| status.is_none())
-                .map_err(process_error),
-            Self::ControlledTest { active } => Ok(*active),
+            Self::Chromium { child, _relay } | Self::Firefox { child, _relay } => {
+                let alive = child.try_wait().map_err(process_error)?.is_none();
+                if !alive {
+                    drop(_relay.take());
+                }
+                Ok(alive)
+            }
+            Self::ControlledTest { active, .. } => Ok(*active),
         }
     }
 
     pub fn stop(&mut self, grace: Duration) -> Result<(), String> {
         match self {
-            Self::ControlledTest { active } => {
+            Self::ControlledTest { active, _relay } => {
                 *active = false;
+                drop(_relay.take());
                 Ok(())
             }
-            Self::Chromium(child) => stop_child(child, grace),
+            Self::Chromium { child, _relay } | Self::Firefox { child, _relay } => {
+                let result = stop_child(child, grace);
+                drop(_relay.take());
+                result
+            }
         }
     }
+}
+
+fn spawn_browser(mut command: Command, engine: &str) -> Result<Child, String> {
+    command
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    command
+        .spawn()
+        .map_err(|error| format!("Could not start {engine}: {error}"))
 }
 
 fn stop_child(child: &mut Child, grace: Duration) -> Result<(), String> {
@@ -152,5 +206,5 @@ fn wait_for_exit(child: &mut Child, timeout: Duration) -> Result<bool, String> {
 }
 
 fn process_error(error: std::io::Error) -> String {
-    format!("Could not supervise Chromium: {error}")
+    format!("Could not supervise browser process: {error}")
 }

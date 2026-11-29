@@ -27,6 +27,10 @@ struct Args {
     chromium_exe: Option<PathBuf>,
     #[arg(long, requires = "chromium_exe")]
     chromium_digest: Option<PackageDigest>,
+    #[arg(long, requires = "firefox_digest")]
+    firefox_exe: Option<PathBuf>,
+    #[arg(long, requires = "firefox_exe")]
+    firefox_digest: Option<PackageDigest>,
 }
 
 #[tokio::main]
@@ -64,7 +68,14 @@ async fn run(args: Args) -> Result<(), Box<dyn std::error::Error>> {
         chromium_digest,
         grants: Default::default(),
     };
-    let daemon = Arc::new(DaemonService::new(Journal::open(&args.db)?, config));
+    let mut daemon = DaemonService::new(Journal::open(&args.db)?, config);
+    if let Some(bin) = args.firefox_exe {
+        daemon = daemon.with_firefox_bin(bin);
+    }
+    if let Some(digest) = args.firefox_digest {
+        daemon = daemon.with_firefox_digest(digest);
+    }
+    let daemon = Arc::new(daemon);
     daemon.sessions.reconcile_all()?;
     tokio::select! {
         result=serve(&args.endpoint,auth,daemon)=>result?,

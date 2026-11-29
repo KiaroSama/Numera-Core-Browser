@@ -59,14 +59,33 @@ pub fn acquire_sources(
     })
 }
 
+fn resolve_tar_binary() -> PathBuf {
+    #[cfg(windows)]
+    {
+        if let Some(path) = std::env::var_os("NUMERA_CORE_TAR_EXE").filter(|path| !path.is_empty())
+        {
+            return PathBuf::from(path);
+        }
+        // Git's GNU tar handles source fixture names that Windows bsdtar cannot read.
+        let git_tar = PathBuf::from(r"C:\Program Files\Git\usr\bin\tar.exe");
+        if git_tar.is_file() {
+            return git_tar;
+        }
+    }
+    PathBuf::from("tar")
+}
+
 fn extract_archive(pin: &TargetSourcePin, archive: File, dest: &Path) -> Result<(), String> {
+    let mut command = Command::new(resolve_tar_binary());
+    #[cfg(windows)]
+    command.args(["--no-same-owner", "--no-same-permissions"]);
     // Use the verified file handle, not a second lookup of the archive path.
-    let status = Command::new("tar")
+    let status = command
         .env_remove("TAR_OPTIONS")
         .env_remove("XZ_OPT")
         .env_remove("XZ_DEFAULTS")
-        .args(["-xJf", "-", "--strip-components=1", "-C"])
-        .arg(dest)
+        .current_dir(dest)
+        .args(["-xJf", "-", "--strip-components=1"])
         .arg("--")
         .arg(format!("chromium-{}", pin.upstream_version))
         .stdin(Stdio::from(archive))
@@ -161,7 +180,7 @@ mod tests {
             fs::write(temp.path().join(top).join(file), file)?;
         }
         fs::write(temp.path().join("unrelated"), "outside the Chromium tree")?;
-        let status = Command::new("tar")
+        let status = Command::new(resolve_tar_binary())
             .args(["-cJf", "-"])
             .args([top, "unrelated"])
             .current_dir(temp.path())

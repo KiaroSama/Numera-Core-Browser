@@ -4,13 +4,15 @@ use crate::{
     journal_error,
 };
 use core_contracts::{CoreError, SessionView};
-use core_domain::{ErrorCode, SessionId, SessionLifecycle};
+use core_domain::{EngineFamily, ErrorCode, SessionId, SessionLifecycle};
+use core_engine_host::bootstrap::{MAX_BOOTSTRAP_BYTES, WorkerBootstrap, validate_bootstrap};
 use core_engine_host::worker_protocol::{
     WorkerCommand, WorkerReady, WorkerReply, nonce_matches, send_worker_command,
 };
 use core_profiles::{read_profile_lock, release_profile_lock};
 use std::{
     fs,
+    io::Write,
     path::Path,
     process::{Child, Command, Stdio},
     sync::Arc,
@@ -104,7 +106,14 @@ impl crate::service::DaemonService {
         &self,
         profile: &ProfileRecord,
         session: &mut SessionRecord,
+        bootstrap: &WorkerBootstrap,
     ) -> Result<Child, CoreError> {
+        validate_bootstrap(bootstrap, Some(profile.engine)).map_err(|_| launch_failed())?;
+        let bytes =
+            zeroize::Zeroizing::new(serde_json::to_vec(bootstrap).map_err(|_| launch_failed())?);
+        if bytes.len() > MAX_BOOTSTRAP_BYTES {
+            return Err(launch_failed());
+        }
         let ready_path = profile
             .cache
             .join(format!("worker-{}.json", session.id.as_str()));
@@ -124,15 +133,19 @@ impl crate::service::DaemonService {
             .arg(&profile.cache)
             .arg("--ready-file")
             .arg(&ready_path)
-            .stdin(Stdio::null())
+            .arg("--bootstrap-stdin")
+            .stdin(Stdio::piped())
             .stdout(Stdio::null())
             .stderr(Stdio::null());
         if self.config.test_worker {
             command.arg("--test-worker");
-        } else if let Some(binary) = &self.config.chromium_bin {
-            command.arg("--chromium-exe").arg(binary);
         } else {
-            return Err(launch_failed());
+            let flag = match profile.engine {
+                EngineFamily::Chromium => "--chromium-exe",
+                EngineFamily::Firefox => "--firefox-exe",
+            };
+            let binary = self.engine_bin(profile.engine).ok_or_else(launch_failed)?;
+            command.arg(flag).arg(binary);
         }
         #[cfg(windows)]
         {
@@ -140,6 +153,20 @@ impl crate::service::DaemonService {
             command.creation_flags(0x0000_0008 | 0x0000_0200);
         }
         let mut child = command.spawn().map_err(|_| launch_failed())?;
+        let sent = child.stdin.take().is_some_and(|mut stdin| {
+            let result = stdin.write_all(&bytes).and_then(|()| stdin.flush());
+            drop(stdin);
+            result.is_ok()
+        });
+        drop(bytes);
+        if !sent {
+            let _ = child.kill();
+            return Err(if child.wait().is_ok() {
+                launch_failed()
+            } else {
+                recovery()
+            });
+        }
         let until = Instant::now() + Duration::from_secs(5);
         loop {
             match fs::read(&ready_path) {

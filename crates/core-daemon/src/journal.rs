@@ -1,8 +1,8 @@
 use crate::{error, journal_error, now};
 use core_contracts::{CoreError, EventEnvelope};
 use core_domain::{
-    ErrorCode, IdentitySeed, LaunchId, OperationId, OperationState, PackageDigest, ProfileId,
-    RequestId, SessionId, SessionLifecycle,
+    EngineFamily, ErrorCode, IdentitySeed, LaunchId, OperationId, OperationState, PackageDigest,
+    ProfileId, RequestId, SessionId, SessionLifecycle,
 };
 use core_identity::DerivationRevision;
 use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
@@ -22,13 +22,22 @@ pub struct Journal {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub(crate) struct ProfileRecord {
+pub struct ProfileRecord {
     pub id: ProfileId,
     pub engine: core_domain::EngineFamily,
     pub data: PathBuf,
     pub cache: PathBuf,
     pub format: String,
     pub owner: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct UpdatePolicyRecord {
+    pub engine_family: EngineFamily,
+    pub automatic_updates: bool,
+    pub active_digest: Option<PackageDigest>,
+    pub previous_digest: Option<PackageDigest>,
+    pub last_checked_utc: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -85,7 +94,16 @@ CREATE TABLE IF NOT EXISTS events (
  session_id TEXT NOT NULL REFERENCES sessions(session_id), operation_id TEXT REFERENCES operations(operation_id),
  payload_json TEXT NOT NULL, emitted_at_utc TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS themes (
- principal TEXT NOT NULL, target TEXT NOT NULL, value_json TEXT NOT NULL, PRIMARY KEY(principal,target));";
+ principal TEXT NOT NULL, target TEXT NOT NULL, value_json TEXT NOT NULL, PRIMARY KEY(principal,target));
+CREATE TABLE IF NOT EXISTS update_policies (
+ engine_family TEXT PRIMARY KEY, automatic_updates INTEGER NOT NULL, active_digest TEXT,
+ previous_digest TEXT, last_checked_utc TEXT);
+CREATE TABLE IF NOT EXISTS profile_snapshots (
+ snapshot_id TEXT PRIMARY KEY, profile_id TEXT NOT NULL REFERENCES profiles(profile_id),
+ principal TEXT NOT NULL, manifest_path TEXT NOT NULL, created_at_utc TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS package_events (
+ id INTEGER PRIMARY KEY, kind TEXT NOT NULL, engine_family TEXT NOT NULL,
+ active_digest TEXT, emitted_at_utc TEXT NOT NULL);";
 
 impl Journal {
     pub fn open(path: &Path) -> Result<Self, CoreError> {
@@ -173,6 +191,85 @@ impl Journal {
                 Some(_) => Err(error(ErrorCode::AuthorizationDenied, "Profile access was denied.")),
                 None => Err(error(ErrorCode::InvalidConfiguration, "The profile is not registered.")),
             }
+        })
+    }
+
+    pub fn profiles(&self, owner: Option<&str>) -> Result<Vec<ProfileRecord>, CoreError> {
+        self.read(|db| {
+            let mut stmt = sql(db.prepare("SELECT profile_id, engine_family, canonical_data_dir, canonical_cache_dir, native_profile_format, owner_principal FROM profiles WHERE (?1 IS NULL OR owner_principal=?1) ORDER BY profile_id"))?;
+            let rows = sql(stmt.query_map([owner], profile_row))?;
+            sql(rows.collect())
+        })
+    }
+
+    pub fn record_profile_snapshot(
+        &self,
+        profile_id: &ProfileId,
+        principal: &str,
+        snapshot_id: &str,
+        manifest: &Path,
+    ) -> Result<(), CoreError> {
+        self.write(|tx| {
+            let count = sql(tx.execute("INSERT INTO profile_snapshots SELECT ?1,profile_id,owner_principal,?2,?3 FROM profiles WHERE profile_id=?4 AND owner_principal=?5", params![snapshot_id, path(manifest)?, now(), profile_id.as_str(), principal]))?;
+            if count != 1 { return Err(error(ErrorCode::AuthorizationDenied, "Profile access was denied.")); }
+            Ok(())
+        })
+    }
+
+    pub fn update_policy(
+        &self,
+        engine_family: EngineFamily,
+    ) -> Result<UpdatePolicyRecord, CoreError> {
+        Ok(self
+            .stored_update_policy(engine_family)?
+            .unwrap_or(UpdatePolicyRecord {
+                engine_family,
+                automatic_updates: true,
+                active_digest: None,
+                previous_digest: None,
+                last_checked_utc: None,
+            }))
+    }
+
+    pub(crate) fn stored_update_policy(
+        &self,
+        engine_family: EngineFamily,
+    ) -> Result<Option<UpdatePolicyRecord>, CoreError> {
+        self.read(|db| {
+            sql(db.query_row("SELECT automatic_updates,active_digest,previous_digest,last_checked_utc FROM update_policies WHERE engine_family=?1", [tag(&engine_family)?], |row| Ok(UpdatePolicyRecord {
+                engine_family,
+                automatic_updates: row.get(0)?,
+                active_digest: row.get::<_, Option<String>>(1)?.map(|value| value.parse()).transpose().map_err(conversion)?,
+                previous_digest: row.get::<_, Option<String>>(2)?.map(|value| value.parse()).transpose().map_err(conversion)?,
+                last_checked_utc: row.get(3)?,
+            })).optional())
+        })
+    }
+
+    pub fn upsert_update_policy(&self, record: &UpdatePolicyRecord) -> Result<(), CoreError> {
+        self.save_update_policy(record, None)
+    }
+
+    pub(crate) fn save_update_policy(
+        &self,
+        record: &UpdatePolicyRecord,
+        event: Option<&str>,
+    ) -> Result<(), CoreError> {
+        self.write(|tx| {
+            let engine = tag(&record.engine_family)?;
+            let active = record.active_digest.as_ref().map(PackageDigest::as_str);
+            sql(tx.execute("INSERT INTO update_policies VALUES (?1,?2,?3,?4,?5) ON CONFLICT(engine_family) DO UPDATE SET automatic_updates=excluded.automatic_updates,active_digest=excluded.active_digest,previous_digest=excluded.previous_digest,last_checked_utc=excluded.last_checked_utc", params![engine, record.automatic_updates, active, record.previous_digest.as_ref().map(PackageDigest::as_str), record.last_checked_utc]))?;
+            if let Some(kind) = event {
+                sql(tx.execute("INSERT INTO package_events (kind,engine_family,active_digest,emitted_at_utc) VALUES (?1,?2,?3,?4)", params![kind,engine, active, now()]))?;
+            }
+            Ok(())
+        })
+    }
+
+    pub(crate) fn recent_event_count(&self, principal: &str) -> Result<u64, CoreError> {
+        self.read(|db| {
+            let count = sql(db.query_row("SELECT COUNT(*) FROM events e JOIN sessions s ON e.session_id=s.session_id JOIN profiles p ON s.profile_id=p.profile_id WHERE p.owner_principal=?1", [principal], |row| row.get::<_, i64>(0)))?;
+            u64::try_from(count).map_err(|_| journal_error())
         })
     }
 
