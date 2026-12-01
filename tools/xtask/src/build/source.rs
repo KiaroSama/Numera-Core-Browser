@@ -137,6 +137,8 @@ pub fn apply_patch_series(
     let mut git = Command::new("git")
         .current_dir(source_dir)
         .args([
+            "-c",
+            "core.autocrlf=false",
             "--git-dir=.numera-no-git",
             "apply",
             "--whitespace=nowarn",
