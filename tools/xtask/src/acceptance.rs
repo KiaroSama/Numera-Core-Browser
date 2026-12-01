@@ -110,7 +110,10 @@ fn validate_record(record: &AcceptanceRecord) -> Result<(), &'static str> {
     }
     if !matches!(
         record.host.as_str(),
-        "windows_x86_64" | "linux_x86_64" | "windows_and_linux_x86_64"
+        "windows_x86_64"
+            | "linux_x86_64"
+            | "windows_and_linux_x86_64"
+            | "windows_and_linux_x86_64_and_arm64"
     ) {
         return Err("Invalid host.");
     }
