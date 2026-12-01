@@ -465,6 +465,24 @@ fn run_engine_build(
                         ));
                     }
                 }
+                if let Some(dawn_go) = std::env::var_os("NUMERA_CHROMIUM_DAWN_GO") {
+                    let dawn_golang = extract_dir.join("third_party/dawn/tools/golang");
+                    fs::create_dir_all(&dawn_golang).map_err(|err| {
+                        format!("failed to create Chromium Dawn golang directory: {err}")
+                    })?;
+                    let dawn_link = dawn_golang.join("linux-amd64");
+                    let link_status = Command::new("ln")
+                        .arg("-sfn")
+                        .arg(&dawn_go)
+                        .arg(&dawn_link)
+                        .status()
+                        .map_err(|err| format!("failed to symlink Dawn Go toolchain: {err}"))?;
+                    if !link_status.success() {
+                        return Err(format!(
+                            "failed to symlink Dawn Go toolchain: status {link_status}"
+                        ));
+                    }
+                }
             }
 
             let gn = if linux {

@@ -241,8 +241,8 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw 'Firefox source build or packaging failed.' }
           } finally { Pop-Location }
           $dist = Join-Path $source 'obj-numera/dist'
-          $packages = @(Get-ChildItem -LiteralPath $dist -File | Where-Object { $_.Name -match '^firefox-.*\.(zip|tar\.(xz|bz2|gz|zst))$' })
-          if ($packages.Count -ne 1) { throw 'Expected one Firefox runtime package.' }
+          $packages = @(Get-ChildItem -LiteralPath $dist -File | Where-Object { $_.Name -match '^firefox-[0-9]+(\.[0-9]+)*\.[A-Za-z-]+\.(linux-x86_64|win64)\.(zip|tar\.(xz|bz2|gz|zst))$' })
+          if ($packages.Count -ne 1) { throw "Expected one Firefox runtime package, found $($packages.Count): $(($packages.Name) -join ', ')" }
           $output = Join-Path $work 'dev-unsigned'
           New-Item -ItemType Directory -Path $output | Out-Null
           Copy-Item -LiteralPath $packages[0].FullName -Destination $output
