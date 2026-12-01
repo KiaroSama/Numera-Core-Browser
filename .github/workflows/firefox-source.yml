@@ -113,7 +113,7 @@ jobs:
             $sha512 = (Get-FileHash -LiteralPath $archive -Algorithm SHA512).Hash.ToLowerInvariant()
             if ($sha256 -cne $lock.tarball_sha256 -or $sha512 -cne $lock.tarball_sha512) { throw 'Mozilla source checksum mismatch.' }
             if ($IsWindows) {
-              $gitDir = Split-Path (Get-Command git.exe -CommandType Application -ErrorAction Stop).Source
+              $gitDir = Split-Path (Get-Command git.exe -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
               $tar = Join-Path (Split-Path $gitDir) 'usr/bin/tar.exe'
               if (-not (Test-Path -LiteralPath $tar -PathType Leaf)) { throw 'Git for Windows GNU tar is missing.' }
               $env:MSYS = 'winsymlinks:native'
@@ -137,7 +137,7 @@ jobs:
           $work = Join-Path $env:RUNNER_TEMP 'firefox-source'
           $source = Join-Path $work "firefox-$($lock.upstream_version)"
           $patchBin = if ($IsWindows) {
-            $gitDir = Split-Path (Get-Command git.exe -CommandType Application -ErrorAction Stop).Source
+            $gitDir = Split-Path (Get-Command git.exe -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
             $candidate = Join-Path (Split-Path $gitDir) 'usr/bin/patch.exe'
             if (Test-Path -LiteralPath $candidate) { $candidate } else { 'patch.exe' }
           } else { 'patch' }
