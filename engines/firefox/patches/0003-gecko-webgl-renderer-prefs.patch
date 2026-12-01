@@ -1,3 +1,5 @@
+diff --git a/dom/canvas/ClientWebGLContext.cpp b/dom/canvas/ClientWebGLContext.cpp
+index 8c6bc91..d8e2a5a 100644
 --- a/dom/canvas/ClientWebGLContext.cpp
 +++ b/dom/canvas/ClientWebGLContext.cpp
 @@ -21,6 +21,7 @@
@@ -8,31 +10,71 @@
  #include "mozilla/RandomNum.h"
  #include "mozilla/ResultVariant.h"
  #include "mozilla/ScopeExit.h"
-@@ -2499,6 +2500,13 @@
+@@ -2498,7 +2499,19 @@ void ClientWebGLContext::GetParameter(JSContext* cx, GLenum pname,
+   // -
  
    if (!debug) {
++    const auto GetNumeraStringPref = [](const char* aPrefName) -> Maybe<std::string> {
++      nsAutoCString value;
++      if (NS_SUCCEEDED(mozilla::Preferences::GetCString(aPrefName, value)) &&
++          !value.IsEmpty()) {
++        return Some(std::string(value.BeginReading(), value.Length()));
++      }
++      return Nothing();
++    };
++
      const auto GetUnmaskedRenderer = [&]() {
-+      nsAutoCString numeraRenderer;
-+      if (NS_SUCCEEDED(mozilla::Preferences::GetCString(
-+              "numera.identity.webgl.renderer", numeraRenderer)) &&
-+          !numeraRenderer.IsEmpty()) {
-+        return Some(std::string(numeraRenderer.BeginReading(),
-+                                numeraRenderer.Length()));
++      if (auto numera = GetNumeraStringPref("numera.identity.webgl.renderer")) {
++        return numera;
 +      }
        const auto prefLock = StaticPrefs::webgl_override_unmasked_renderer();
        if (!prefLock->IsEmpty()) {
          return Some(ToString(*prefLock));
-@@ -2507,6 +2515,13 @@
+@@ -2507,6 +2520,9 @@ void ClientWebGLContext::GetParameter(JSContext* cx, GLenum pname,
      };
  
      const auto GetUnmaskedVendor = [&]() {
-+      nsAutoCString numeraVendor;
-+      if (NS_SUCCEEDED(mozilla::Preferences::GetCString(
-+              "numera.identity.webgl.vendor", numeraVendor)) &&
-+          !numeraVendor.IsEmpty()) {
-+        return Some(std::string(numeraVendor.BeginReading(),
-+                                numeraVendor.Length()));
++      if (auto numera = GetNumeraStringPref("numera.identity.webgl.vendor")) {
++        return numera;
 +      }
        const auto prefLock = StaticPrefs::webgl_override_unmasked_vendor();
        if (!prefLock->IsEmpty()) {
          return Some(ToString(*prefLock));
+@@ -2569,6 +2585,9 @@ void ClientWebGLContext::GetParameter(JSContext* cx, GLenum pname,
+             if (ShouldResistFingerprinting(RFPTarget::WebGLRenderInfo) ||
+                 ShouldResistFingerprinting(RFPTarget::WebGLRendererConstant)) {
+               ret = Some("Mozilla"_ns);
++            } else if (auto numera =
++                           GetNumeraStringPref("numera.identity.webgl.renderer")) {
++              ret = numera;
+             } else {
+               ret = GetUnmaskedRenderer();
+               if (ret && StaticPrefs::webgl_sanitize_unmasked_renderer()) {
+@@ -2601,6 +2620,9 @@ void ClientWebGLContext::GetParameter(JSContext* cx, GLenum pname,
+             } else if (ShouldResistFingerprinting(
+                            RFPTarget::WebGLVendorConstant)) {
+               ret = Some("Mozilla"_ns);
++            } else if (auto numera =
++                           GetNumeraStringPref("numera.identity.webgl.vendor")) {
++              ret = numera;
+             } else {
+               ret = GetUnmaskedVendor();
+               if (ret &&
+diff --git a/modules/libpref/init/all.js b/modules/libpref/init/all.js
+index e4c8b49..274ac31 100644
+--- a/modules/libpref/init/all.js
++++ b/modules/libpref/init/all.js
+@@ -4258,3 +4258,13 @@ pref("general.smoothScroll", true, sticky);
+ #if defined(MOZ_ARTIFACT_BUILDS) && defined(XP_MACOSX)
+   pref("dom.ipc.processLaunch.useMacPlists", true);
+ #endif
++
++// Numera profile-scoped identity preference defaults (empty/sentinel = upstream behavior).
++pref("numera.identity.screen.width", 0);
++pref("numera.identity.screen.height", 0);
++pref("numera.identity.screen.availWidth", 0);
++pref("numera.identity.screen.availHeight", 0);
++pref("numera.identity.hardwareConcurrency", 0);
++pref("numera.identity.maxTouchPoints", -1);
++pref("numera.identity.webgl.vendor", "");
++pref("numera.identity.webgl.renderer", "");
