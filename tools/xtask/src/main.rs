@@ -373,7 +373,63 @@ fn run_engine_build(
                     preflight.blockers.join("; ")
                 ));
             }
-            let out_release = work_dir.join("out").join("Release");
+            let linux = target == BuildTarget::LinuxX8664;
+            if linux {
+                for (script, args) in [
+                    ("tools/clang/scripts/update.py", &[][..]),
+                    ("tools/rust/update_rust.py", &[][..]),
+                    (
+                        "build/linux/sysroot_scripts/install-sysroot.py",
+                        &["--arch=amd64"][..],
+                    ),
+                ] {
+                    if !extract_dir.join(script).is_file() {
+                        return Err(format!("Chromium is missing bootstrap script {script}"));
+                    }
+                    eprintln!("Provisioning Chromium toolchain: {script}");
+                    let status = Command::new("python3")
+                        .arg(script)
+                        .args(args)
+                        .current_dir(&extract_dir)
+                        .status()
+                        .map_err(|err| format!("failed to start {script}: {err}"))?;
+                    if !status.success() {
+                        return Err(format!("{script} failed with status {status}"));
+                    }
+                }
+                let node_dir = extract_dir.join("third_party/node/linux");
+                if !node_dir.join("node-linux-x64/bin/node").is_file() {
+                    fs::create_dir_all(&node_dir).map_err(|err| {
+                        format!("failed to create Chromium Node directory: {err}")
+                    })?;
+                    eprintln!("Provisioning pinned Chromium Node runtime");
+                    let status = Command::new("python3")
+                        .args(["-I", "-c", concat!(
+                            "import hashlib, io, tarfile, urllib.request\n",
+                            "url = 'https://storage.googleapis.com/chromium-nodejs/744e6926ffdd4a4fb2080ae2b9ce4575490261e7?generation=1767604834866657'\n",
+                            "with urllib.request.urlopen(url, timeout=120) as response:\n",
+                            "    data = response.read(53566971)\n",
+                            "if len(data) != 53566970 or hashlib.sha256(data).hexdigest() != 'bdea62a6857735d62165ec97242d79a693564c72d551890c4d009d2355abf14c':\n",
+                            "    raise SystemExit('Pinned Chromium Node artifact failed verification')\n",
+                            "with tarfile.open(fileobj=io.BytesIO(data), mode='r:gz') as archive:\n",
+                            "    archive.extractall(filter='data')\n",
+                        )])
+                        .current_dir(&node_dir)
+                        .status()
+                        .map_err(|err| format!("failed to start Chromium Node setup: {err}"))?;
+                    if !status.success() || !node_dir.join("node-linux-x64/bin/node").is_file() {
+                        return Err(format!(
+                            "Chromium Node setup did not produce the pinned executable ({status})"
+                        ));
+                    }
+                }
+            }
+            let output_root = if linux {
+                extract_dir.as_path()
+            } else {
+                work_dir
+            };
+            let out_release = output_root.join("out").join("Release");
             fs::create_dir_all(&out_release)
                 .map_err(|err| format!("failed to create {}: {err}", out_release.display()))?;
             let mut gn_lines = Vec::new();
@@ -391,7 +447,13 @@ fn run_engine_build(
             )
             .map_err(|err| format!("failed to write args.gn: {err}"))?;
 
-            let gn_status = Command::new("gn")
+            let gn = if linux {
+                std::env::var_os("NUMERA_CHROMIUM_GN").unwrap_or_else(|| "gn".into())
+            } else {
+                "gn".into()
+            };
+            eprintln!("Generating Chromium build files with GN");
+            let gn_status = Command::new(gn)
                 .arg("gen")
                 .arg(&out_release)
                 .current_dir(&extract_dir)
@@ -400,16 +462,26 @@ fn run_engine_build(
             if !gn_status.success() {
                 return Err(format!("gn gen failed with status {gn_status}"));
             }
-            let ninja_status = Command::new("ninja")
+            let ninja_target = if linux && stage_index == 1 && stage_index < cfg.checkpoint_stages {
+                "third_party/blink/renderer/platform/wtf:wtf"
+            } else {
+                "chrome"
+            };
+            eprintln!("Compiling Chromium target {ninja_target} with Ninja");
+            let mut ninja = Command::new(if linux { "/usr/bin/ninja" } else { "ninja" });
+            if linux {
+                ninja.args(["-j", "4"]);
+            }
+            let ninja_status = ninja
                 .arg("-C")
                 .arg(&out_release)
-                .arg("chrome")
+                .arg(ninja_target)
                 .current_dir(&extract_dir)
                 .status()
                 .map_err(|err| format!("failed to run ninja: {err}"))?;
             if !ninja_status.success() {
                 return Err(format!(
-                    "ninja chrome build failed with status {ninja_status}"
+                    "ninja {ninja_target} build failed with status {ninja_status}"
                 ));
             }
 

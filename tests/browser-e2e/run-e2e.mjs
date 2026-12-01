@@ -61,6 +61,39 @@ function fingerprint(text) {
   return data;
 }
 
+const patchDisplay = {
+  screenWidth: 1600,
+  screenHeight: 900,
+  webglVendor: 'Numera Verified Vendor',
+  webglRenderer: 'Numera Verified Renderer',
+};
+
+function assertPatchValues(probe, expected) {
+  for (const [key, value] of Object.entries(expected)) assert.equal(probe[key], value, key);
+}
+
+async function blinkPatchProbe(executablePath, fixtures) {
+  const browser = await chromium.launch({
+    executablePath, chromiumSandbox: true, timeout,
+    env: { ...process.env,
+      NUMERA_SCREEN_WIDTH: String(patchDisplay.screenWidth),
+      NUMERA_SCREEN_HEIGHT: String(patchDisplay.screenHeight),
+      NUMERA_WEBGL_VENDOR: patchDisplay.webglVendor,
+      NUMERA_WEBGL_RENDERER: patchDisplay.webglRenderer,
+    },
+  });
+  try {
+    const page = await browser.newPage({ viewport: null });
+    page.setDefaultTimeout(timeout);
+    assert.equal((await page.goto(`${fixtures.origin}/fingerprint`)).status(), 200);
+    const probe = fingerprint(await page.locator('#probe-json').innerText());
+    assertPatchValues(probe, patchDisplay);
+    return { fingerprint: probe };
+  } finally {
+    await browser.close();
+  }
+}
+
 async function playwright(executablePath, fixtures) {
   const browser = await chromium.launch({ executablePath, chromiumSandbox: true, timeout });
   try {
@@ -135,7 +168,7 @@ async function findDriver(name) {
   return undefined;
 }
 
-async function seleniumProbe(engine, executablePath, fixtures) {
+async function seleniumProbe(engine, executablePath, fixtures, firefoxPreferences) {
   const driverName = engine === 'chromium' ? 'chromedriver' : 'geckodriver';
   const path = await findDriver(driverName);
   if (!path) return { status: 'SKIPPED_MISSING_DRIVER', reason: `${driverName} is not installed in the runner's driver locations or on PATH.` };
@@ -152,7 +185,11 @@ async function seleniumProbe(engine, executablePath, fixtures) {
     builder.setChromeOptions(new chrome.Options().setChromeBinaryPath(executablePath).addArguments('--headless'));
     builder.setChromeService(new chrome.ServiceBuilder(path));
   } else {
-    builder.setFirefoxOptions(new firefox.Options().setBinary(executablePath).addArguments('--headless'));
+    const browserOptions = new firefox.Options().setBinary(executablePath).addArguments('--headless');
+    for (const [key, value] of Object.entries(firefoxPreferences ?? {})) {
+      browserOptions.setPreference(key, value);
+    }
+    builder.setFirefoxOptions(browserOptions);
     builder.setFirefoxService(new firefox.ServiceBuilder(path));
   }
   const driver = await builder.build();
@@ -166,6 +203,23 @@ async function seleniumProbe(engine, executablePath, fixtures) {
   } finally {
     await driver.quit();
   }
+}
+
+async function geckoPatchProbe(executablePath, fixtures) {
+  const expected = { ...patchDisplay, hardwareConcurrency: 8, maxTouchPoints: 2 };
+  const result = await seleniumProbe('firefox', executablePath, fixtures, {
+    'numera.identity.screen.width': expected.screenWidth,
+    'numera.identity.screen.height': expected.screenHeight,
+    'numera.identity.screen.availWidth': 1600,
+    'numera.identity.screen.availHeight': 860,
+    'numera.identity.hardwareConcurrency': expected.hardwareConcurrency,
+    'numera.identity.maxTouchPoints': expected.maxTouchPoints,
+    'numera.identity.webgl.vendor': expected.webglVendor,
+    'numera.identity.webgl.renderer': expected.webglRenderer,
+  });
+  assert(result.fingerprint, result.reason ?? 'Firefox patch probe did not produce a fingerprint.');
+  assertPatchValues(result.fingerprint, expected);
+  return result;
 }
 
 async function daemonProbe(config, binary, fixtures) {
@@ -269,15 +323,23 @@ async function main() {
     try {
       const chromeBin = report.binaries.chromium?.binary_path;
       const firefoxBin = report.binaries.firefox?.binary_path;
+      const chromiumOrigin = report.binaries.chromium?.binary_origin;
+      const firefoxOrigin = report.binaries.firefox?.binary_origin;
       if (chromeBin) {
         await run('playwright_cdp', 'chromium', () => playwright(chromeBin, fixtures));
         await run('puppeteer_cdp', 'chromium', () => puppeteerProbe('chromium', chromeBin, fixtures));
         await run('http_proxy_routing', 'chromium', () => proxyProbe(chromeBin, fixtures));
         await run('selenium_webdriver', 'chromium', () => seleniumProbe('chromium', chromeBin, fixtures));
+        if (chromiumOrigin === 'source_compiled_numera') {
+          await run('blink_cpp_patches', 'chromium', () => blinkPatchProbe(chromeBin, fixtures));
+        }
       }
       if (firefoxBin) {
         await run('puppeteer_bidi', 'firefox', () => puppeteerProbe('firefox', firefoxBin, fixtures));
         await run('selenium_webdriver', 'firefox', () => seleniumProbe('firefox', firefoxBin, fixtures));
+        if (firefoxOrigin === 'source_compiled_numera') {
+          await run('gecko_cpp_patches', 'firefox', () => geckoPatchProbe(firefoxBin, fixtures));
+        }
       }
       if (config['daemon-bin']) await run('ncb2_session_lifecycle', 'chromium', () => daemonProbe(config, report.binaries.chromium, fixtures));
     } finally {
