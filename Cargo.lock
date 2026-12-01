@@ -5017,6 +5017,7 @@ dependencies = [
  "core-contracts",
  "core-domain",
  "core-identity",
+ "core-updater",
  "hex",
  "jiff",
  "serde",
@@ -5024,6 +5025,7 @@ dependencies = [
  "sha2",
  "tempfile",
  "toml",
+ "zeroize",
 ]
 
 [[package]]

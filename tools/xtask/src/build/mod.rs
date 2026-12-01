@@ -344,7 +344,7 @@ fn validate_patches(root: &Path, series: &PatchSeries) -> Result<(), String> {
     Ok(())
 }
 
-fn read_repo_file(root: &Path, path: &str) -> Result<Vec<u8>, String> {
+pub(super) fn read_repo_file(root: &Path, path: &str) -> Result<Vec<u8>, String> {
     if path.contains(['\\', ':']) || path.split('/').any(|part| matches!(part, "" | "." | "..")) {
         return Err(format!("Invalid repository-relative path: {path}"));
     }

@@ -1,0 +1,67 @@
+--- a/third_party/blink/renderer/core/frame/screen.cc
++++ b/third_party/blink/renderer/core/frame/screen.cc
+@@ -28,6 +28,10 @@
+ 
+ #include "third_party/blink/renderer/core/frame/screen.h"
+ 
++#include <charconv>
++#include <cstdlib>
++#include <string_view>
++
+ #include "base/numerics/safe_conversions.h"
+ #include "services/network/public/mojom/permissions_policy/permissions_policy_feature.mojom-blink.h"
+ #include "third_party/blink/renderer/core/dom/document.h"
+@@ -41,6 +45,24 @@
+ 
+ namespace blink {
+ 
++namespace {
++
++int ReadPositiveScreenOverride(const char* key) {
++  const char* raw = std::getenv(key);
++  if (!raw || !*raw) {
++    return 0;
++  }
++  const std::string_view text(raw);
++  int value = 0;
++  const auto result = std::from_chars(text.data(), text.data() + text.size(), value);
++  return result.ec == std::errc{} && result.ptr == text.data() + text.size() &&
++                 value > 0
++             ? value
++             : 0;
++}
++
++}  // namespace
++
+ Screen::Screen(LocalDOMWindow* window, int64_t display_id)
+     : ExecutionContextClient(window), display_id_(display_id) {}
+ 
+@@ -90,12 +112,18 @@
+ int Screen::height() const {
+   if (!DomWindow())
+     return 0;
++  if (const int value = ReadPositiveScreenOverride("NUMERA_SCREEN_HEIGHT")) {
++    return value;
++  }
+   return GetRect(/*available=*/false).height();
+ }
+ 
+ int Screen::width() const {
+   if (!DomWindow())
+     return 0;
++  if (const int value = ReadPositiveScreenOverride("NUMERA_SCREEN_WIDTH")) {
++    return value;
++  }
+   return GetRect(/*available=*/false).width();
+ }
+ 
+@@ -108,6 +136,9 @@
+ 
+   if (!DomWindow()) {
+     return unknown_color_depth;
++  }
++  if (const int value = ReadPositiveScreenOverride("NUMERA_SCREEN_COLOR_DEPTH")) {
++    return static_cast<unsigned>(value);
+   }
+   return GetScreenInfo().depth == 0
+              ? unknown_color_depth

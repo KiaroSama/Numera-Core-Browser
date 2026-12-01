@@ -2,7 +2,7 @@
 
 use std::{
     fs::{self, File},
-    io::{Read, Seek},
+    io::{Read, Seek, Write},
     path::{Path, PathBuf},
     process::{Command, Stdio},
 };
@@ -10,7 +10,7 @@ use std::{
 use serde::Serialize;
 use sha2::{Digest, Sha256, Sha512};
 
-use super::{TargetSourcePin, lower_hex};
+use super::{PatchSeries, TargetSourcePin, lower_hex, read_repo_file};
 
 #[derive(Debug, PartialEq, Eq, Serialize)]
 pub struct TarballDigests {
@@ -105,6 +105,65 @@ fn extract_archive(pin: &TargetSourcePin, archive: File, dest: &Path) -> Result<
     Ok(())
 }
 
+pub fn apply_patch_series(
+    repo_root: &Path,
+    source_dir: &Path,
+    series: &PatchSeries,
+) -> Result<usize, String> {
+    if series.entries.is_empty() {
+        return Ok(0);
+    }
+    let root = repo_root
+        .canonicalize()
+        .map_err(|error| error.to_string())?;
+    let mut verified = Vec::new();
+    for entry in &series.entries {
+        let bytes = read_repo_file(&root, &entry.path)?;
+        if hex::encode(Sha256::digest(&bytes)) != entry.sha256 {
+            return Err(format!(
+                "Patch {} does not match its SHA-256 digest.",
+                entry.id
+            ));
+        }
+        if !bytes.ends_with(
+            b"
+",
+        ) {
+            return Err(format!("Patch {} lacks a final LF.", entry.id));
+        }
+        verified.extend_from_slice(&bytes);
+    }
+    // Submit the verified bytes in one invocation. Git checks all hunks before writing.
+    let mut git = Command::new("git")
+        .current_dir(source_dir)
+        .args([
+            "--git-dir=.numera-no-git",
+            "apply",
+            "--whitespace=nowarn",
+            "-",
+        ])
+        .stdin(Stdio::piped())
+        .spawn()
+        .map_err(|error| format!("Cannot start Git to apply Chromium patches: {error}"))?;
+    let written = git
+        .stdin
+        .take()
+        .ok_or_else(|| "Git patch stdin is unavailable.".to_owned())
+        .and_then(|mut stdin| {
+            stdin
+                .write_all(&verified)
+                .map_err(|error| error.to_string())
+        });
+    let status = git
+        .wait()
+        .map_err(|error| format!("Cannot wait for Git patch application: {error}"))?;
+    written?;
+    if !status.success() {
+        return Err(format!("Chromium patch application failed ({status})."));
+    }
+    Ok(series.entries.len())
+}
+
 pub fn verify_tarball_digests(
     path: &Path,
     expected_sha256: &str,
@@ -170,6 +229,54 @@ mod tests {
         "ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a",
         "2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f"
     );
+
+    #[test]
+    fn applies_verified_patch_and_rejects_digest_mismatch() -> Result<(), Box<dyn std::error::Error>>
+    {
+        let repo = tempfile::tempdir()?;
+        let source = tempfile::tempdir()?;
+        let patch = b"--- a/example.cc
++++ b/example.cc
+@@ -1 +1 @@
+-before
++after
+";
+        fs::write(repo.path().join("fixture.patch"), patch)?;
+        let file = source.path().join("example.cc");
+        fs::write(
+            &file, "before
+",
+        )?;
+        let mut series = PatchSeries {
+            schema_version: 1,
+            engine_family: core_domain::EngineFamily::Chromium,
+            entries: vec![crate::build::PatchEntry {
+                id: "fixture".into(),
+                path: "fixture.patch".into(),
+                sha256: "0".repeat(64),
+                upstream_version: "158.0.8127.88".into(),
+                license: "BSD-3-Clause".into(),
+                rationale: "Checks patch integrity.".into(),
+                affected_surface: "example.cc".into(),
+                regression_fixture: "example.cc".into(),
+                rebase_condition: "When the fixture changes.".into(),
+            }],
+        };
+        assert!(apply_patch_series(repo.path(), source.path(), &series).is_err());
+        assert_eq!(
+            fs::read_to_string(&file)?,
+            "before
+"
+        );
+        series.entries[0].sha256 = hex::encode(Sha256::digest(patch));
+        assert_eq!(apply_patch_series(repo.path(), source.path(), &series)?, 1);
+        assert_eq!(
+            fs::read_to_string(file)?,
+            "after
+"
+        );
+        Ok(())
+    }
 
     #[test]
     fn extracts_only_the_verified_source_tree() -> Result<(), Box<dyn std::error::Error>> {

@@ -1,5 +1,50 @@
 {
   "schema_version": 1,
   "engine_family": "chromium",
-  "entries": []
+  "entries": [
+    {
+      "id": "blink-navigator-ua-worker-parity",
+      "rationale": "Allows the shared window and worker NavigatorUAData path to use optional profile platform, model, and mobile values. Does not change request headers.",
+      "upstream_version": "158.0.8127.88,159.0.8154.34",
+      "license": "BSD-3-Clause",
+      "affected_surface": "third_party/blink/renderer/core/frame/navigator_ua.cc",
+      "regression_fixture": "tests/fixtures/identity/desktop-macos-on-linux.json",
+      "rebase_condition": "Rebase on every Chromium milestone update in engines/chromium/lock.json or retire once upstream exposes unified worker-scoped UA and locale configuration.",
+      "path": "engines/chromium/patches/0001-blink-navigator-ua-worker-parity.patch",
+      "sha256": "06b909327936d1d899b82115f4c58ef84a216418ae7d1318e4c3644c9989b316"
+    },
+    {
+      "id": "blink-screen-viewport-coherence",
+      "rationale": "Allows positive integer screen width, height, and color-depth overrides in attached windows. Does not change layout viewport or devicePixelRatio.",
+      "upstream_version": "158.0.8127.88,159.0.8154.34",
+      "license": "BSD-3-Clause",
+      "affected_surface": "third_party/blink/renderer/core/frame/screen.cc",
+      "regression_fixture": "tests/fixtures/identity/desktop-windows-coherent.json",
+      "rebase_condition": "Rebase on every Chromium milestone update or retire when upstream exposes coherent screen-metric policy hooks.",
+      "path": "engines/chromium/patches/0002-blink-screen-viewport-coherence.patch",
+      "sha256": "cb668530420e93bb3bb8d69bc3e99ae25d37a55f0f5ab3f0a110088432764b67"
+    },
+    {
+      "id": "blink-webgl-vendor-renderer-override",
+      "rationale": "Overrides debug renderer strings only when the extension is enabled. Context creation, rendering, and acceleration are unchanged.",
+      "upstream_version": "158.0.8127.88,159.0.8154.34",
+      "license": "BSD-3-Clause",
+      "affected_surface": "third_party/blink/renderer/modules/webgl/webgl_rendering_context_base.cc",
+      "regression_fixture": "tests/fixtures/identity/desktop-windows-coherent.json",
+      "rebase_condition": "Rebase on every Chromium milestone update or retire when upstream exposes coherent screen-metric policy hooks.",
+      "path": "engines/chromium/patches/0003-blink-webgl-vendor-renderer-override.patch",
+      "sha256": "e5319aec7e1196027a2a36529af6b4baec3b80712f7c16d94a02751def4c97eb"
+    },
+    {
+      "id": "gpu-backend-truthful-telemetry",
+      "rationale": "Emits the observed GL renderer at verbose log level without inferring hardware or changing GPU selection.",
+      "upstream_version": "158.0.8127.88,159.0.8154.34",
+      "license": "BSD-3-Clause",
+      "affected_surface": "content/browser/gpu/gpu_data_manager_impl_private.cc",
+      "regression_fixture": "tests/fixtures/identity/desktop-windows-coherent.json",
+      "rebase_condition": "Rebase when Chromium GpuDataManager telemetry structs change.",
+      "path": "engines/chromium/patches/0004-gpu-backend-truthful-telemetry.patch",
+      "sha256": "7b6065b4b06fe1e04a07dbadc4ae31a74b7562b15ce24d22bd8f670bd027e243"
+    }
+  ]
 }

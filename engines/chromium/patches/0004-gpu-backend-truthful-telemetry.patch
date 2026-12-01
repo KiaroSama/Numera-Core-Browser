@@ -1,0 +1,18 @@
+--- a/content/browser/gpu/gpu_data_manager_impl_private.cc
++++ b/content/browser/gpu/gpu_data_manager_impl_private.cc
+@@ -30,6 +30,7 @@
+ #include "base/files/file_util.h"
+ #include "base/functional/bind.h"
+ #include "base/functional/callback_helpers.h"
++#include "base/logging.h"
+ #include "base/metrics/field_trial.h"
+ #include "base/metrics/histogram_functions.h"
+ #include "base/metrics/histogram_macros.h"
+@@ -908,6 +909,7 @@
+ void GpuDataManagerImplPrivate::UpdateGpuInfo(
+     const gpu::GPUInfo& gpu_info,
+     const std::optional<gpu::GPUInfo>& gpu_info_for_hardware_gpu) {
++  VLOG(1) << "Numera GPU observation: renderer=" << gpu_info.gl_renderer;
+ #if BUILDFLAG(IS_WIN)
+   // If GPU process crashes and launches again, GPUInfo will be sent back from
+   // the new GPU process again, and may overwrite the DX12, Vulkan, info we

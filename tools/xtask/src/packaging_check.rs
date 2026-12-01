@@ -24,7 +24,16 @@ pub fn verify_packaging_and_theme_contracts(root: &Path) -> Result<Vec<String>, 
         "packaging/windows/numera-core.wxs",
         &["Scope=\"perUser\"", "numera-core.ico", "uninstall.exe"],
     )?;
-    require_text(root, "packaging/windows/package-windows.ps1", &[])?;
+    require_text(
+        root,
+        "packaging/windows/package-windows.ps1",
+        &[
+            "[ValidateSet('x64', 'arm64')]",
+            "-arch $Arch",
+            "windows_x86_64",
+            "windows_aarch64",
+        ],
+    )?;
     let desktop_path = "packaging/linux/numera-core.desktop";
     let desktop = read_text(root, desktop_path)?;
     for entry in ["Icon=numera-core", "Exec=numera-core-gui"] {
@@ -32,7 +41,16 @@ pub fn verify_packaging_and_theme_contracts(root: &Path) -> Result<Vec<String>, 
             return Err(format!("{desktop_path} is missing {entry}"));
         }
     }
-    require_text(root, "packaging/linux/package-linux.sh", &[])?;
+    require_text(
+        root,
+        "packaging/linux/package-linux.sh",
+        &[
+            "--arch)",
+            "x86_64) deb_arch=amd64",
+            "aarch64) deb_arch=arm64",
+            "numera-core-cli-linux-${arch}.tar.gz",
+        ],
+    )?;
     require_text(root, "docs/media-and-extensions.md", &[])?;
 
     let theme_path = "contracts/ncb-2/theme-tokens-v1.json";

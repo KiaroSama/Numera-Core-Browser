@@ -11,7 +11,7 @@
 [![Latest tag](https://img.shields.io/github/v/tag/KiaroSama/Numera-Core-Browser?style=flat-square&label=Tag&color=0284c7)](#releases-and-tags)
 [![Workspace tests](https://img.shields.io/badge/Tests-16%20crates%20%7C%20Windows%20%26%20Linux-4338ca?style=flat-square)](#build-and-test)
 [![Rust 1.100.1](https://img.shields.io/badge/Rust-1.100.1-8b5cf6?style=flat-square)](rust-toolchain.toml)
-[![Platform support](https://img.shields.io/badge/Platform-Windows%20x64%20%7C%20Linux%20x64-0891b2?style=flat-square)](#platform-support)
+[![Platform support](https://img.shields.io/badge/Platform-Windows%20x64%2Farm64%20%7C%20Linux%20x64%2Farm64-0891b2?style=flat-square)](#platform-support)
 [![Install options](https://img.shields.io/badge/Install-MSI%20%7C%20DEB%20%7C%20CLI-059669?style=flat-square)](#releases-and-tags)
 [![NCB-2 revision 1](https://img.shields.io/badge/Contract-NCB--2%20rev%201-7e22ce?style=flat-square)](contracts/ncb-2/PROTOCOL.md)
 [![Repository size](https://img.shields.io/github/repo-size/KiaroSama/Numera-Core-Browser?style=flat-square&color=ca8a04)](#workspace-layout)
@@ -24,11 +24,11 @@
 
 Numera Core Browser is a Rust control plane for Chromium and Firefox sessions. Phases G01 through G12 cover the NCB-2 contract, the local daemon and per-profile workers, and two standalone clients: the headless `numera-core` CLI and the `numera-core-gui` desktop launcher. The project keeps Chromium and Firefox profile data separate. It includes a signature-verified updater, native packaging scripts, and a device catalog for desktop-based mobile simulation.
 
-The [tagged release workflow](#releases-and-tags) builds the control plane on GitHub Actions and signs release artifacts in the protected `numera-signing` environment. The engine workflows have verified pinned source archives only. Source-built Chromium and Firefox binaries and matched engine benchmarks are still pending.
-
 ## Platform support
 
-The workspace targets Windows x64 and Linux x64. Use PowerShell 7 (`pwsh`) on Windows or a POSIX shell on Linux. Install Rust through `rustup`; [the toolchain file](rust-toolchain.toml) pins Rust 1.100.1 with `rustfmt` and `clippy`. Linux builds of `apps/core-gui` require `libxkbcommon-dev`. Headless `core-cli` has zero GUI or display dependencies and runs without a display server, an installed browser, Python, or Node.js.
+The control-plane release matrix covers Windows x64 (`windows-x64`), Windows arm64 (`windows-arm64`), Linux x64 (`linux-x64`), and Linux arm64 (`linux-arm64`). All four targets are 64-bit. The matrix excludes 32-bit systems and macOS.
+
+Use PowerShell 7 (`pwsh`) on Windows or a POSIX shell on Linux. Install Rust through `rustup`; [the toolchain file](rust-toolchain.toml) pins Rust 1.100.1 with `rustfmt` and `clippy`. Linux builds of `apps/core-gui` require `libxkbcommon-dev`. The headless `core-cli` runs without a display server, an installed browser, Python, or Node.js.
 
 ## Architecture
 
@@ -108,11 +108,17 @@ Each record has a UTC timestamp, a level (`DEBUG`, `INFO`, `WARNING`, or `ERROR`
 
 ## Releases and tags
 
-The [Chromium source workflow](.github/workflows/chromium-source.yml) uses `acquire-and-verify` to check SHA-256 and SHA-512 for the pinned upstream archives: Chromium `159.0.8154.34` for Windows and `158.0.8127.88` for Linux. The [Firefox source workflow](.github/workflows/firefox-source.yml) uses `source_verify` to check both digests for Firefox `161.0` on Windows and Linux. See the [acceptance report](docs/acceptance/report.md) for run results and any platform gaps.
+Tags matching `v*.*.*` trigger the [release workflow](.github/workflows/release-acceptance.yml) for all four [control-plane targets](#platform-support). GitHub Actions builds `numera-core`, `numera-core-daemon`, `numera-core-engine-host`, `numera-core-gui`, and Windows `uninstall.exe`. Windows packages come as MSI and ZIP files; Linux packages come as DEB files and CLI tarballs.
 
-Tags matching `v*.*.*` trigger the [release workflow](.github/workflows/release-acceptance.yml). GitHub Actions builds the control-plane binaries and packages: `numera-core`, `numera-core-daemon`, `numera-core-engine-host`, `numera-core-gui`, Windows `uninstall.exe`, Windows MSI and ZIP, and Linux CLI tarball and DEB. The protected `numera-signing` job signs Windows executables and MSI packages with SHA-256 Authenticode and RFC 3161 timestamps. It verifies signatures before publishing, and produces detached CMS `.sig` files, `sha256sums.txt`, `publisher.cer`, `publisher.json`, and GitHub build provenance attestations. See [signing and verification](docs/SIGNING.md) and the [publisher metadata](docs/signing/publisher.json). This workflow does not establish that a signed release has already shipped.
+In the protected `numera-signing` environment, GitHub Actions signs the Windows executables and MSI installers for both architectures with SHA-256 Authenticode and DigiCert RFC 3161 timestamps. The release workflow verifies signatures before publishing and produces detached CMS `.sig` files, `sha256sums.txt`, `publisher.cer`, `publisher.json`, and GitHub build provenance attestations.
 
-Source-built Chromium and Firefox binaries and matched engine benchmarks are still pending. See [Git tags](https://github.com/KiaroSama/Numera-Core-Browser/tags) for versioned source and [GitHub Releases](https://github.com/KiaroSama/Numera-Core-Browser/releases) for published packages.
+The signing job also produces Ed25519-signed TUF `v1.0.37` repository metadata: `tuf-root.json`, `tuf-targets.json`, `tuf-snapshot.json`, and `tuf-timestamp.json`. Verify it with `xtask tuf-verify` and the tracked trust root at [docs/signing/tuf-root.json](docs/signing/tuf-root.json). The [signing guide](docs/SIGNING.md) covers both package signatures and TUF verification.
+
+The [Chromium source workflow](.github/workflows/chromium-source.yml) uses `acquire-and-verify` to check SHA-256 and SHA-512 for Chromium `159.0.8154.34` on Windows and `158.0.8127.88` on Linux. The [Firefox source workflow](.github/workflows/firefox-source.yml) uses `source_verify` to check both digests for Firefox `161.0` on Windows and Linux. The source workflows check the [Chromium](engines/chromium/patches/) and [Firefox](engines/firefox/patches/) C++ anti-fingerprint patch series against the pinned upstream source before compilation.
+
+The [browser E2E workflow](.github/workflows/browser-e2e.yml) is for live browser automation and raw benchmarks against matched upstream binaries. See the [acceptance report](docs/acceptance/report.md) for the latest verified status of the release, patch checks, compiled engines, automation, and benchmarks. A verified source archive does not mean an engine binary has shipped.
+
+See [Git tags](https://github.com/KiaroSama/Numera-Core-Browser/tags) for versioned source and [GitHub Releases](https://github.com/KiaroSama/Numera-Core-Browser/releases) for published packages.
 
 ## Author
 

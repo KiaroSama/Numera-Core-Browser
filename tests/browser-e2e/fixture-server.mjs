@@ -1,0 +1,132 @@
+import { once } from 'node:events';
+import { createServer, request } from 'node:http';
+import { connect } from 'node:net';
+
+const host = '127.0.0.1';
+export const attachment = 'Numera fixture download\n';
+const main = `<!doctype html><meta charset="utf-8"><title>Numera E2E fixture</title>
+<h1>Numera E2E fixture</h1>
+<form><label>Message <input name="message"></label><button>Submit</button></form>
+<output id="submitted"></output><iframe title="Outer fixture" src="/frame"></iframe>
+<a href="/download">Download fixture</a>
+<script>document.querySelector('form').onsubmit = (event) => {
+  event.preventDefault();
+  document.querySelector('#submitted').textContent = new FormData(event.target).get('message');
+};</script>`;
+const fingerprint = `<!doctype html><meta charset="utf-8"><title>Fixture fingerprint</title>
+<pre id="probe-json"></pre><script>
+const canvas = document.createElement('canvas');
+const context = canvas.getContext('2d');
+context.fillStyle = '#13579b';
+context.fillRect(1, 2, 40, 30);
+context.fillText('Numera', 4, 12);
+let hash = 2166136261;
+for (const byte of context.getImageData(0, 0, 48, 32).data) hash = Math.imul(hash ^ byte, 16777619);
+const webgl = document.createElement('canvas').getContext('webgl');
+const debug = webgl?.getExtension('WEBGL_debug_renderer_info');
+document.querySelector('#probe-json').textContent = JSON.stringify({
+  userAgent: navigator.userAgent, platform: navigator.platform,
+  hardwareConcurrency: navigator.hardwareConcurrency, maxTouchPoints: navigator.maxTouchPoints,
+  screenWidth: screen.width, screenHeight: screen.height,
+  webglVendor: webgl?.getParameter(debug?.UNMASKED_VENDOR_WEBGL ?? webgl.VENDOR) ?? null,
+  webglRenderer: webgl?.getParameter(debug?.UNMASKED_RENDERER_WEBGL ?? webgl.RENDERER) ?? null,
+  canvasHash: (hash >>> 0).toString(16).padStart(8, '0'),
+});</script>`;
+
+async function listen(server) {
+  server.listen(0, host);
+  await once(server, 'listening');
+  return server.address().port;
+}
+
+function close(server) {
+  return new Promise((resolve) => {
+    server.close(resolve);
+    server.closeAllConnections();
+  });
+}
+
+export async function startFixtures() {
+  let visits = 0;
+  let directHits = 0;
+  let proxyHits = 0;
+  let tunneledPageHits = 0;
+  const tunnelPorts = new Set();
+  const server = createServer((req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    switch (req.url) {
+      case '/': visits += 1; res.end(main); break;
+      case '/frame': res.end('<p>Fixture frame</p><iframe title="Inner fixture" src="/frame?inner"></iframe>'); break;
+      case '/frame?inner': res.end('<p id="inner">Nested fixture frame</p>'); break;
+      case '/download':
+        res.setHeader('Content-Type', 'application/octet-stream');
+        res.setHeader('Content-Disposition', 'attachment; filename="numera-fixture.txt"');
+        res.end(attachment);
+        break;
+      case '/fingerprint': res.end(fingerprint); break;
+      case '/proxy':
+        if (tunnelPorts.has(req.socket.remotePort)) tunneledPageHits += 1;
+        else if (req.headers['x-numera-fixture-proxy'] !== 'yes') directHits += 1;
+        res.end('Numera proxy fixture');
+        break;
+      default: res.writeHead(404).end();
+    }
+  });
+  const port = await listen(server);
+  const authority = `${host}:${port}`;
+  const tunnels = new Set();
+  const proxy = createServer((req, res) => {
+    if (req.method !== 'GET' || req.url !== `http://${authority}/proxy`) {
+      res.writeHead(403).end();
+      return;
+    }
+    proxyHits += 1;
+    const upstream = request(`http://${authority}/proxy`, {
+      headers: { 'x-numera-fixture-proxy': 'yes' }, timeout: 5000,
+    }, (answer) => {
+      res.writeHead(answer.statusCode, answer.headers);
+      answer.pipe(res);
+    });
+    upstream.on('timeout', () => upstream.destroy());
+    upstream.on('error', () => res.writeHead(502).end());
+    upstream.end();
+  });
+  proxy.on('connect', (req, downstream, head) => {
+    downstream.on('error', () => downstream.destroy());
+    if (req.url !== authority) {
+      downstream.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
+      return;
+    }
+    const upstream = connect(port, host);
+    tunnels.add(downstream);
+    downstream.once('close', () => { tunnels.delete(downstream); upstream.destroy(); });
+    let tunnelPort;
+    upstream.once('close', () => { tunnelPorts.delete(tunnelPort); downstream.destroy(); });
+    upstream.once('error', () => downstream.destroy());
+    upstream.once('connect', () => {
+      tunnelPort = upstream.localPort;
+      tunnelPorts.add(tunnelPort);
+      downstream.write('HTTP/1.1 200 Connection Established\r\n\r\n');
+      if (head.length) upstream.write(head);
+      downstream.pipe(upstream).pipe(downstream);
+    });
+  });
+  let proxyPort;
+  try {
+    proxyPort = await listen(proxy);
+  } catch (error) {
+    await close(server);
+    throw error;
+  }
+  return {
+    origin: `http://${authority}`,
+    proxy: `http://${host}:${proxyPort}`,
+    mainVisits: () => visits,
+    proxyCounts: () => ({ proxyHits, tunneledPageHits, directHits }),
+    close: async () => {
+      for (const tunnel of tunnels) tunnel.destroy();
+      await Promise.all([close(proxy), close(server)]);
+    },
+  };
+}

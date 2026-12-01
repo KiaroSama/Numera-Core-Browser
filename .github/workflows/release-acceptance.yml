@@ -20,7 +20,13 @@ permissions:
 
 jobs:
   build-windows:
-    runs-on: windows-latest
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: windows-latest, arch: x64, rust_host: x86_64-pc-windows-msvc }
+          - { runner: windows-11-arm, arch: arm64, rust_host: aarch64-pc-windows-msvc }
     timeout-minutes: 45
     permissions:
       contents: read
@@ -29,8 +35,6 @@ jobs:
     defaults:
       run:
         shell: pwsh
-    outputs:
-      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -43,7 +47,7 @@ jobs:
           "channel=$($pin[0].Matches[0].Groups[1].Value)" >> $env:GITHUB_OUTPUT
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
         with:
-          toolchain: ${{ steps.rust.outputs.channel }}
+          toolchain: ${{ steps.rust.outputs.channel }}-${{ matrix.rust_host }}
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           save-if: false
@@ -61,25 +65,35 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           (Join-Path $env:USERPROFILE '.dotnet/tools') >> $env:GITHUB_PATH
       - name: Build Windows binaries
-        run: cargo build --release --locked -p core-cli --bin numera-core -p core-daemon --bin numera-core-daemon -p core-engine-host --bin numera-core-engine-host -p core-gui --bin numera-core-gui -p core-uninstaller --bin uninstall
+        env:
+          RUSTUP_TOOLCHAIN: ${{ steps.rust.outputs.channel }}-${{ matrix.rust_host }}
+        run: |
+          if ((rustc -vV) -cnotcontains "host: ${{ matrix.rust_host }}") { throw "Unexpected Rust host toolchain." }
+          cargo build --release --locked -p core-cli --bin numera-core -p core-daemon --bin numera-core-daemon -p core-engine-host --bin numera-core-engine-host -p core-gui --bin numera-core-gui -p core-uninstaller --bin uninstall
       - name: Package Windows binaries
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          pwsh -NoProfile -File packaging/windows/package-windows.ps1 -BinDir target/release -OutputDir dist/windows-x64 -Version $env:VERSION
+          pwsh -NoProfile -File packaging/windows/package-windows.ps1 -BinDir target/release -OutputDir dist/windows-${{ matrix.arch }} -Version $env:VERSION -Arch ${{ matrix.arch }}
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          if (-not (Test-Path -LiteralPath "dist/windows-x64/numera-core-$env:VERSION-windows-x64.msi" -PathType Leaf)) { throw 'Windows packaging did not produce an MSI.' }
+          if (-not (Test-Path -LiteralPath "dist/windows-${{ matrix.arch }}/numera-core-$env:VERSION-windows-${{ matrix.arch }}.msi" -PathType Leaf)) { throw 'Windows packaging did not produce an MSI.' }
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          subject-path: dist/windows-x64/*
+          subject-path: dist/windows-${{ matrix.arch }}/*
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: numera-core-windows-x64
-          path: dist/windows-x64
+          name: numera-core-windows-${{ matrix.arch }}
+          path: dist/windows-${{ matrix.arch }}
           if-no-files-found: error
 
   build-linux:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: ubuntu-latest, arch: x86_64, rust_host: x86_64-unknown-linux-gnu }
+          - { runner: ubuntu-24.04-arm, arch: aarch64, rust_host: aarch64-unknown-linux-gnu }
     timeout-minutes: 45
     permissions:
       contents: read
@@ -91,14 +105,16 @@ jobs:
           persist-credentials: false
       - name: Read the pinned Rust channel
         id: rust
-        shell: pwsh
         run: |
-          $pin = @(Select-String -LiteralPath rust-toolchain.toml -Pattern '^\s*channel\s*=\s*"([0-9]+\.[0-9]+\.[0-9]+)"\s*(?:#.*)?$')
-          if ($pin.Count -ne 1) { throw 'rust-toolchain.toml must pin one exact Rust version.' }
-          "channel=$($pin[0].Matches[0].Groups[1].Value)" >> $env:GITHUB_OUTPUT
+          channel="$(sed -nE 's/^[[:space:]]*channel[[:space:]]*=[[:space:]]*"([0-9]+\.[0-9]+\.[0-9]+)"[[:space:]]*(#.*)?$/\1/p' rust-toolchain.toml)"
+          if [[ "$(printf '%s\n' "$channel" | grep -c .)" -ne 1 ]]; then
+            printf 'rust-toolchain.toml must pin one exact Rust version.\n' >&2
+            exit 1
+          fi
+          printf 'channel=%s\n' "$channel" >> "$GITHUB_OUTPUT"
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
         with:
-          toolchain: ${{ steps.rust.outputs.channel }}
+          toolchain: ${{ steps.rust.outputs.channel }}-${{ matrix.rust_host }}
       - name: Install Linux GUI build dependencies
         run: |
           sudo apt-get update
@@ -107,7 +123,11 @@ jobs:
         with:
           save-if: false
       - name: Build Linux binaries
-        run: cargo build --release --locked -p core-cli --bin numera-core -p core-daemon --bin numera-core-daemon -p core-engine-host --bin numera-core-engine-host -p core-gui --bin numera-core-gui
+        env:
+          RUSTUP_TOOLCHAIN: ${{ steps.rust.outputs.channel }}-${{ matrix.rust_host }}
+        run: |
+          rustc -vV | grep -Fx 'host: ${{ matrix.rust_host }}'
+          cargo build --release --locked -p core-cli --bin numera-core -p core-daemon --bin numera-core-daemon -p core-engine-host --bin numera-core-engine-host -p core-gui --bin numera-core-gui
       - name: Resolve version and package Linux binaries
         env:
           INPUT_VERSION: ${{ inputs.version }}
@@ -118,14 +138,14 @@ jobs:
             printf 'Expected a numeric major.minor.patch version.\n' >&2
             exit 1
           fi
-          bash packaging/linux/package-linux.sh --bin-dir target/release --out-dir dist/linux-x64 --version "$VERSION"
+          bash packaging/linux/package-linux.sh --bin-dir target/release --out-dir dist/linux-${{ matrix.arch }} --version "$VERSION" --arch "${{ matrix.arch }}"
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          subject-path: dist/linux-x64/*
+          subject-path: dist/linux-${{ matrix.arch }}/*
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: numera-core-linux-x64
-          path: dist/linux-x64
+          name: numera-core-linux-${{ matrix.arch }}
+          path: dist/linux-${{ matrix.arch }}
           if-no-files-found: error
 
   acceptance-gate:
@@ -133,17 +153,30 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Read the pinned Rust channel
-        id: rust
+      - name: Resolve package version
+        id: version
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
         shell: pwsh
         run: |
-          $pin = @(Select-String -LiteralPath rust-toolchain.toml -Pattern '^\s*channel\s*=\s*"([0-9]+\.[0-9]+\.[0-9]+)"\s*(?:#.*)?$')
-          if ($pin.Count -ne 1) { throw 'rust-toolchain.toml must pin one exact Rust version.' }
-          "channel=$($pin[0].Matches[0].Groups[1].Value)" >> $env:GITHUB_OUTPUT
+          $version = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME -creplace '^v', '' } else { $env:INPUT_VERSION }
+          if ($version -cnotmatch '^[0-9]+\.[0-9]+\.[0-9]+$') { throw 'Expected a numeric major.minor.patch version.' }
+          "version=$version" >> $env:GITHUB_OUTPUT
+      - name: Read the pinned Rust channel
+        id: rust
+        run: |
+          channel="$(sed -nE 's/^[[:space:]]*channel[[:space:]]*=[[:space:]]*"([0-9]+\.[0-9]+\.[0-9]+)"[[:space:]]*(#.*)?$/\1/p' rust-toolchain.toml)"
+          if [[ "$(printf '%s\n' "$channel" | grep -c .)" -ne 1 ]]; then
+            printf 'rust-toolchain.toml must pin one exact Rust version.\n' >&2
+            exit 1
+          fi
+          printf 'channel=%s\n' "$channel" >> "$GITHUB_OUTPUT"
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
         with:
           toolchain: ${{ steps.rust.outputs.channel }}
@@ -166,7 +199,7 @@ jobs:
     needs: [build-windows, build-linux, acceptance-gate]
     if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish_release == true)
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     environment: numera-signing
     permissions:
       contents: write
@@ -182,7 +215,7 @@ jobs:
       - name: Resolve release tag
         id: release
         env:
-          VERSION: ${{ needs.build-windows.outputs.version }}
+          VERSION: ${{ needs.acceptance-gate.outputs.version }}
           REQUESTED_TAG: ${{ inputs.release_tag }}
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -201,11 +234,19 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: numera-core-windows-x64
-          path: incoming/windows
+          path: incoming/windows-x64
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: numera-core-linux-x64
-          path: incoming/linux
+          name: numera-core-windows-arm64
+          path: incoming/windows-arm64
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: numera-core-linux-x86_64
+          path: incoming/linux-x86_64
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: numera-core-linux-aarch64
+          path: incoming/linux-aarch64
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: acceptance-evidence
@@ -215,17 +256,28 @@ jobs:
           SIGNING_CERT_PFX_B64: ${{ secrets.SIGNING_CERT_PFX_B64 }}
           SIGNING_CERT_PASSWORD: ${{ secrets.SIGNING_CERT_PASSWORD }}
         run: |
-          if (-not $env:SIGNING_CERT_PFX_B64 -or -not $env:SIGNING_CERT_PASSWORD) {
-            throw 'Provision SIGNING_CERT_PFX_B64 and SIGNING_CERT_PASSWORD in the protected numera-signing GitHub environment before publishing signed releases.'
+          foreach ($name in @('SIGNING_CERT_PFX_B64', 'SIGNING_CERT_PASSWORD')) {
+            if (-not [Environment]::GetEnvironmentVariable($name)) { throw "Missing $name in the protected numera-signing environment." }
           }
+      - name: Read the pinned Rust channel
+        id: rust
+        run: |
+          $pin = @(Select-String -LiteralPath rust-toolchain.toml -Pattern '^\s*channel\s*=\s*"([0-9]+\.[0-9]+\.[0-9]+)"\s*(?:#.*)?$')
+          if ($pin.Count -ne 1) { throw 'rust-toolchain.toml must pin one exact Rust version.' }
+          "channel=$($pin[0].Matches[0].Groups[1].Value)" >> $env:GITHUB_OUTPUT
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
+        with:
+          toolchain: ${{ steps.rust.outputs.channel }}
+      - name: Build the TUF release tool
+        run: cargo build --release --locked -p xtask
       - name: Install WiX
         run: |
           dotnet tool install --global wix --version 5.0.2
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           (Join-Path $env:USERPROFILE '.dotnet/tools') >> $env:GITHUB_PATH
-      - name: Sign and verify release files
+      - name: Sign Windows packages and collect release files
         env:
-          VERSION: ${{ needs.build-windows.outputs.version }}
+          VERSION: ${{ needs.acceptance-gate.outputs.version }}
           SIGNING_CERT_PFX_B64: ${{ secrets.SIGNING_CERT_PFX_B64 }}
           SIGNING_CERT_PASSWORD: ${{ secrets.SIGNING_CERT_PASSWORD }}
         run: |
@@ -262,53 +314,122 @@ jobs:
               & $signtool verify /pa /tw $path
               if ($LASTEXITCODE -ne 0) { throw "Authenticode verification failed: $path" }
             }
-            $base = "numera-core-$env:VERSION-windows-x64"
-            $bin = Join-Path $scratch 'bin'
-            Expand-Archive -LiteralPath "incoming/windows/$base.zip" -DestinationPath $bin
-            foreach ($exe in @('numera-core.exe', 'numera-core-daemon.exe', 'numera-core-engine-host.exe', 'numera-core-gui.exe', 'uninstall.exe')) {
-              Sign-Authenticode (Join-Path $bin $exe)
-            }
-            $tamperedExe = Join-Path $scratch 'tampered-numera-core.exe'
-            Copy-Item -LiteralPath (Join-Path $bin 'numera-core.exe') -Destination $tamperedExe
-            $pe = [IO.File]::ReadAllBytes($tamperedExe)
-            if ($pe.Length -lt 64 -or [BitConverter]::ToUInt16($pe, 0) -ne 0x5A4D) { throw 'Invalid DOS header for Authenticode tamper check.' }
-            $peOffset = [long][BitConverter]::ToUInt32($pe, 0x3C)
-            if ($peOffset -lt 64 -or $peOffset + 24 -gt $pe.Length -or [BitConverter]::ToUInt32($pe, $peOffset) -ne 0x4550) { throw 'Invalid PE header for Authenticode tamper check.' }
-            $sections = [BitConverter]::ToUInt16($pe, $peOffset + 6)
-            $optionalSize = [BitConverter]::ToUInt16($pe, $peOffset + 20)
-            $sectionTable = $peOffset + 24 + $optionalSize
-            $sectionEnd = $sectionTable + 40 * $sections
-            if ($sectionEnd -gt $pe.Length) { throw 'Invalid PE section table for Authenticode tamper check.' }
-            $codeOffset = $null
-            for ($section = $sectionTable; $section -lt $sectionEnd; $section += 40) {
-              $characteristics = [BitConverter]::ToUInt32($pe, $section + 36)
-              $size = [long][BitConverter]::ToUInt32($pe, $section + 16)
-              if (($characteristics -band 0x20) -eq 0 -or $size -eq 0) { continue }
-              $rawOffset = [long][BitConverter]::ToUInt32($pe, $section + 20)
-              if ($rawOffset -lt $sectionEnd -or $rawOffset + $size -gt $pe.Length) { throw 'Invalid raw code range for Authenticode tamper check.' }
-              $codeOffset = $rawOffset
-              break
-            }
-            if ($null -eq $codeOffset) { throw 'No nonempty PE code section found for Authenticode tamper check.' }
-            $pe[$codeOffset] = $pe[$codeOffset] -bxor 1
-            [IO.File]::WriteAllBytes($tamperedExe, $pe)
-            $PSNativeCommandUseErrorActionPreference = $false
-            & $signtool verify /pa /tw $tamperedExe
-            if ($LASTEXITCODE -eq 0) { throw 'Authenticode accepted a PE with modified code.' }
-            $windows = Join-Path $scratch 'windows'
-            & packaging/windows/package-windows.ps1 -BinDir $bin -OutputDir $windows -Version $env:VERSION
-            if (-not (Test-Path -LiteralPath "$windows/$base.msi" -PathType Leaf)) { throw 'Signed installer inputs did not produce an MSI.' }
-            Sign-Authenticode "$windows/$base.msi"
             $null = New-Item -Type Directory -Path publish
-            Copy-Item -LiteralPath "$windows/$base.zip", "$windows/$base.msi" -Destination publish
-            $linux = Get-Content -Raw -LiteralPath incoming/linux/package-manifest.json | ConvertFrom-Json
-            if ($linux.version -cne $env:VERSION -or $linux.platform -cne 'linux_x86_64' -or 'numera-core-cli-linux-x86_64.tar.gz' -cnotin $linux.artifacts) { throw 'Invalid Linux package manifest.' }
-            foreach ($name in $linux.artifacts) {
-              if ($name -cnotmatch '^(?:numera-core-cli-linux-x86_64\.tar\.gz|numera-core_[0-9.]+_amd64\.deb|NumeraCoreBrowser-[0-9.]+-x86_64\.AppImage)$') { throw 'Unexpected Linux package filename.' }
-              Copy-Item -LiteralPath "incoming/linux/$name" -Destination publish
+            foreach ($arch in @('x64', 'arm64')) {
+              $base = "numera-core-$env:VERSION-windows-$arch"
+              $bin = Join-Path $scratch "bin-$arch"
+              Expand-Archive -LiteralPath "incoming/windows-$arch/$base.zip" -DestinationPath $bin
+              foreach ($exe in @('numera-core.exe', 'numera-core-daemon.exe', 'numera-core-engine-host.exe', 'numera-core-gui.exe', 'uninstall.exe')) {
+                Sign-Authenticode (Join-Path $bin $exe)
+              }
+              if ($arch -eq 'x64') {
+                $tamperedExe = Join-Path $scratch 'tampered-numera-core.exe'
+                Copy-Item -LiteralPath (Join-Path $bin 'numera-core.exe') -Destination $tamperedExe
+                $pe = [IO.File]::ReadAllBytes($tamperedExe)
+                if ($pe.Length -lt 64 -or [BitConverter]::ToUInt16($pe, 0) -ne 0x5A4D) { throw 'Invalid DOS header for Authenticode tamper check.' }
+                $peOffset = [long][BitConverter]::ToUInt32($pe, 0x3C)
+                if ($peOffset -lt 64 -or $peOffset + 24 -gt $pe.Length -or [BitConverter]::ToUInt32($pe, $peOffset) -ne 0x4550) { throw 'Invalid PE header for Authenticode tamper check.' }
+                $sections = [BitConverter]::ToUInt16($pe, $peOffset + 6)
+                $optionalSize = [BitConverter]::ToUInt16($pe, $peOffset + 20)
+                $sectionTable = $peOffset + 24 + $optionalSize
+                $sectionEnd = $sectionTable + 40 * $sections
+                if ($sectionEnd -gt $pe.Length) { throw 'Invalid PE section table for Authenticode tamper check.' }
+                $codeOffset = $null
+                for ($section = $sectionTable; $section -lt $sectionEnd; $section += 40) {
+                  $characteristics = [BitConverter]::ToUInt32($pe, $section + 36)
+                  $size = [long][BitConverter]::ToUInt32($pe, $section + 16)
+                  if (($characteristics -band 0x20) -eq 0 -or $size -eq 0) { continue }
+                  $rawOffset = [long][BitConverter]::ToUInt32($pe, $section + 20)
+                  if ($rawOffset -lt $sectionEnd -or $rawOffset + $size -gt $pe.Length) { throw 'Invalid raw code range for Authenticode tamper check.' }
+                  $codeOffset = $rawOffset
+                  break
+                }
+                if ($null -eq $codeOffset) { throw 'No nonempty PE code section found for Authenticode tamper check.' }
+                $pe[$codeOffset] = $pe[$codeOffset] -bxor 1
+                [IO.File]::WriteAllBytes($tamperedExe, $pe)
+                $nativeErrors = $PSNativeCommandUseErrorActionPreference
+                try {
+                  $PSNativeCommandUseErrorActionPreference = $false
+                  & $signtool verify /pa /tw $tamperedExe
+                  if ($LASTEXITCODE -eq 0) { throw 'Authenticode accepted a PE with modified code.' }
+                } finally {
+                  $PSNativeCommandUseErrorActionPreference = $nativeErrors
+                }
+              }
+              $windows = Join-Path $scratch "windows-$arch"
+              & packaging/windows/package-windows.ps1 -BinDir $bin -OutputDir $windows -Version $env:VERSION -Arch $arch
+              if (-not (Test-Path -LiteralPath "$windows/$base.msi" -PathType Leaf)) { throw "Signed installer inputs did not produce the $arch MSI." }
+              Sign-Authenticode "$windows/$base.msi"
+              Copy-Item -LiteralPath "$windows/$base.zip", "$windows/$base.msi" -Destination publish
+            }
+            foreach ($arch in @('x86_64', 'aarch64')) {
+              $directory = "incoming/linux-$arch"
+              $linux = Get-Content -Raw -LiteralPath "$directory/package-manifest.json" | ConvertFrom-Json
+              $debArch = if ($arch -eq 'aarch64') { 'arm64' } else { 'amd64' }
+              $cli = "numera-core-cli-linux-$arch.tar.gz"
+              if ($linux.version -cne $env:VERSION -or $linux.platform -cne "linux_$arch" -or $cli -cnotin $linux.artifacts) { throw "Invalid Linux $arch package manifest." }
+              $allowed = @($cli, "numera-core_$($env:VERSION)_$debArch.deb", "NumeraCoreBrowser-$env:VERSION-$arch.AppImage")
+              foreach ($name in $linux.artifacts) {
+                if ($name -cnotin $allowed) { throw "Unexpected Linux $arch package filename." }
+                Copy-Item -LiteralPath "$directory/$name" -Destination publish
+              }
             }
             Copy-Item -LiteralPath incoming/acceptance/summary.json, incoming/acceptance/benchmark.json -Destination publish
             Copy-Item -LiteralPath docs/signing/publisher.json, $publicCertPath -Destination publish
+          } finally {
+            try {
+              if ($cert) { Remove-Item -LiteralPath "Cert:\CurrentUser\My\$($cert.Thumbprint)" -DeleteKey -ErrorAction Stop }
+            } finally {
+              try {
+                if ($rootCert) { Remove-Item -LiteralPath "Cert:\LocalMachine\Root\$($rootCert.Thumbprint)" -ErrorAction Stop }
+              } finally {
+                Remove-Item -LiteralPath $scratch -Recurse -Force
+              }
+            }
+          }
+      - name: Sign TUF release metadata
+        env:
+          VERSION: ${{ needs.acceptance-gate.outputs.version }}
+          TUF_ROOT_KEY_HEX: ${{ secrets.TUF_ROOT_KEY_HEX }}
+          TUF_TARGETS_KEY_HEX: ${{ secrets.TUF_TARGETS_KEY_HEX }}
+          TUF_SNAPSHOT_KEY_HEX: ${{ secrets.TUF_SNAPSHOT_KEY_HEX }}
+          TUF_TIMESTAMP_KEY_HEX: ${{ secrets.TUF_TIMESTAMP_KEY_HEX }}
+        run: |
+          try {
+            foreach ($name in @('TUF_ROOT_KEY_HEX', 'TUF_TARGETS_KEY_HEX', 'TUF_SNAPSHOT_KEY_HEX', 'TUF_TIMESTAMP_KEY_HEX')) {
+              if (-not [Environment]::GetEnvironmentVariable($name)) { throw "Missing $name in the protected numera-signing environment." }
+            }
+            cargo run --release --locked -p xtask -- tuf-release --version $env:VERSION --publish-dir publish --root-metadata docs/signing/tuf-root.json --output-dir publish
+            if ($LASTEXITCODE -ne 0) { throw 'TUF release metadata signing failed.' }
+          } finally {
+            Remove-Item Env:TUF_ROOT_KEY_HEX, Env:TUF_TARGETS_KEY_HEX, Env:TUF_SNAPSHOT_KEY_HEX, Env:TUF_TIMESTAMP_KEY_HEX -ErrorAction SilentlyContinue
+          }
+      - name: Verify TUF release metadata
+        run: |
+          cargo run --release --locked -p xtask -- tuf-verify --root-metadata docs/signing/tuf-root.json --metadata-dir publish --artifacts-dir publish
+          if ($LASTEXITCODE -ne 0) { throw 'TUF release metadata verification failed.' }
+          foreach ($file in @('tuf-root.json', 'tuf-targets.json', 'tuf-snapshot.json', 'tuf-timestamp.json')) {
+            if (-not (Test-Path -LiteralPath "publish/$file" -PathType Leaf)) { throw "Missing $file after TUF verification." }
+          }
+      - name: Verify detached publisher signatures and checksums
+        env:
+          SIGNING_CERT_PFX_B64: ${{ secrets.SIGNING_CERT_PFX_B64 }}
+          SIGNING_CERT_PASSWORD: ${{ secrets.SIGNING_CERT_PASSWORD }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $scratch = Join-Path $env:RUNNER_TEMP ('numera-cms-' + [guid]::NewGuid().ToString('N'))
+          $null = New-Item -Type Directory -Path $scratch
+          $cert = $null
+          try {
+            $pfx = Join-Path $scratch 'publisher.pfx'
+            $bytes = [Convert]::FromBase64String($env:SIGNING_CERT_PFX_B64)
+            try { [IO.File]::WriteAllBytes($pfx, $bytes) } finally { [Array]::Clear($bytes) }
+            $password = ConvertTo-SecureString $env:SIGNING_CERT_PASSWORD -AsPlainText -Force
+            Remove-Item Env:SIGNING_CERT_PFX_B64, Env:SIGNING_CERT_PASSWORD
+            $cert = @(Import-PfxCertificate -FilePath $pfx -Password $password -CertStoreLocation Cert:\CurrentUser\My | Where-Object HasPrivateKey) | Select-Object -First 1
+            $publisher = Get-Content -Raw -LiteralPath publish/publisher.json | ConvertFrom-Json
+            if (-not $cert -or $cert.Thumbprint -cne $publisher.certificate_thumbprint) { throw 'The CMS signing key does not match the publisher.' }
+            Remove-Item -LiteralPath $pfx -Force
             $files = @(Get-ChildItem -LiteralPath publish -File | Sort-Object Name)
             $sums = foreach ($file in $files) { "$((Get-FileHash -Algorithm SHA256 -LiteralPath $file.FullName).Hash.ToLowerInvariant())  $($file.Name)" }
             Set-Content -LiteralPath publish/sha256sums.txt -Value $sums -Encoding utf8NoBOM
@@ -336,11 +457,7 @@ jobs:
             try {
               if ($cert) { Remove-Item -LiteralPath "Cert:\CurrentUser\My\$($cert.Thumbprint)" -DeleteKey -ErrorAction Stop }
             } finally {
-              try {
-                if ($rootCert) { Remove-Item -LiteralPath "Cert:\LocalMachine\Root\$($rootCert.Thumbprint)" -ErrorAction Stop }
-              } finally {
-                Remove-Item -LiteralPath $scratch -Recurse -Force
-              }
+              Remove-Item -LiteralPath $scratch -Recurse -Force
             }
           }
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2

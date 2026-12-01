@@ -1,0 +1,38 @@
+--- a/dom/canvas/ClientWebGLContext.cpp
++++ b/dom/canvas/ClientWebGLContext.cpp
+@@ -21,6 +21,7 @@
+ #include "js/ScalarType.h"          // js::Scalar::Type
+ #include "mozilla/Base64.h"
+ #include "mozilla/EnumeratedRange.h"
++#include "mozilla/Preferences.h"
+ #include "mozilla/RandomNum.h"
+ #include "mozilla/ResultVariant.h"
+ #include "mozilla/ScopeExit.h"
+@@ -2499,6 +2500,13 @@
+ 
+   if (!debug) {
+     const auto GetUnmaskedRenderer = [&]() {
++      nsAutoCString numeraRenderer;
++      if (NS_SUCCEEDED(mozilla::Preferences::GetCString(
++              "numera.identity.webgl.renderer", numeraRenderer)) &&
++          !numeraRenderer.IsEmpty()) {
++        return Some(std::string(numeraRenderer.BeginReading(),
++                                numeraRenderer.Length()));
++      }
+       const auto prefLock = StaticPrefs::webgl_override_unmasked_renderer();
+       if (!prefLock->IsEmpty()) {
+         return Some(ToString(*prefLock));
+@@ -2507,6 +2515,13 @@
+     };
+ 
+     const auto GetUnmaskedVendor = [&]() {
++      nsAutoCString numeraVendor;
++      if (NS_SUCCEEDED(mozilla::Preferences::GetCString(
++              "numera.identity.webgl.vendor", numeraVendor)) &&
++          !numeraVendor.IsEmpty()) {
++        return Some(std::string(numeraVendor.BeginReading(),
++                                numeraVendor.Length()));
++      }
+       const auto prefLock = StaticPrefs::webgl_override_unmasked_vendor();
+       if (!prefLock->IsEmpty()) {
+         return Some(ToString(*prefLock));

@@ -11,6 +11,7 @@ mod firefox_manifests;
 mod identity_inventory;
 mod packaging_check;
 mod release_channels;
+mod tuf_release;
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -120,12 +121,38 @@ enum TaskCommand {
         #[arg(long)]
         output: Option<PathBuf>,
     },
-    /// Validate tests/performance/workloads.json and optionally collect raw control-plane measurements.
+    /// Validate benchmark workloads and optionally measure the control plane or browser engines.
     Benchmark {
         #[arg(long)]
         measure_control_plane: bool,
         #[arg(long)]
         output: Option<PathBuf>,
+        #[arg(long)]
+        engine: Option<String>,
+        #[arg(long)]
+        engine_binary: Option<PathBuf>,
+        #[arg(long)]
+        unmodified_binary: Option<PathBuf>,
+    },
+    /// Sign release packages using the protected TUF role keys.
+    TufRelease {
+        #[arg(long)]
+        version: String,
+        #[arg(long)]
+        publish_dir: PathBuf,
+        #[arg(long)]
+        root_metadata: PathBuf,
+        #[arg(long)]
+        output_dir: PathBuf,
+    },
+    /// Verify signed TUF metadata against a trusted root and optionally check package bytes.
+    TufVerify {
+        #[arg(long)]
+        root_metadata: PathBuf,
+        #[arg(long)]
+        metadata_dir: PathBuf,
+        #[arg(long)]
+        artifacts_dir: Option<PathBuf>,
     },
 }
 
@@ -294,6 +321,7 @@ fn run_engine_build(
         })?;
     }
     let _inventory = acquire_sources(pin, &staged_archive, &extract_dir)?;
+    build::source::apply_patch_series(repo_root, &extract_dir, &manifests.patch_series)?;
 
     match mode {
         BuildModeArg::AcquireAndVerify => {
@@ -543,8 +571,39 @@ fn main() -> ExitCode {
         TaskCommand::Benchmark {
             measure_control_plane,
             output,
-        } => benchmark::run_benchmarks(&repo_root, measure_control_plane)
-            .and_then(|report| emit_json(&report, output.as_deref())),
+            engine,
+            engine_binary,
+            unmodified_binary,
+        } => {
+            let report =
+                if engine.is_none() && engine_binary.is_none() && unmodified_binary.is_none() {
+                    benchmark::run_benchmarks(&repo_root, measure_control_plane)
+                } else {
+                    benchmark::run_benchmarks_with_engines(
+                        &repo_root,
+                        measure_control_plane,
+                        engine.as_deref(),
+                        engine_binary.as_deref(),
+                        unmodified_binary.as_deref(),
+                    )
+                };
+            report.and_then(|report| emit_json(&report, output.as_deref()))
+        }
+        TaskCommand::TufRelease {
+            version,
+            publish_dir,
+            root_metadata,
+            output_dir,
+        } => tuf_release::generate_tuf_release(&version, &publish_dir, &root_metadata, &output_dir)
+            .and_then(|summary| emit_json(&summary, None)),
+        TaskCommand::TufVerify {
+            root_metadata,
+            metadata_dir,
+            artifacts_dir,
+        } => {
+            tuf_release::verify_tuf_release(&root_metadata, &metadata_dir, artifacts_dir.as_deref())
+                .and_then(|summary| emit_json(&summary, None))
+        }
     };
 
     match outcome {

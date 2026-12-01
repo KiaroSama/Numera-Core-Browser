@@ -1,5 +1,30 @@
 {
   "schema_version": 1,
   "engine_family": "firefox",
-  "entries": []
+  "entries": [
+    {
+      "id": "gecko-screen-geometry-prefs",
+      "path": "engines/firefox/patches/0001-gecko-screen-geometry-prefs.patch",
+      "sha256": "981783e8122839ab027e5919a3defb17e863f9d4e34c68b7d37188580047e451",
+      "upstream_version": "161.0",
+      "license": "MPL-2.0",
+      "rationale": "Applies optional profile-scoped screen and availRect geometry preferences when explicitly configured via user.js without altering default Gecko behavior."
+    },
+    {
+      "id": "gecko-navigator-identity-prefs",
+      "path": "engines/firefox/patches/0002-gecko-navigator-identity-prefs.patch",
+      "sha256": "1e68ea656db50eb52157fd21cb24a451b1ce7fbaf9f37a51f38a070a001ff73d",
+      "upstream_version": "161.0",
+      "license": "MPL-2.0",
+      "rationale": "Applies optional profile-scoped hardwareConcurrency and maxTouchPoints preferences when explicitly configured via user.js without altering default Gecko behavior."
+    },
+    {
+      "id": "gecko-webgl-renderer-prefs",
+      "path": "engines/firefox/patches/0003-gecko-webgl-renderer-prefs.patch",
+      "sha256": "6364e0b3e14d1d62ce7a9bf7241a7bace5616f74750d85d8fc6385fa87124f04",
+      "upstream_version": "161.0",
+      "license": "MPL-2.0",
+      "rationale": "Applies optional profile-scoped WebGL debug vendor and renderer string preferences while preserving hardware GPU acceleration and default Gecko behavior."
+    }
+  ]
 }

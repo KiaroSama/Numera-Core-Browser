@@ -1,4 +1,5 @@
 //! Validation of pinned Firefox source lock, Windows/Linux mozconfigs, and patch series.
+#![forbid(unsafe_code)]
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -6,6 +7,7 @@ use std::path::Path;
 
 use core_domain::{EngineFamily, HostPlatform};
 use serde::Deserialize;
+use sha2::{Digest, Sha256};
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -150,11 +152,24 @@ pub fn verify_firefox_manifests(repo_root: &Path) -> Result<(usize, usize), Stri
                 entry.id
             ));
         }
-        if entry.path.contains("..") || !repo_root.join(&entry.path).is_file() {
+        let patch_dir = repo_root.join("engines/firefox/patches");
+        let Some(filename) = entry.path.strip_prefix("engines/firefox/patches/") else {
+            return Err(format!("Firefox patch '{}' has an invalid path", entry.id));
+        };
+        if !filename.ends_with(".patch") || filename.contains(['/', '\\', ':']) {
+            return Err(format!("Firefox patch '{}' has an invalid path", entry.id));
+        }
+        let patch_path = patch_dir.join(filename);
+        if !fs::symlink_metadata(&patch_path).is_ok_and(|metadata| metadata.is_file()) {
             return Err(format!(
-                "Firefox patch '{}' points to missing file {}",
-                entry.id, entry.path
+                "Firefox patch '{}' is not a regular file",
+                entry.id
             ));
+        }
+        let bytes = fs::read(patch_path)
+            .map_err(|error| format!("Firefox patch '{}' could not be read: {error}", entry.id))?;
+        if hex::encode(Sha256::digest(bytes)) != entry.sha256 {
+            return Err(format!("Firefox patch '{}' SHA-256 mismatch", entry.id));
         }
     }
 

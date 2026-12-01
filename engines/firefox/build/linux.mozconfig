@@ -1,8 +1,11 @@
 ac_add_options --enable-application=browser
 ac_add_options --disable-artifact-builds
 ac_add_options --enable-release
+ac_add_options --disable-debug-symbols
 ac_add_options --disable-tests
 ac_add_options --disable-updater
 ac_add_options --disable-crashreporter
 ac_add_options --target=x86_64-pc-linux-gnu
+ac_add_options --enable-linker=lld
 mk_add_options MOZ_OBJDIR=@TOPSRCDIR@/obj-numera
+mk_add_options MOZ_MAKE_FLAGS="-j4"
