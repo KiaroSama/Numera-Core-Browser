@@ -21,10 +21,10 @@
     {
       "id": "gecko-webgl-renderer-prefs",
       "path": "engines/firefox/patches/0003-gecko-webgl-renderer-prefs.patch",
-      "sha256": "6364e0b3e14d1d62ce7a9bf7241a7bace5616f74750d85d8fc6385fa87124f04",
+      "sha256": "af13d9a7960b669dee128500bd43481f705d53af935e0261a7af932eada956ba",
       "upstream_version": "161.0",
       "license": "MPL-2.0",
-      "rationale": "Applies optional profile-scoped WebGL debug vendor and renderer string preferences while preserving hardware GPU acceleration and default Gecko behavior."
+      "rationale": "Applies optional profile-scoped WebGL debug vendor and renderer string preferences while declaring numera.identity.* defaults in all.js for content-process propagation and bypassing renderer sanitization only when explicitly set."
     }
   ]
 }
