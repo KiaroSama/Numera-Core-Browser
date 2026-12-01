@@ -447,14 +447,38 @@ fn run_engine_build(
             )
             .map_err(|err| format!("failed to write args.gn: {err}"))?;
 
+            if linux {
+                let cpython_bin = extract_dir.join("third_party/cpython3/host/bin");
+                fs::create_dir_all(&cpython_bin).map_err(|err| {
+                    format!("failed to create Chromium cpython3 directory: {err}")
+                })?;
+                let cpython_link = cpython_bin.join("python3");
+                if !cpython_link.exists() {
+                    let link_status = Command::new("ln")
+                        .args(["-sf", "/usr/bin/python3"])
+                        .arg(&cpython_link)
+                        .status()
+                        .map_err(|err| format!("failed to symlink cpython3 host python3: {err}"))?;
+                    if !link_status.success() {
+                        return Err(format!(
+                            "failed to symlink cpython3 host python3: status {link_status}"
+                        ));
+                    }
+                }
+            }
+
             let gn = if linux {
                 std::env::var_os("NUMERA_CHROMIUM_GN").unwrap_or_else(|| "gn".into())
             } else {
                 "gn".into()
             };
             eprintln!("Generating Chromium build files with GN");
-            let gn_status = Command::new(gn)
-                .arg("gen")
+            let mut gn_cmd = Command::new(gn);
+            gn_cmd.arg("gen");
+            if linux {
+                gn_cmd.arg("--script-executable=/usr/bin/python3");
+            }
+            let gn_status = gn_cmd
                 .arg(&out_release)
                 .current_dir(&extract_dir)
                 .status()
