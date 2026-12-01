@@ -7,6 +7,8 @@ GitHub Actions signs releases in the protected `numera-signing` deployment envir
 - Certificate SHA-256: `BECB495C2F1C857E1359F8006BE0787E07BFF47AA7426C16EF75454297391838`
 - Public key and validity dates: [publisher.json](signing/publisher.json)
 
+The release workflow signs the Windows x64 and Windows arm64 executables and MSI installers with Authenticode and DigiCert RFC 3161 timestamps. The Windows MSI and ZIP packages and the Linux x64 and Linux arm64 DEB packages and CLI tarballs all have detached CMS signatures and checksums.
+
 ## 1. Pin the publisher and verify checksums and CMS signatures
 
 Run the blocks in order in the same PowerShell 7 session, starting from an independently trusted checkout. Use that checkout's `publisher.json` as the pin. A copy downloaded alongside the binaries does not establish who signed them. Put the downloads in a separate, empty directory and set `$releaseDir` to its path. Download `publisher.cer`, `sha256sums.txt`, `sha256sums.txt.sig`, and each package with its matching `.sig` (for example, `example.zip.sig`). Stop if a check fails. Do not install or run a package until all applicable checks pass.
@@ -57,10 +59,12 @@ foreach ($line in Get-Content -LiteralPath $checksums -Encoding utf8) {
     $expected.Add($Matches[2], $Matches[1])
 }
 
-# Set the release version. For Linux, replace $assets with the exact package filenames.
+# Match the published release version and Windows architecture (x64 or arm64).
+# For Linux, replace $assets with the exact DEB and tarball filenames.
 $version = '0.1.0'
-$zipName = "numera-core-$version-windows-x64.zip"
-$msiName = "numera-core-$version-windows-x64.msi"
+$arch = 'x64'
+$zipName = "numera-core-$version-windows-$arch.zip"
+$msiName = "numera-core-$version-windows-$arch.msi"
 $assets = @($zipName, $msiName)
 foreach ($name in $assets) {
     if (-not $expected.ContainsKey($name)) { throw "Missing checksum: $name" }
@@ -76,7 +80,7 @@ foreach ($name in $assets) {
 
 ## 2. Verify Windows Authenticode and timestamp
 
-For a Windows release, verify the five executables inside the signed ZIP and the separately downloaded MSI. In a disposable Windows VM, run the following from an elevated PowerShell 7 session with Windows SDK SignTool on `PATH`. Run section 1 in that session first. The block temporarily trusts only the already pinned certificate and removes the entry in `finally`. If cleanup fails, discard the VM. Do not install this certificate into the root store on a daily-use machine.
+For Windows x64 or Windows arm64, verify the five executables inside the signed ZIP and the MSI for the same architecture. In a disposable Windows VM, run the following from an elevated PowerShell 7 session with Windows SDK SignTool on `PATH`. Run section 1 in that session first. The block temporarily trusts only the already pinned certificate and removes the entry in `finally`. If cleanup fails, discard the VM. Do not install this certificate into the root store on a daily-use machine.
 
 ```powershell
 if ($zipName -cnotin $assets -or $msiName -cnotin $assets) {
@@ -124,4 +128,33 @@ foreach ($name in $assets) {
 }
 ```
 
-An attestation ties the downloaded bytes to the GitHub build. It does not verify the publisher's Authenticode or CMS signatures. Online TUF update-repository signing uses separate roles and keys to authorize updates. Release signatures do not establish TUF publisher approval.
+An attestation ties the downloaded bytes to the GitHub build. It does not verify the publisher's Authenticode or CMS signatures. Release signatures and attestations do not authorize updates under TUF.
+
+## TUF v1.0.37 update metadata verification
+
+Use [docs/signing/tuf-root.json](signing/tuf-root.json) from an independently trusted checkout as the public trust root. Do not use the downloaded `tuf-root.json` as the pin. The four roles use distinct Ed25519 keys. The release workflow gets the private role keys only from secrets in the protected GitHub `numera-signing` environment. No private role keys belong in Git.
+
+| Role | Public key ID |
+| --- | --- |
+| `root` | `26dea6f4cbe591ab798fd5373e5ab6ecc09b83990f3b576ce78307b3e167912e` |
+| `targets` | `45464587ee336757f13dd36717f310335d1a1687363971cc4accd140d0c3e620` |
+| `snapshot` | `8a4d904fc257ec9a46cb108e4673335fcd7d7b380d9e6b51889e0608b32f80d1` |
+| `timestamp` | `cf69c17a974b01997f6e81bcc8e8e4b9aad046a31e7db373a43e40923efc138f` |
+
+Run this PowerShell 7 block from the trusted checkout root in a GitHub Actions job with `gh`, a `GH_TOKEN` with read access to the release, and the pinned Rust toolchain. Set `$tag` to a published release that includes TUF metadata. The download goes into a new directory outside the checkout and includes all four metadata files (`tuf-root.json`, `tuf-targets.json`, `tuf-snapshot.json`, and `tuf-timestamp.json`) along with the release artifacts. Run the verifier from the checkout, not the download directory.
+
+```powershell
+$ErrorActionPreference = 'Stop'
+$tag = 'v0.2.0'
+$bundleDir = Join-Path ([IO.Path]::GetTempPath()) ('numera-tuf-' + [Guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $bundleDir | Out-Null
+gh release download $tag --repo KiaroSama/Numera-Core-Browser --dir $bundleDir
+if ($LASTEXITCODE -ne 0) { throw "Release download failed: $tag" }
+
+cargo run --locked -p xtask -- tuf-verify --root-metadata docs/signing/tuf-root.json --metadata-dir $bundleDir --artifacts-dir $bundleDir
+if ($LASTEXITCODE -ne 0) { throw "TUF verification failed: $tag" }
+```
+
+`tuf-verify` needs no private keys. It uses canonical JSON to check the Ed25519 signatures in the trust chain, checks expiration dates for `tuf-targets.json`, `tuf-snapshot.json`, and `tuf-timestamp.json`, and verifies each listed artifact's exact byte length and SHA-256 digest. Its in-memory tests exercise rejection of bad signatures, digest mismatches, and metadata below the trusted version floor. They do not compare this download with a previously verified release. Stop if any check fails.
+
+The release metadata starts at version `1` for `v0.2.0`. Later releases must increase the metadata versions monotonically.

@@ -1,0 +1,28 @@
+--- a/dom/base/Navigator.cpp
++++ b/dom/base/Navigator.cpp
+@@ -689,6 +689,12 @@
+ }
+ 
+ uint64_t Navigator::HardwareConcurrency() {
++  const int32_t numeraConcurrency =
++      mozilla::Preferences::GetInt("numera.identity.hardwareConcurrency", 0);
++  if (numeraConcurrency > 0) {
++    return static_cast<uint64_t>(numeraConcurrency);
++  }
++
+   workerinternals::RuntimeService* rts =
+       workerinternals::RuntimeService::GetOrCreateService();
+   if (!rts) {
+@@ -889,6 +895,12 @@
+ //*****************************************************************************
+ 
+ uint32_t Navigator::MaxTouchPoints(CallerType aCallerType) {
++  const int32_t numeraTouchPoints =
++      mozilla::Preferences::GetInt("numera.identity.maxTouchPoints", -1);
++  if (aCallerType != CallerType::System && numeraTouchPoints >= 0) {
++    return static_cast<uint32_t>(numeraTouchPoints);
++  }
++
+   nsIDocShell* docshell = GetDocShell();
+   BrowsingContext* bc = docshell ? docshell->GetBrowsingContext() : nullptr;
+ 

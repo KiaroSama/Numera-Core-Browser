@@ -8,12 +8,21 @@ name: Firefox Source Build
         type: choice
         options: [preflight, source_verify, full_build]
         default: preflight
+      target:
+        description: Select a Firefox build target
+        type: choice
+        options: [all, linux_x86_64, windows_x86_64]
+        default: all
   workflow_call:
     inputs:
       mode:
         description: One of preflight, source_verify, or full_build
         type: string
         default: preflight
+      target:
+        description: One of all, linux_x86_64, or windows_x86_64
+        type: string
+        default: all
 
 permissions:
   contents: read
@@ -26,17 +35,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - runner: windows-latest
-            target: windows_x86_64
-          - runner: ubuntu-latest
-            target: linux_x86_64
+        include: ${{ fromJSON(inputs.target == 'windows_x86_64' && '[{"runner":"windows-latest","target":"windows_x86_64"}]' || inputs.target == 'linux_x86_64' && '[{"runner":"ubuntu-latest","target":"linux_x86_64"}]' || '[{"runner":"windows-latest","target":"windows_x86_64"},{"runner":"ubuntu-latest","target":"linux_x86_64"}]') }}
     defaults:
       run:
         shell: pwsh
     env:
       MODE: ${{ inputs.mode }}
       TARGET: ${{ matrix.target }}
+      REQUESTED_TARGET: ${{ inputs.target }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -45,6 +51,7 @@ jobs:
       - name: Validate source manifest and inspect runner
         run: |
           $ErrorActionPreference = 'Stop'
+          if ($env:REQUESTED_TARGET -cnotin @('all', 'windows_x86_64', 'linux_x86_64')) { throw 'Unknown Firefox build target.' }
           if ($env:MODE -cnotin @('preflight', 'source_verify', 'full_build')) { throw 'Unknown Firefox workflow mode.' }
           $lock = Get-Content -Raw -LiteralPath 'engines/firefox/lock.json' | ConvertFrom-Json -AsHashtable
           $fields = @('schema_version', 'engine_family', 'upstream_version', 'esr_reference', 'license', 'tarball_url', 'tarball_sha256', 'tarball_sha512', 'targets')
@@ -105,12 +112,61 @@ jobs:
             $sha256 = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
             $sha512 = (Get-FileHash -LiteralPath $archive -Algorithm SHA512).Hash.ToLowerInvariant()
             if ($sha256 -cne $lock.tarball_sha256 -or $sha512 -cne $lock.tarball_sha512) { throw 'Mozilla source checksum mismatch.' }
-            [ordered]@{ version = $lock.upstream_version; sha256 = $sha256; sha512 = $sha512 } |
+            if ($IsWindows) {
+              $gitDir = Split-Path (Get-Command git.exe -CommandType Application -ErrorAction Stop).Source
+              $tar = Join-Path (Split-Path $gitDir) 'usr/bin/tar.exe'
+              if (-not (Test-Path -LiteralPath $tar -PathType Leaf)) { throw 'Git for Windows GNU tar is missing.' }
+              $env:MSYS = 'winsymlinks:native'
+            } else { $tar = 'tar' }
+            & $tar -xJf $archive -C $work
+            if ($LASTEXITCODE -ne 0) { throw 'Firefox source extraction failed.' }
+            $source = Join-Path $work "firefox-$($lock.upstream_version)"
+            if (-not (Test-Path -LiteralPath (Join-Path $source 'mach') -PathType Leaf)) { throw 'Missing mach in the verified source archive.' }
+            [ordered]@{ version = $lock.upstream_version; sha256 = $sha256; sha512 = $sha512; extracted = $true } |
               ConvertTo-Json | Set-Content -LiteralPath (Join-Path $work 'source-verified.json') -Encoding utf8
           } finally {
-            if (($env:MODE -ne 'full_build' -or -not (Test-Path -LiteralPath (Join-Path $work 'source-verified.json'))) -and
-                (Test-Path -LiteralPath $archive)) { Remove-Item -LiteralPath $archive -Force }
+            if (Test-Path -LiteralPath $archive) { Remove-Item -LiteralPath $archive -Force }
           }
+
+      - name: Verify and apply Firefox patch series
+        if: inputs.mode == 'source_verify' || inputs.mode == 'full_build'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $lock = Get-Content -Raw -LiteralPath 'engines/firefox/lock.json' | ConvertFrom-Json -AsHashtable
+          $series = Get-Content -Raw -LiteralPath 'engines/firefox/patches/series.json' | ConvertFrom-Json
+          $work = Join-Path $env:RUNNER_TEMP 'firefox-source'
+          $source = Join-Path $work "firefox-$($lock.upstream_version)"
+          $patchBin = if ($IsWindows) {
+            $gitDir = Split-Path (Get-Command git.exe -CommandType Application -ErrorAction Stop).Source
+            $candidate = Join-Path (Split-Path $gitDir) 'usr/bin/patch.exe'
+            if (Test-Path -LiteralPath $candidate) { $candidate } else { 'patch.exe' }
+          } else { 'patch' }
+          $applied = @()
+          foreach ($entry in $series.entries) {
+            $patchFile = (Resolve-Path -LiteralPath $entry.path).Path
+            $actualSha = (Get-FileHash -Algorithm SHA256 -LiteralPath $patchFile).Hash.ToLowerInvariant()
+            if ($actualSha -ne $entry.sha256) {
+              throw "Firefox patch '$($entry.id)' SHA-256 mismatch: expected $($entry.sha256), got $actualSha"
+            }
+            & $patchBin -d $source -p1 --batch --forward --fuzz=0 -i $patchFile
+            if ($LASTEXITCODE -ne 0) {
+              throw "Firefox patch '$($entry.id)' failed to apply cleanly to $source"
+            }
+            $applied += [ordered]@{ id = $entry.id; path = $entry.path; sha256 = $actualSha; applied = $true }
+          }
+          [ordered]@{ version = $lock.upstream_version; count = $applied.Count; entries = $applied } |
+            ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $work 'patches-applied.json') -Encoding utf8
+
+      - name: Install Linux build prerequisites
+        if: inputs.mode == 'full_build' && matrix.target == 'linux_x86_64'
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential clang lld llvm nasm m4 nodejs pkg-config python3-dev python3-venv \
+            libgtk-3-dev libdbus-glib-1-dev libxt-dev libasound2-dev libpulse-dev libdrm-dev \
+            libx11-xcb-dev yasm zip unzip cbindgen wasi-libc
+          rustup target add wasm32-wasip1
 
       # The finished package is unsigned and for development. Nothing in this workflow publishes a release.
       - name: Build and package from verified source
@@ -120,8 +176,6 @@ jobs:
           $lock = Get-Content -Raw -LiteralPath 'engines/firefox/lock.json' | ConvertFrom-Json -AsHashtable
           $work = Join-Path $env:RUNNER_TEMP 'firefox-source'
           $source = Join-Path $work "firefox-$($lock.upstream_version)"
-          & tar -xJf (Join-Path $work 'firefox.source.tar.xz') -C $work
-          if ($LASTEXITCODE -ne 0) { throw 'Firefox source extraction failed.' }
           Copy-Item -LiteralPath $lock.targets[$env:TARGET].mozconfig_path -Destination (Join-Path $source '.mozconfig')
           Push-Location -LiteralPath $source
           try {
@@ -149,6 +203,7 @@ jobs:
           path: |
             ${{ runner.temp }}/firefox-source/preflight.json
             ${{ runner.temp }}/firefox-source/source-verified.json
+            ${{ runner.temp }}/firefox-source/patches-applied.json
           if-no-files-found: warn
 
       - name: Upload unsigned development package

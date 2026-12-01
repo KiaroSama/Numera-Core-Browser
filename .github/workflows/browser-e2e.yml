@@ -1,0 +1,140 @@
+name: Browser E2E
+
+"on":
+  workflow_dispatch:
+    inputs:
+      chromium_artifact_run_id:
+        description: Successful Chromium Linux stage-build run with a finished package
+        type: string
+        required: false
+      firefox_artifact_run_id:
+        description: Successful Firefox full_build run with a Linux package
+        type: string
+        required: false
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  browser-e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+      - name: Install the pinned Rust toolchain
+        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
+        with:
+          toolchain: '1.100.1'
+      - name: Build CLI, daemon, engine host, and xtask
+        run: cargo build --locked -p core-cli -p core-daemon -p core-engine-host -p xtask
+      - name: Check source artifact run IDs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CHROMIUM_RUN: ${{ inputs.chromium_artifact_run_id }}
+          FIREFOX_RUN: ${{ inputs.firefox_artifact_run_id }}
+        run: |
+          set -euo pipefail
+          verify_run() {
+            local id=$1 workflow=$2
+            [[ -z $id ]] && return 0
+            [[ $id =~ ^[1-9][0-9]*$ ]] || { printf 'Invalid artifact run ID.\n' >&2; return 1; }
+            local expected actual
+            expected=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow" --jq '.id')
+            actual=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id" --jq 'select(.conclusion == "success" and .head_branch == "main") | .workflow_id')
+            [[ $expected =~ ^[0-9]+$ && $expected == "$actual" ]] || { printf 'Run %s is not a successful main run of %s.\n' "$id" "$workflow" >&2; return 1; }
+          }
+          verify_run "$CHROMIUM_RUN" chromium-source.yml
+          verify_run "$FIREFOX_RUN" firefox-source.yml
+      - name: Download the Chromium runtime
+        if: inputs.chromium_artifact_run_id != ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6bd33ac0654aef8333 # v8.0.2
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.chromium_artifact_run_id }}
+          pattern: chromium-dev-unsigned-package-linux_x86_64-*
+          path: ${{ runner.temp }}/browser-e2e/chromium
+          digest-mismatch: error
+      - name: Download the Firefox runtime
+        if: inputs.firefox_artifact_run_id != ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6bd33ac0654aef8333 # v8.0.2
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.firefox_artifact_run_id }}
+          name: firefox-dev-unsigned-linux_x86_64
+          path: ${{ runner.temp }}/browser-e2e/firefox-package
+          digest-mismatch: error
+      - name: Install automation dependencies and select engines
+        working-directory: tests/browser-e2e
+        env:
+          CHROMIUM_RUN: ${{ inputs.chromium_artifact_run_id }}
+          FIREFOX_RUN: ${{ inputs.firefox_artifact_run_id }}
+        run: |
+          set -euo pipefail
+          npm install --ignore-scripts --no-audit --no-fund --no-package-lock
+          npx --no-install playwright-core install-deps chromium firefox
+          chromium_origin=runner_baseline
+          firefox_origin=runner_baseline
+          if [[ -n $CHROMIUM_RUN ]]; then
+            mapfile -d '' chromium_bins < <(find "$RUNNER_TEMP/browser-e2e/chromium" -path '*/runtime/chrome' -type f -print0)
+            [[ ${#chromium_bins[@]} == 1 ]] || { printf 'Expected one Chromium runtime.\n' >&2; exit 1; }
+            chromium_bin=${chromium_bins[0]}
+            manifest=$(dirname "$(dirname "$chromium_bin")")/package-manifest.json
+            expected=$(jq -er '.runtime_files["runtime/chrome"] | select(test("^[0-9a-f]{64}$"))' "$manifest")
+            printf '%s  %s\n' "$expected" "$chromium_bin" | sha256sum --strict --check
+            chmod u+x "$chromium_bin"
+            crashpad=$(dirname "$chromium_bin")/chrome_crashpad_handler
+            if [[ -f $crashpad ]]; then chmod u+x "$crashpad"; fi
+            chromium_origin=source_compiled_numera
+          else
+            npx --no-install playwright-core install chromium
+            chromium_bin=$(node --input-type=module -e "import {chromium} from 'playwright-core'; console.log(chromium.executablePath())")
+          fi
+          if [[ -n $FIREFOX_RUN ]]; then
+            mapfile -d '' archives < <(find "$RUNNER_TEMP/browser-e2e/firefox-package" -maxdepth 1 -type f -name 'firefox-*.tar.*' -print0)
+            [[ ${#archives[@]} == 1 ]] || { printf 'Expected one Firefox runtime archive.\n' >&2; exit 1; }
+            root="$RUNNER_TEMP/browser-e2e/firefox"
+            mkdir -- "$root"
+            tar --extract --file="${archives[0]}" --directory="$root" --no-same-owner --no-same-permissions
+            firefox_bin="$root/firefox/firefox"
+            firefox_origin=source_compiled_numera
+          else
+            npx --no-install playwright-core install firefox
+            firefox_bin=$(node --input-type=module -e "import {firefox} from 'playwright-core'; console.log(firefox.executablePath())")
+          fi
+          [[ -x $chromium_bin && -x $firefox_bin ]] || { printf 'A browser executable is missing.\n' >&2; exit 1; }
+          printf 'E2E_CHROMIUM=%s\nE2E_FIREFOX=%s\nE2E_CHROMIUM_ORIGIN=%s\nE2E_FIREFOX_ORIGIN=%s\n' \
+            "$chromium_bin" "$firefox_bin" "$chromium_origin" "$firefox_origin" >> "$GITHUB_ENV"
+      - name: Exercise browsers, proxy, and live NCB-2 session lifecycle
+        id: browser
+        run: |
+          xvfb-run -a node tests/browser-e2e/run-e2e.mjs \
+            --chromium "$E2E_CHROMIUM" --chromium-origin "$E2E_CHROMIUM_ORIGIN" \
+            --firefox "$E2E_FIREFOX" --firefox-origin "$E2E_FIREFOX_ORIGIN" \
+            --daemon-bin target/debug/numera-core-daemon --cli-bin target/debug/numera-core \
+            --output dist/e2e/e2e-report.json
+      - name: Collect raw Chromium timings
+        if: ${{ !cancelled() && steps.browser.outcome != 'skipped' && env.E2E_CHROMIUM != '' }}
+        run: |
+          cargo run --locked -p xtask -- benchmark --measure-control-plane --engine chromium \
+            --engine-binary "$E2E_CHROMIUM" --output dist/e2e/benchmark-chromium.json
+          jq -e --arg origin "$E2E_CHROMIUM_ORIGIN" '.binaries.chromium.binary_origin == $origin' dist/e2e/e2e-report.json > /dev/null
+          # A matched comparison stays BLOCKED without an upstream binary; the supplied binary must still be measured.
+          jq -e '.records[] | select(.workload_id == "chromium-headless-startup") | .variants.numera.dom_ready_ms | numbers' dist/e2e/benchmark-chromium.json > /dev/null
+      - name: Upload browser and benchmark evidence
+        if: ${{ !cancelled() && steps.browser.outcome != 'skipped' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: browser-e2e-evidence
+          path: |
+            dist/e2e/e2e-report.json
+            dist/e2e/benchmark-chromium.json
+          if-no-files-found: error

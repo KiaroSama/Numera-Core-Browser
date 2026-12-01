@@ -1,0 +1,40 @@
+--- a/dom/base/nsScreen.cpp
++++ b/dom/base/nsScreen.cpp
+@@ -5,6 +5,7 @@
+ #include "nsScreen.h"
+ 
+ #include "mozilla/GeckoBindings.h"
++#include "mozilla/Preferences.h"
+ #include "mozilla/dom/BrowsingContextBinding.h"
+ #include "mozilla/dom/Document.h"
+ #include "mozilla/dom/DocumentInlines.h"
+@@ -73,6 +74,14 @@
+     return GetTopWindowInnerRectForRFP();
+   }
+ 
++  const int32_t numeraWidth =
++      mozilla::Preferences::GetInt("numera.identity.screen.width", 0);
++  const int32_t numeraHeight =
++      mozilla::Preferences::GetInt("numera.identity.screen.height", 0);
++  if (numeraWidth > 0 && numeraHeight > 0) {
++    return {0, 0, numeraWidth, numeraHeight};
++  }
++
+   // Here we manipulate the value of aRect to represent the screen size,
+   // if there is an override set with WebDriver BiDi or in RDM.
+   if (nsPIDOMWindowInner* owner = GetOwnerWindow()) {
+@@ -103,6 +112,14 @@
+   // Return window inner rect to prevent fingerprinting.
+   if (ShouldResistFingerprinting(RFPTarget::ScreenAvailRect)) {
+     return GetTopWindowInnerRectForRFP();
++  }
++
++  const int32_t numeraAvailWidth =
++      mozilla::Preferences::GetInt("numera.identity.screen.availWidth", 0);
++  const int32_t numeraAvailHeight =
++      mozilla::Preferences::GetInt("numera.identity.screen.availHeight", 0);
++  if (numeraAvailWidth > 0 && numeraAvailHeight > 0) {
++    return {0, 0, numeraAvailWidth, numeraAvailHeight};
+   }
+ 
+   // Check for overrides set by WebDriver BiDi or RDM before applying

@@ -130,6 +130,30 @@ jobs:
           if ($env:BUILD_MODE -eq 'stage-build' -and -not $report.feasible) {
             throw 'The runner did not meet Chromium build requirements. See the preflight report.'
           }
+      - name: Install pinned depot_tools for stage builds
+        if: ${{ inputs.mode == 'stage-build' }}
+        env:
+          CHROMIUM_WORK: ${{ steps.prepare.outputs.work }}
+        run: |
+          $lock = Get-Content -LiteralPath 'engines/chromium/lock.json' -Raw | ConvertFrom-Json
+          $pin = $lock.depot_tools
+          if ($pin.repo_url -cne 'https://chromium.googlesource.com/chromium/tools/depot_tools.git' -or
+              $pin.revision -cnotmatch '^[a-f0-9]{40}$') {
+            throw 'Invalid depot_tools source pin.'
+          }
+          $depot = Join-Path $env:CHROMIUM_WORK 'depot_tools'
+          git init --quiet $depot
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          git -C $depot fetch --depth=1 --no-tags $pin.repo_url $pin.revision
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          git -C $depot checkout --quiet --detach FETCH_HEAD
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $revision = git -C $depot rev-parse HEAD
+          if ($LASTEXITCODE -ne 0 -or $revision -cne $pin.revision) {
+            throw 'depot_tools checkout does not match the pinned revision.'
+          }
+          $depot >> $env:GITHUB_PATH
+          'DEPOT_TOOLS_UPDATE=0' >> $env:GITHUB_ENV
       - name: Download the prior checkpoint for this target
         if: ${{ !inputs.cold_bootstrap }}
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2

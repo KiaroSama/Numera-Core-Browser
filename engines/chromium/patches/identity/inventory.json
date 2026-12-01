@@ -4,23 +4,43 @@
   "entries": [
     {
       "id": "blink-navigator-ua-worker-parity",
-      "rationale": "Keeps WICG NavigatorUA and locale metadata consistent across top documents, frames, popups, and Web Workers when profile configuration overrides host defaults.",
-      "upstream_version": "159.0.8154.x",
+      "rationale": "Allows the shared window and worker NavigatorUAData path to use optional profile platform, model, and mobile values. Does not change request headers.",
+      "upstream_version": "158.0.8127.88,159.0.8154.34",
       "license": "BSD-3-Clause",
       "affected_surface": "third_party/blink/renderer/core/frame/navigator_ua.cc",
       "regression_fixture": "tests/fixtures/identity/desktop-macos-on-linux.json",
       "rebase_condition": "Rebase on every Chromium milestone update in engines/chromium/lock.json or retire once upstream exposes unified worker-scoped UA and locale configuration.",
-      "status": "cataloged"
+      "status": "applied"
     },
     {
-      "id": "blink-screen-viewport-dpr-coherence",
-      "rationale": "Aligns screen, available area, viewport, and devicePixelRatio reporting inside document and worker subsystems with validated profile ScreenGeometry.",
-      "upstream_version": "159.0.8154.x",
+      "id": "blink-screen-viewport-coherence",
+      "rationale": "Allows positive integer screen width, height, and color-depth overrides in attached windows. Does not change layout viewport or devicePixelRatio.",
+      "upstream_version": "158.0.8127.88,159.0.8154.34",
       "license": "BSD-3-Clause",
       "affected_surface": "third_party/blink/renderer/core/frame/screen.cc",
       "regression_fixture": "tests/fixtures/identity/desktop-windows-coherent.json",
       "rebase_condition": "Rebase on every Chromium milestone update or retire when upstream exposes coherent screen-metric policy hooks.",
-      "status": "cataloged"
+      "status": "applied"
+    },
+    {
+      "id": "blink-webgl-vendor-renderer-override",
+      "rationale": "Overrides debug renderer strings only when the extension is enabled. Context creation, rendering, and acceleration are unchanged.",
+      "upstream_version": "158.0.8127.88,159.0.8154.34",
+      "license": "BSD-3-Clause",
+      "affected_surface": "third_party/blink/renderer/modules/webgl/webgl_rendering_context_base.cc",
+      "regression_fixture": "tests/fixtures/identity/desktop-windows-coherent.json",
+      "rebase_condition": "Rebase on every Chromium milestone update or retire when upstream exposes coherent screen-metric policy hooks.",
+      "status": "applied"
+    },
+    {
+      "id": "gpu-backend-truthful-telemetry",
+      "rationale": "Emits the observed GL renderer at verbose log level without inferring hardware or changing GPU selection.",
+      "upstream_version": "158.0.8127.88,159.0.8154.34",
+      "license": "BSD-3-Clause",
+      "affected_surface": "content/browser/gpu/gpu_data_manager_impl_private.cc",
+      "regression_fixture": "tests/fixtures/identity/desktop-windows-coherent.json",
+      "rebase_condition": "Rebase when Chromium GpuDataManager telemetry structs change.",
+      "status": "applied"
     },
     {
       "id": "blink-worker-drift-audit-hooks",
@@ -30,16 +50,6 @@
       "affected_surface": "third_party/blink/renderer/core/workers/worker_navigator.cc",
       "regression_fixture": "tests/fixtures/identity/worker-drift-negative.json",
       "rebase_condition": "Rebase on every Chromium milestone update when WorkerNavigator interfaces change.",
-      "status": "cataloged"
-    },
-    {
-      "id": "gpu-backend-truthful-telemetry",
-      "rationale": "Preserves GPU acceleration by default and reports observed Direct3D, Vulkan, OpenGL, or SwiftShader fallback status with an explicit fallback_reason.",
-      "upstream_version": "159.0.8154.x",
-      "license": "BSD-3-Clause",
-      "affected_surface": "content/browser/gpu/gpu_data_manager_impl_private.cc",
-      "regression_fixture": "tests/fixtures/identity/desktop-windows-coherent.json",
-      "rebase_condition": "Rebase when Chromium GpuDataManager telemetry structs change.",
       "status": "cataloged"
     }
   ]

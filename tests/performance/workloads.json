@@ -30,6 +30,22 @@
       "requires_compiled_engine": false
     },
     {
+      "workload_id": "chromium-headless-startup",
+      "category": "engine_comparison",
+      "engine_family": "chromium",
+      "description": "Time a fresh-profile navigation and DOM-ready callback, and sample the launched browser process high-water RSS where available.",
+      "metrics": ["startup_ms", "dom_ready_ms", "elapsed_ms", "peak_rss_mib", "binary_bytes"],
+      "requires_compiled_engine": true
+    },
+    {
+      "workload_id": "firefox-headless-startup",
+      "category": "engine_comparison",
+      "engine_family": "firefox",
+      "description": "Time a fresh-profile navigation and DOM-ready callback, and sample the launched browser process high-water RSS where available.",
+      "metrics": ["startup_ms", "dom_ready_ms", "elapsed_ms", "peak_rss_mib", "binary_bytes"],
+      "requires_compiled_engine": true
+    },
+    {
       "workload_id": "chromium-cold-warm-launch",
       "category": "engine_comparison",
       "engine_family": "chromium",

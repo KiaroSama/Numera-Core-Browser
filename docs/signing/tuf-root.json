@@ -1,0 +1,58 @@
+{
+  "signed": {
+    "spec_version": "1.0.37",
+    "version": 1,
+    "expires_utc": "2031-11-30T15:32:11Z",
+    "consistent_snapshot": true,
+    "keys": {
+      "26dea6f4cbe591ab798fd5373e5ab6ecc09b83990f3b576ce78307b3e167912e": {
+        "key_type": "ed25519",
+        "public_key_hex": "b1c6357edc1f5dda1acfb606656edfe70b7e4a607d12e07dea2ad0ce9d5ef78e"
+      },
+      "45464587ee336757f13dd36717f310335d1a1687363971cc4accd140d0c3e620": {
+        "key_type": "ed25519",
+        "public_key_hex": "fd66fe7d5fecba7c76a2f7349a00a39e45e1446a558719a9c6a3dabdaf6e1198"
+      },
+      "8a4d904fc257ec9a46cb108e4673335fcd7d7b380d9e6b51889e0608b32f80d1": {
+        "key_type": "ed25519",
+        "public_key_hex": "c2cfc724c4621dbbdc2618b07348fad32bb41842e59c394fb85359d8afcdd04f"
+      },
+      "cf69c17a974b01997f6e81bcc8e8e4b9aad046a31e7db373a43e40923efc138f": {
+        "key_type": "ed25519",
+        "public_key_hex": "2bc93fecd19f9e2357bf658512b66a4cc302033068355cfd4b30dfbb3728417a"
+      }
+    },
+    "roles": {
+      "root": {
+        "key_ids": [
+          "26dea6f4cbe591ab798fd5373e5ab6ecc09b83990f3b576ce78307b3e167912e"
+        ],
+        "threshold": 1
+      },
+      "snapshot": {
+        "key_ids": [
+          "8a4d904fc257ec9a46cb108e4673335fcd7d7b380d9e6b51889e0608b32f80d1"
+        ],
+        "threshold": 1
+      },
+      "targets": {
+        "key_ids": [
+          "45464587ee336757f13dd36717f310335d1a1687363971cc4accd140d0c3e620"
+        ],
+        "threshold": 1
+      },
+      "timestamp": {
+        "key_ids": [
+          "cf69c17a974b01997f6e81bcc8e8e4b9aad046a31e7db373a43e40923efc138f"
+        ],
+        "threshold": 1
+      }
+    }
+  },
+  "signatures": [
+    {
+      "key_id": "26dea6f4cbe591ab798fd5373e5ab6ecc09b83990f3b576ce78307b3e167912e",
+      "sig_hex": "0c20607e47b237fe57a1b32435557fff0cc1ef900317f241d5c5f1e876990bfce7c0bf5cafdd22cccf3fd42f6180fd272d35c9bef3d28ee91d712f90426fe60a"
+    }
+  ]
+}
