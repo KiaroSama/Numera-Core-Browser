@@ -232,9 +232,9 @@ jobs:
             } else {
               $env:MOZ_NO_RESET_PATH = '1'
               $env:CBINDGEN = Join-Path $HOME '.cargo/bin/cbindgen'
-              $libclang = (Get-ChildItem -Path '/usr/lib/llvm-*/lib', '/usr/lib/x86_64-linux-gnu' -Filter 'libclang*.so*' -ErrorAction SilentlyContinue | Select-Object -First 1)
-              if ($null -ne $libclang) {
-                Add-Content -LiteralPath (Join-Path $source '.mozconfig') -Value "ac_add_options --with-libclang-path=$($libclang.DirectoryName)" -Encoding utf8
+              $llvmLib = (& llvm-config --libdir).Trim()
+              if ($LASTEXITCODE -eq 0 -and (Test-Path -LiteralPath (Join-Path $llvmLib 'libclang.so'))) {
+                Add-Content -LiteralPath (Join-Path $source '.mozconfig') -Value "ac_add_options --with-libclang-path=$llvmLib" -Encoding utf8
               }
               & /bin/bash -c './mach configure && ./mach build && ./mach package'
             }
