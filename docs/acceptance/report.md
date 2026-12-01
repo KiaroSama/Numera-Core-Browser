@@ -1,10 +1,10 @@
 # Release acceptance report
 
-Generated: 2026-11-29T08:30:00Z
+Generated: 2026-12-01T09:10:00Z
 Repository: `KiaroSama/Numera-Core-Browser`
 Source matrix: [matrix.json](matrix.json)
 
-The [acceptance matrix](matrix.json) records 12 PASS, 3 BLOCKED, 1 NOT_RUN, and 0 FAIL across 16 requirements for Numera Core Browser. These results verify the pure-Rust control plane, all 26 NCB-2 daemon operations, dual-engine Chromium and Firefox worker launch with private stdin bootstrap and loopback proxy relay, mobile device simulation, live daemon-wired pure-Rust GUI, packaging, and adversarial security boundaries. They do not qualify compiled Chromium or Firefox binaries or approve a signed release.
+The [acceptance matrix](matrix.json) records 12 PASS, 3 BLOCKED, 1 NOT_RUN, and 0 FAIL across 16 requirements for Numera Core Browser. These results verify the pure-Rust control plane, all 26 NCB-2 daemon operations, dual-engine Chromium and Firefox worker launch with private stdin bootstrap and loopback proxy relay, mobile device simulation, live daemon-wired pure-Rust GUI, packaging, and adversarial security boundaries. Release v0.1.0 has verified Windows signatures and build provenance. Native browser acceptance and live TUF updates remain open.
 
 ## Outcome summary
 
@@ -31,19 +31,19 @@ The [acceptance matrix](matrix.json) records 12 PASS, 3 BLOCKED, 1 NOT_RUN, and 
 | `G09.tuf-verified-updater` | G09 | PASS | `a2fd33c` | `windows_and_linux_x86_64` | `chromium_and_firefox` | `crates/core-updater/tests/{trust,lifecycle}.rs`; [CI 46214714332][g09]; Gitleaks `46214713828`; CodeQL `46214713925`; [Upstream Watch 46214716901][g09-watch] |
 | `G10.gui-themes-and-packaging` | G10 | PASS | `0765094` | `windows_and_linux_x86_64` | `control_plane` | `tests/native/gui.rs` (3 passed); `tests/native/installation.rs` (5 passed); `xtask contracts-check`; [exact-SHA CI 46217256789][g10] |
 | `G11.adversarial-security-boundaries` | G11 | PASS | `0ec36ed` | `windows_and_linux_x86_64` | `control_plane` | `tests/security/adversarial.rs` (6 passed); [exact-SHA CI 46219573968][g11]; Gitleaks `46219573420`; CodeQL `46219573260`; [Release Acceptance 46219576515][g11-rel] |
-| `G11.native-chromium-binary-acceptance` | G11 | BLOCKED | `pending-release` | `windows_and_linux_x86_64` | `chromium` | Linux `acquire-and-verify` passed ([46239159656][cr-linux]); Windows GNU tar extraction fix is queued for rerun; full compiled Chromium binaries are pending `stage-build` execution. |
-| `G11.native-firefox-binary-acceptance` | G11 | BLOCKED | `pending-release` | `windows_and_linux_x86_64` | `firefox` | Windows and Linux `source_verify` passed ([46239161876][ff-src], Firefox 161.0 SHA-256 and SHA-512 verified); full compiled Firefox binaries are pending `full_build` execution. |
-| `G11.windows-authenticode-and-tuf-signing` | G11 | BLOCKED | `pending-release` | `windows_x86_64` | `control_plane` | GitHub reported zero deployment environments. The protected `numera-signing` environment and its signing credentials have not been provisioned. |
+| `G11.native-chromium-binary-acceptance` | G11 | BLOCKED | `bd18d25` | `windows_and_linux_x86_64` | `chromium` | Chromium Source Build Linux acquire-and-verify passed (46245367285). Chromium Source Build Windows acquire-and-verify passed (46245364899). Full source-compiled Chromium browser binaries are still pending. |
+| `G11.native-firefox-binary-acceptance` | G11 | BLOCKED | `bd18d25` | `windows_and_linux_x86_64` | `firefox` | Firefox Source Build source_verify passed on Windows and Linux (46245369873). Full source-compiled Firefox browser binaries are still pending. |
+| `G11.windows-authenticode-and-tuf-signing` | G11 | BLOCKED | `47add37` | `windows_x86_64` | `control_plane` | Protected GitHub environment numera-signing Release Acceptance run 46614148702 (tag v0.1.0, deployment 8191346805) signed all 5 Windows EXEs and MSI with SHA-256 Authenticode + DigiCert RFC 3161 timestamp (thumbprint D0D3BB48576544064D44E1175106027BCF29875A); Verified final ZIP (sha256:5955113e7f88626808d50d72b5c203652d3e434cba190613115f5e235c1196e1) extracted EXEs, detached CMS .sig files, sha256sums.txt, docs/signing/publisher.json, and gh attestation verify. Windows Authenticode, detached CMS signatures, and GitHub build provenance attestations passed on Release v0.1.0 (run 46614148702), but live online TUF update-repository signing and client update verification remain pending. Signed MSI: `sha256:e79033b8589024c14771756334a8a290e8a6b584094ceecbf1cdf6540968ed12`. |
 | `G11.upstream-engine-benchmarks` | G11 | NOT_RUN | `pending-release` | `windows_and_linux_x86_64` | `chromium_and_firefox` | A matched unmodified-engine versus Numera comparison requires source-built Chromium and Firefox binaries for both variants. The [workload catalog](../../tests/performance/workloads.json) defines raw metrics only. |
 
 ## Release trust and signing separation
 
-GitHub Actions build-provenance attestations (`actions/attest-build-provenance`) prove which workflow built an archive. Windows Authenticode signs an executable or installer. TUF publisher signatures authorize update metadata and exact package digests. Build provenance does not substitute for either signature. Release manifests stay marked `signed: false` until the repository owner provisions the protected `numera-signing` environment with signing credentials.
+GitHub Actions build-provenance attestations (`actions/attest-build-provenance`) prove which workflow built an archive. Windows Authenticode signs an executable or installer. TUF publisher signatures authorize update metadata and exact package digests. Build provenance does not substitute for either signature. Windows release signing passed in the protected `numera-signing` environment. It does not authorize online TUF updates.
 
 ## Steps required to clear open blockers
 
 1. Execute full source builds through `.github/workflows/chromium-source.yml` (`stage-build`) and `.github/workflows/firefox-source.yml` (`full_build`) to publish compiled Chromium and Firefox packages, then run native binary acceptance and matched upstream engine benchmarks.
-2. Create the protected `numera-signing` deployment environment on GitHub with `SIGNING_CERT_PFX_B64`, `SIGNING_CERT_PASSWORD`, and publisher TUF keys, then publish a signed release tag through `.github/workflows/release-acceptance.yml`.
+2. Sign and publish the online TUF update metadata, then verify that a client can complete an update against it.
 
 [g01]: https://github.com/KiaroSama/Numera-Core-Browser/actions/runs/46200157526
 [g02-preflight]: https://github.com/KiaroSama/Numera-Core-Browser/actions/runs/46202574204
@@ -59,5 +59,3 @@ GitHub Actions build-provenance attestations (`actions/attest-build-provenance`)
 [g10]: https://github.com/KiaroSama/Numera-Core-Browser/actions/runs/46217256789
 [g11]: https://github.com/KiaroSama/Numera-Core-Browser/actions/runs/46219573968
 [g11-rel]: https://github.com/KiaroSama/Numera-Core-Browser/actions/runs/46219576515
-[cr-linux]: https://github.com/KiaroSama/Numera-Core-Browser/actions/runs/46239159656
-[ff-src]: https://github.com/KiaroSama/Numera-Core-Browser/actions/runs/46239161876

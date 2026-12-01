@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_utc": "2026-11-29T08:30:00Z",
+  "generated_utc": "2026-12-01T09:10:00Z",
   "repository": "KiaroSama/Numera-Core-Browser",
   "records": [
     {
@@ -13,7 +13,11 @@
       "device_mode": "not_applicable",
       "transport": "ncb2_ipc",
       "outcome": "PASS",
-      "evidence": ["xtask contracts-check", "Exact-SHA CI run 46200157526", "Later G04 conformance bundle sha256:80152ea191066c28b282779b5107e3ca74d5e393a409827778133b2d85c0334c"]
+      "evidence": [
+        "xtask contracts-check",
+        "Exact-SHA CI run 46200157526",
+        "Later G04 conformance bundle sha256:80152ea191066c28b282779b5107e3ca74d5e393a409827778133b2d85c0334c"
+      ]
     },
     {
       "requirement_id": "G02.chromium-source-preflight",
@@ -25,7 +29,10 @@
       "device_mode": "desktop",
       "transport": "github_actions",
       "outcome": "PASS",
-      "evidence": ["Engine Preflight run 46202574204", "CI run 46202571873"]
+      "evidence": [
+        "Engine Preflight run 46202574204",
+        "CI run 46202571873"
+      ]
     },
     {
       "requirement_id": "G03.durable-daemon-ipc",
@@ -37,7 +44,10 @@
       "device_mode": "not_applicable",
       "transport": "ncb2_ipc",
       "outcome": "PASS",
-      "evidence": ["core-daemon local SQLite WAL and Named Pipe/UDS tests", "Cross-OS regression: G05 CI run 46208515016 at 4b05e3b; G03 exact-SHA CI run 46205045724 failed"]
+      "evidence": [
+        "core-daemon local SQLite WAL and Named Pipe/UDS tests",
+        "Cross-OS regression: G05 CI run 46208515016 at 4b05e3b; G03 exact-SHA CI run 46205045724 failed"
+      ]
     },
     {
       "requirement_id": "G04.manager-automation-broker",
@@ -49,7 +59,10 @@
       "device_mode": "desktop",
       "transport": "cdp",
       "outcome": "PASS",
-      "evidence": ["tests/integration/manager_core.rs", "Cross-OS regression: G05 CI run 46208515016 at 4b05e3b; G04 exact-SHA CI run 46206593118 failed"]
+      "evidence": [
+        "tests/integration/manager_core.rs",
+        "Cross-OS regression: G05 CI run 46208515016 at 4b05e3b; G04 exact-SHA CI run 46206593118 failed"
+      ]
     },
     {
       "requirement_id": "G05.identity-gpu-reporting",
@@ -61,7 +74,12 @@
       "device_mode": "desktop",
       "transport": "ncb2_ipc",
       "outcome": "PASS",
-      "evidence": ["tests/identity/{consistency,persistence,isolation}.rs", "CI run 46208515016", "Gitleaks 46208514936", "CodeQL 46208514855"]
+      "evidence": [
+        "tests/identity/{consistency,persistence,isolation}.rs",
+        "CI run 46208515016",
+        "Gitleaks 46208514936",
+        "CodeQL 46208514855"
+      ]
     },
     {
       "requirement_id": "G06.proxy-network-fail-closed",
@@ -73,7 +91,12 @@
       "device_mode": "all",
       "transport": "ncb2_ipc",
       "outcome": "PASS",
-      "evidence": ["tests/network/{native_routing,proxy_auth}.rs", "CI run 46210080215", "Gitleaks 46210079735", "CodeQL 46210079887"]
+      "evidence": [
+        "tests/network/{native_routing,proxy_auth}.rs",
+        "CI run 46210080215",
+        "Gitleaks 46210079735",
+        "CodeQL 46210079887"
+      ]
     },
     {
       "requirement_id": "G07.firefox-backend-isolation",
@@ -85,7 +108,12 @@
       "device_mode": "desktop",
       "transport": "webdriver_bidi",
       "outcome": "PASS",
-      "evidence": ["tests/native/firefox_smoke.rs (backend isolation; native binary acceptance is separate)", "CI run 46211418177", "Gitleaks 46211417969", "CodeQL 46211417711"]
+      "evidence": [
+        "tests/native/firefox_smoke.rs (backend isolation; native binary acceptance is separate)",
+        "CI run 46211418177",
+        "Gitleaks 46211417969",
+        "CodeQL 46211417711"
+      ]
     },
     {
       "requirement_id": "G08.mobile-device-simulation",
@@ -97,7 +125,13 @@
       "device_mode": "mobile_android",
       "transport": "cdp",
       "outcome": "PASS",
-      "evidence": ["tests/identity/mobile.rs", "devices/catalog-v1.json", "CI run 46212663557", "Gitleaks 46212663347", "CodeQL 46212663376"]
+      "evidence": [
+        "tests/identity/mobile.rs",
+        "devices/catalog-v1.json",
+        "CI run 46212663557",
+        "Gitleaks 46212663347",
+        "CodeQL 46212663376"
+      ]
     },
     {
       "requirement_id": "G08.iphone-testing-only-honesty",
@@ -109,7 +143,10 @@
       "device_mode": "mobile_ios_sim",
       "transport": "webdriver_bidi",
       "outcome": "PASS",
-      "evidence": ["tests/identity/mobile.rs (iphone_emulation_requires_testing_only_and_reports_limits)", "docs/device-compatibility.md"]
+      "evidence": [
+        "tests/identity/mobile.rs (iphone_emulation_requires_testing_only_and_reports_limits)",
+        "docs/device-compatibility.md"
+      ]
     },
     {
       "requirement_id": "G09.tuf-verified-updater",
@@ -121,7 +158,13 @@
       "device_mode": "not_applicable",
       "transport": "github_actions",
       "outcome": "PASS",
-      "evidence": ["crates/core-updater/tests/{trust,lifecycle}.rs", "CI run 46214714332", "Gitleaks 46214713828", "CodeQL 46214713925", "Upstream Watch 46214716901"]
+      "evidence": [
+        "crates/core-updater/tests/{trust,lifecycle}.rs",
+        "CI run 46214714332",
+        "Gitleaks 46214713828",
+        "CodeQL 46214713925",
+        "Upstream Watch 46214716901"
+      ]
     },
     {
       "requirement_id": "G10.gui-themes-and-packaging",
@@ -133,7 +176,12 @@
       "device_mode": "desktop",
       "transport": "cli_gui",
       "outcome": "PASS",
-      "evidence": ["tests/native/gui.rs (3 passed)", "tests/native/installation.rs (5 passed)", "xtask contracts-check (118 files under 800 lines)", "Exact-SHA CI run 46217256789"]
+      "evidence": [
+        "tests/native/gui.rs (3 passed)",
+        "tests/native/installation.rs (5 passed)",
+        "xtask contracts-check (118 files under 800 lines)",
+        "Exact-SHA CI run 46217256789"
+      ]
     },
     {
       "requirement_id": "G11.adversarial-security-boundaries",
@@ -157,41 +205,49 @@
     {
       "requirement_id": "G11.native-chromium-binary-acceptance",
       "phase": "G11",
-      "commit_sha": "pending-release",
+      "commit_sha": "bd18d25",
       "package_digest": "not_built",
       "host": "windows_and_linux_x86_64",
       "engine": "chromium",
       "device_mode": "all",
       "transport": "cdp",
       "outcome": "BLOCKED",
-      "evidence": [],
-      "blocker_reason": "Linux acquire-and-verify passed (46239159656). The Windows GNU tar extraction fix is queued for a verification rerun. Native acceptance still needs Chromium binaries from stage-build."
+      "evidence": [
+        "Chromium Source Build Linux acquire-and-verify passed (46245367285).",
+        "Chromium Source Build Windows acquire-and-verify passed (46245364899)."
+      ],
+      "blocker_reason": "Full source-compiled Chromium browser binaries are still pending."
     },
     {
       "requirement_id": "G11.native-firefox-binary-acceptance",
       "phase": "G11",
-      "commit_sha": "pending-release",
+      "commit_sha": "bd18d25",
       "package_digest": "not_built",
       "host": "windows_and_linux_x86_64",
       "engine": "firefox",
       "device_mode": "all",
       "transport": "webdriver_bidi",
       "outcome": "BLOCKED",
-      "evidence": [],
-      "blocker_reason": "Windows and Linux source_verify passed (46239161876), verifying the Firefox 161.0 source archive against SHA-256 and SHA-512. Native acceptance still needs Firefox binaries from full_build."
+      "evidence": [
+        "Firefox Source Build source_verify passed on Windows and Linux (46245369873)."
+      ],
+      "blocker_reason": "Full source-compiled Firefox browser binaries are still pending."
     },
     {
       "requirement_id": "G11.windows-authenticode-and-tuf-signing",
       "phase": "G11",
-      "commit_sha": "pending-release",
-      "package_digest": "not_built",
+      "commit_sha": "47add37",
+      "package_digest": "sha256:e79033b8589024c14771756334a8a290e8a6b584094ceecbf1cdf6540968ed12",
       "host": "windows_x86_64",
       "engine": "control_plane",
       "device_mode": "not_applicable",
       "transport": "github_actions",
       "outcome": "BLOCKED",
-      "evidence": [],
-      "blocker_reason": "GitHub reported zero deployment environments. The protected numera-signing environment and its signing credentials have not been provisioned."
+      "evidence": [
+        "Protected GitHub environment numera-signing Release Acceptance run 46614148702 (tag v0.1.0, deployment 8191346805) signed all 5 Windows EXEs and MSI with SHA-256 Authenticode + DigiCert RFC 3161 timestamp (thumbprint D0D3BB48576544064D44E1175106027BCF29875A)",
+        "Verified final ZIP (sha256:5955113e7f88626808d50d72b5c203652d3e434cba190613115f5e235c1196e1) extracted EXEs, detached CMS .sig files, sha256sums.txt, docs/signing/publisher.json, and gh attestation verify"
+      ],
+      "blocker_reason": "Windows Authenticode, detached CMS signatures, and GitHub build provenance attestations passed on Release v0.1.0 (run 46614148702), but live online TUF update-repository signing and client update verification remain pending."
     },
     {
       "requirement_id": "G11.upstream-engine-benchmarks",
