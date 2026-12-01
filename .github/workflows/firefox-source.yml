@@ -117,7 +117,10 @@ jobs:
               $tar = Join-Path (Split-Path $gitDir) 'usr/bin/tar.exe'
               if (-not (Test-Path -LiteralPath $tar -PathType Leaf)) { throw 'Git for Windows GNU tar is missing.' }
               $env:MSYS = 'winsymlinks:native'
-              & $tar --force-local -xJf $archive -C $work
+              Push-Location -LiteralPath $work
+              try {
+                & $tar --no-same-owner --no-same-permissions -xJf 'firefox.source.tar.xz'
+              } finally { Pop-Location }
             } else {
               & tar -xJf $archive -C $work
             }
@@ -138,11 +141,6 @@ jobs:
           $series = Get-Content -Raw -LiteralPath 'engines/firefox/patches/series.json' | ConvertFrom-Json
           $work = Join-Path $env:RUNNER_TEMP 'firefox-source'
           $source = Join-Path $work "firefox-$($lock.upstream_version)"
-          $patchBin = if ($IsWindows) {
-            $gitDir = Split-Path (Get-Command git.exe -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
-            $candidate = Join-Path (Split-Path $gitDir) 'usr/bin/patch.exe'
-            if (Test-Path -LiteralPath $candidate) { $candidate } else { 'patch.exe' }
-          } else { 'patch' }
           $applied = @()
           foreach ($entry in $series.entries) {
             $patchFile = (Resolve-Path -LiteralPath $entry.path).Path
@@ -150,10 +148,13 @@ jobs:
             if ($actualSha -ne $entry.sha256) {
               throw "Firefox patch '$($entry.id)' SHA-256 mismatch: expected $($entry.sha256), got $actualSha"
             }
-            & $patchBin -d $source -p1 --batch --forward --fuzz=0 -i $patchFile
-            if ($LASTEXITCODE -ne 0) {
-              throw "Firefox patch '$($entry.id)' failed to apply cleanly to $source"
-            }
+            Push-Location -LiteralPath $source
+            try {
+              & git -c core.autocrlf=false --git-dir=.numera-no-git apply --whitespace=nowarn $patchFile
+              if ($LASTEXITCODE -ne 0) {
+                throw "Firefox patch '$($entry.id)' failed to apply cleanly to $source"
+              }
+            } finally { Pop-Location }
             $applied += [ordered]@{ id = $entry.id; path = $entry.path; sha256 = $actualSha; applied = $true }
           }
           [ordered]@{ version = $lock.upstream_version; count = $applied.Count; entries = $applied } |
