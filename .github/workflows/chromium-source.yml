@@ -150,6 +150,22 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $tools >> $env:GITHUB_PATH
           "NUMERA_CHROMIUM_GN=$binary" >> $env:GITHUB_ENV
+          # Use the Dawn Go package pinned by Chromium 158.0.8127.88 third_party/dawn/DEPS.
+          $dawnGo = Join-Path $tools 'dawn-go'
+          New-Item -ItemType Directory -Path $dawnGo | Out-Null
+          $goArchive = Join-Path $tools 'dawn-go.zip'
+          $goUrl = 'https://chrome-infra-packages.appspot.com/dl/infra/3pp/tools/go/linux-amd64/+/version:3@1.26.6'
+          curl --fail --location --retry 3 --output $goArchive $goUrl
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          unzip -q $goArchive -d $dawnGo
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Remove-Item -LiteralPath $goArchive -Force
+          $goBin = Join-Path $dawnGo 'bin/go'
+          chmod +x $goBin
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $goBin version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "NUMERA_CHROMIUM_DAWN_GO=$dawnGo" >> $env:GITHUB_ENV
       - name: Measure builder and check stage feasibility
         id: preflight
         env:
