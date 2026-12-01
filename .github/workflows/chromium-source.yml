@@ -142,7 +142,11 @@ jobs:
           $binary = Join-Path $tools 'gn'
           chmod +x $binary
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ln -sf /usr/bin/ninja (Join-Path $tools 'ninja')
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & $binary --version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & (Join-Path $tools 'ninja') --version
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $tools >> $env:GITHUB_PATH
           "NUMERA_CHROMIUM_GN=$binary" >> $env:GITHUB_ENV
@@ -200,6 +204,14 @@ jobs:
         env:
           CHROMIUM_WORK: ${{ steps.prepare.outputs.work }}
         run: |
+          if ($IsLinux -and $env:BUILD_MODE -eq 'stage-build') {
+            $tools = Join-Path $env:CHROMIUM_WORK 'linux-tools'
+            $env:PATH = "${tools}:$env:PATH"
+            & gn --version
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            & ninja --version
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
           $output = Join-Path $env:CHROMIUM_WORK 'build-evidence.json'
           $buildArgs = @('--target', $env:BUILD_TARGET, '--mode', $env:BUILD_MODE, '--stage-index',
                          $env:STAGE_INDEX, '--work-dir', $env:CHROMIUM_WORK, '--output', $output)

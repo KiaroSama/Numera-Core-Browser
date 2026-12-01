@@ -210,7 +210,7 @@ jobs:
           cbindgen --version
           rustc --version
           clang --version
-          lld --version
+          ld.lld --version
           python3 --version
           node --version
 
