@@ -56,7 +56,7 @@ jobs:
           verify_run "$FIREFOX_RUN" firefox-source.yml
       - name: Download the Chromium runtime
         if: inputs.chromium_artifact_run_id != ''
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6bd33ac0654aef8333 # v8.0.2
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           github-token: ${{ github.token }}
           run-id: ${{ inputs.chromium_artifact_run_id }}
@@ -65,7 +65,7 @@ jobs:
           digest-mismatch: error
       - name: Download the Firefox runtime
         if: inputs.firefox_artifact_run_id != ''
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6bd33ac0654aef8333 # v8.0.2
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           github-token: ${{ github.token }}
           run-id: ${{ inputs.firefox_artifact_run_id }}
