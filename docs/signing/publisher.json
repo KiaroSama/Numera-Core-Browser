@@ -1,0 +1,12 @@
+{
+  "publisher": "KiaroSama",
+  "product": "Numera Core Browser",
+  "algorithm": "rsa-pkcs1-sha256",
+  "key_bits": 3072,
+  "certificate_thumbprint": "D0D3BB48576544064D44E1175106027BCF29875A",
+  "certificate_sha256": "BECB495C2F1C857E1359F8006BE0787E07BFF47AA7426C16EF75454297391838",
+  "subject": "CN=KiaroSama, OU=Numera Core Browser",
+  "not_before_utc": "2026-11-29T10:34:01Z",
+  "not_after_utc": "2031-11-29T10:34:01Z",
+  "public_key_pem": "-----BEGIN PUBLIC KEY-----\nMIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAmvmFvtFawNjEyXAAkWyO\n5jrWBrciAEVTPBRA/u9Gb8+MYAqXuth+7NH1VVDq7NEFc/llPbG9vNOMs8TA5WFw\nkGHE0X+6FrTqJWSP48kI5CHzOSfttD+3KBsvJl2eel6oBWEAcK9QBB8Gtd9fxupa\nuSX0Kkemv5/80GTme899JJiRc2zYZ6KGrpeUiTtYxVnPZpsKIRbIt0U/NV5lbLtW\nticu4oxEWFql5Kex7xUVbTRgmmZJTBKdCT1ghM1dWlBvdonpcJM59KMwqCRjBetY\n4RbaF8RtJlMAmAmaNLWYvX8SKX29o18iAzvalWOyP9JpQIM+RF/5mClUl137JCUo\npinX5vY2VdlZ8/4yEECx5p8frUdv6lS0ZR2nfvXiYWaeRzIHi+d6NwAvfYEF5/OY\n2r99s8BrdW5hDFhZleUvLIWv59EgYfYfl/J35VzkeSnKqnphoOt9g8Z5Mo0xbOAA\nja9dqQNkqgqrk6ssM9/OOaxRr2vUkfLAlhwsFxSim1fFAgMBAAE=\n-----END PUBLIC KEY-----\n"
+}
