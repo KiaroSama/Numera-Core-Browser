@@ -8,6 +8,7 @@
 [![Gitleaks secret scan](https://img.shields.io/github/actions/workflow/status/KiaroSama/Numera-Core-Browser/gitleaks.yml?style=flat-square&label=Gitleaks&color=be123c)](.github/workflows/gitleaks.yml)
 [![Release Acceptance](https://img.shields.io/github/actions/workflow/status/KiaroSama/Numera-Core-Browser/release-acceptance.yml?style=flat-square&label=Release%20Acceptance&color=0369a1)](.github/workflows/release-acceptance.yml)
 [![LicenseRef-Noncommercial-Network-ShareAlike-1.0](https://img.shields.io/badge/License-LicenseRef--Noncommercial--Network--ShareAlike--1.0-475569?style=flat-square)](LICENSE)
+[![Latest tag](https://img.shields.io/github/v/tag/KiaroSama/Numera-Core-Browser?style=flat-square&label=Tag&color=0284c7)](#releases-and-tags)
 [![Workspace tests](https://img.shields.io/badge/Tests-16%20crates%20%7C%20Windows%20%26%20Linux-4338ca?style=flat-square)](#build-and-test)
 [![Rust 1.100.1](https://img.shields.io/badge/Rust-1.100.1-8b5cf6?style=flat-square)](rust-toolchain.toml)
 [![Platform support](https://img.shields.io/badge/Platform-Windows%20x64%20%7C%20Linux%20x64-0891b2?style=flat-square)](#platform-support)
@@ -23,7 +24,7 @@
 
 Numera Core Browser is a Rust control plane for Chromium and Firefox sessions. Phases G01 through G12 cover the NCB-2 contract, the local daemon and per-profile workers, and two standalone clients: the headless `numera-core` CLI and the `numera-core-gui` desktop launcher. The project keeps Chromium and Firefox profile data separate. It includes a signature-verified updater, native packaging scripts, and a device catalog for desktop-based mobile simulation.
 
-GitHub Actions verifies pinned upstream source archives. Source verification does not compile the engines. Browser binaries and signed releases are still pending; see [Releases and tags](#releases-and-tags).
+The [tagged release workflow](#releases-and-tags) builds the control plane on GitHub Actions and signs release artifacts in the protected `numera-signing` environment. The engine workflows have verified pinned source archives only. Source-built Chromium and Firefox binaries and matched engine benchmarks are still pending.
 
 ## Platform support
 
@@ -97,7 +98,7 @@ cargo run --locked -p core-cli -- doctor
 cargo run --locked -p core-cli -- --json doctor
 ```
 
-`doctor` checks `NUMERA_CORE_CHROMIUM_EXE` and `NUMERA_CORE_FIREFOX_EXE` for explicit runtime paths. Without an override, it checks the corresponding `engines/chromium/runtime/` or `engines/firefox/runtime/` directory next to `numera-core`. It reports `ready` when both entrypoints are present, `partial` for one, and `not_ready` for neither. An exit code of `0` means the inspection finished. It does not confirm that a browser can launch or that its files came from an upstream build. Live session commands require a running daemon; if the daemon is unavailable, the CLI exits `3`. GitHub Actions builds release binaries and browser engines.
+`doctor` checks `NUMERA_CORE_CHROMIUM_EXE` and `NUMERA_CORE_FIREFOX_EXE` for explicit runtime paths. Without an override, it checks the corresponding `engines/chromium/runtime/` or `engines/firefox/runtime/` directory next to `numera-core`. It reports `ready` when both entrypoints are present, `partial` for one, and `not_ready` for neither. An exit code of `0` means the inspection finished. It does not confirm that a browser can launch or that its files came from an upstream build. Live session commands require a running daemon; if the daemon is unavailable, the CLI exits `3`. GitHub Actions is the build route for release binaries.
 
 ## Logging and diagnostics
 
@@ -109,7 +110,9 @@ Each record has a UTC timestamp, a level (`DEBUG`, `INFO`, `WARNING`, or `ERROR`
 
 The [Chromium source workflow](.github/workflows/chromium-source.yml) uses `acquire-and-verify` to check SHA-256 and SHA-512 for the pinned upstream archives: Chromium `159.0.8154.34` for Windows and `158.0.8127.88` for Linux. The [Firefox source workflow](.github/workflows/firefox-source.yml) uses `source_verify` to check both digests for Firefox `161.0` on Windows and Linux. See the [acceptance report](docs/acceptance/report.md) for run results and any platform gaps.
 
-The packaging scripts can produce a Windows MSI, a Linux DEB or AppImage, and a headless CLI archive. Compiled Chromium and Firefox binaries still require full upstream builds. Signed releases also require credentials in the protected `numera-signing` GitHub environment. See [Git tags](https://github.com/KiaroSama/Numera-Core-Browser/tags) for versioned source and [GitHub Releases](https://github.com/KiaroSama/Numera-Core-Browser/releases) for published packages.
+Tags matching `v*.*.*` trigger the [release workflow](.github/workflows/release-acceptance.yml). GitHub Actions builds the control-plane binaries and packages: `numera-core`, `numera-core-daemon`, `numera-core-engine-host`, `numera-core-gui`, Windows `uninstall.exe`, Windows MSI and ZIP, and Linux CLI tarball and DEB. The protected `numera-signing` job signs Windows executables and MSI packages with SHA-256 Authenticode and RFC 3161 timestamps. It verifies signatures before publishing, and produces detached CMS `.sig` files, `sha256sums.txt`, `publisher.cer`, `publisher.json`, and GitHub build provenance attestations. See [signing and verification](docs/SIGNING.md) and the [publisher metadata](docs/signing/publisher.json). This workflow does not establish that a signed release has already shipped.
+
+Source-built Chromium and Firefox binaries and matched engine benchmarks are still pending. See [Git tags](https://github.com/KiaroSama/Numera-Core-Browser/tags) for versioned source and [GitHub Releases](https://github.com/KiaroSama/Numera-Core-Browser/releases) for published packages.
 
 ## Author
 

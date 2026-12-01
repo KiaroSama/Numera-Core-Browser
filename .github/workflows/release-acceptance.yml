@@ -170,6 +170,8 @@ jobs:
     environment: numera-signing
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     defaults:
       run:
         shell: pwsh
@@ -236,6 +238,7 @@ jobs:
           $scratch = Join-Path $env:RUNNER_TEMP ('numera-sign-' + [guid]::NewGuid().ToString('N'))
           $null = New-Item -Type Directory -Path $scratch
           $cert = $null
+          $rootCert = $null
           try {
             $pfx = Join-Path $scratch 'publisher.pfx'
             $bytes = [Convert]::FromBase64String($env:SIGNING_CERT_PFX_B64)
@@ -244,7 +247,15 @@ jobs:
             Remove-Item Env:SIGNING_CERT_PFX_B64, Env:SIGNING_CERT_PASSWORD
             $cert = @(Import-PfxCertificate -FilePath $pfx -Password $password -CertStoreLocation Cert:\CurrentUser\My | Where-Object HasPrivateKey) | Select-Object -First 1
             if (-not $cert) { throw 'The protected certificate has no private signing key.' }
+            $publisher = Get-Content -Raw -LiteralPath docs/signing/publisher.json | ConvertFrom-Json
+            if ($cert.Thumbprint -cne $publisher.certificate_thumbprint) { throw 'The signing certificate does not match the tracked publisher thumbprint.' }
             Remove-Item -LiteralPath $pfx -Force
+            $publicCertPath = Join-Path $scratch 'publisher.cer'
+            Export-Certificate -Cert $cert -FilePath $publicCertPath | Out-Null
+            $rootPath = "Cert:\LocalMachine\Root\$($cert.Thumbprint)"
+            if (Test-Path -LiteralPath $rootPath) { throw 'The publisher certificate is already present in the runner root store.' }
+            $rootCert = Import-Certificate -FilePath $publicCertPath -CertStoreLocation Cert:\LocalMachine\Root
+            if (-not $rootCert -or $rootCert.Thumbprint -cne $cert.Thumbprint) { throw 'Could not trust the expected public publisher certificate.' }
             function Sign-Authenticode([string] $path) {
               & $signtool sign /sha1 $cert.Thumbprint /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 $path
               if ($LASTEXITCODE -ne 0) { throw "Authenticode signing failed: $path" }
@@ -257,6 +268,33 @@ jobs:
             foreach ($exe in @('numera-core.exe', 'numera-core-daemon.exe', 'numera-core-engine-host.exe', 'numera-core-gui.exe', 'uninstall.exe')) {
               Sign-Authenticode (Join-Path $bin $exe)
             }
+            $tamperedExe = Join-Path $scratch 'tampered-numera-core.exe'
+            Copy-Item -LiteralPath (Join-Path $bin 'numera-core.exe') -Destination $tamperedExe
+            $pe = [IO.File]::ReadAllBytes($tamperedExe)
+            if ($pe.Length -lt 64 -or [BitConverter]::ToUInt16($pe, 0) -ne 0x5A4D) { throw 'Invalid DOS header for Authenticode tamper check.' }
+            $peOffset = [long][BitConverter]::ToUInt32($pe, 0x3C)
+            if ($peOffset -lt 64 -or $peOffset + 24 -gt $pe.Length -or [BitConverter]::ToUInt32($pe, $peOffset) -ne 0x4550) { throw 'Invalid PE header for Authenticode tamper check.' }
+            $sections = [BitConverter]::ToUInt16($pe, $peOffset + 6)
+            $optionalSize = [BitConverter]::ToUInt16($pe, $peOffset + 20)
+            $sectionTable = $peOffset + 24 + $optionalSize
+            $sectionEnd = $sectionTable + 40 * $sections
+            if ($sectionEnd -gt $pe.Length) { throw 'Invalid PE section table for Authenticode tamper check.' }
+            $codeOffset = $null
+            for ($section = $sectionTable; $section -lt $sectionEnd; $section += 40) {
+              $characteristics = [BitConverter]::ToUInt32($pe, $section + 36)
+              $size = [long][BitConverter]::ToUInt32($pe, $section + 16)
+              if (($characteristics -band 0x20) -eq 0 -or $size -eq 0) { continue }
+              $rawOffset = [long][BitConverter]::ToUInt32($pe, $section + 20)
+              if ($rawOffset -lt $sectionEnd -or $rawOffset + $size -gt $pe.Length) { throw 'Invalid raw code range for Authenticode tamper check.' }
+              $codeOffset = $rawOffset
+              break
+            }
+            if ($null -eq $codeOffset) { throw 'No nonempty PE code section found for Authenticode tamper check.' }
+            $pe[$codeOffset] = $pe[$codeOffset] -bxor 1
+            [IO.File]::WriteAllBytes($tamperedExe, $pe)
+            $PSNativeCommandUseErrorActionPreference = $false
+            & $signtool verify /pa /tw $tamperedExe
+            if ($LASTEXITCODE -eq 0) { throw 'Authenticode accepted a PE with modified code.' }
             $windows = Join-Path $scratch 'windows'
             & packaging/windows/package-windows.ps1 -BinDir $bin -OutputDir $windows -Version $env:VERSION
             if (-not (Test-Path -LiteralPath "$windows/$base.msi" -PathType Leaf)) { throw 'Signed installer inputs did not produce an MSI.' }
@@ -270,7 +308,7 @@ jobs:
               Copy-Item -LiteralPath "incoming/linux/$name" -Destination publish
             }
             Copy-Item -LiteralPath incoming/acceptance/summary.json, incoming/acceptance/benchmark.json -Destination publish
-            Export-Certificate -Cert $cert -FilePath publish/publisher.cer | Out-Null
+            Copy-Item -LiteralPath docs/signing/publisher.json, $publicCertPath -Destination publish
             $files = @(Get-ChildItem -LiteralPath publish -File | Sort-Object Name)
             $sums = foreach ($file in $files) { "$((Get-FileHash -Algorithm SHA256 -LiteralPath $file.FullName).Hash.ToLowerInvariant())  $($file.Name)" }
             Set-Content -LiteralPath publish/sha256sums.txt -Value $sums -Encoding utf8NoBOM
@@ -298,9 +336,18 @@ jobs:
             try {
               if ($cert) { Remove-Item -LiteralPath "Cert:\CurrentUser\My\$($cert.Thumbprint)" -DeleteKey -ErrorAction Stop }
             } finally {
-              Remove-Item -LiteralPath $scratch -Recurse -Force
+              try {
+                if ($rootCert) { Remove-Item -LiteralPath "Cert:\LocalMachine\Root\$($rootCert.Thumbprint)" -ErrorAction Stop }
+              } finally {
+                Remove-Item -LiteralPath $scratch -Recurse -Force
+              }
             }
           }
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            publish/*
+            !publish/*.sig
       - uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
         with:
           tag_name: ${{ steps.release.outputs.tag }}

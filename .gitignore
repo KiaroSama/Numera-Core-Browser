@@ -68,6 +68,7 @@ desktop.ini
 
 # Project-specific
 /build-work/
+/.signing/
 
 # Hook Maker: local/private files (auto-managed)
 /.env
