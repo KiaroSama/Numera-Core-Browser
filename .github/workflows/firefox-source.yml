@@ -117,8 +117,10 @@ jobs:
               $tar = Join-Path (Split-Path $gitDir) 'usr/bin/tar.exe'
               if (-not (Test-Path -LiteralPath $tar -PathType Leaf)) { throw 'Git for Windows GNU tar is missing.' }
               $env:MSYS = 'winsymlinks:native'
-            } else { $tar = 'tar' }
-            & $tar -xJf $archive -C $work
+              & $tar --force-local -xJf $archive -C $work
+            } else {
+              & tar -xJf $archive -C $work
+            }
             if ($LASTEXITCODE -ne 0) { throw 'Firefox source extraction failed.' }
             $source = Join-Path $work "firefox-$($lock.upstream_version)"
             if (-not (Test-Path -LiteralPath (Join-Path $source 'mach') -PathType Leaf)) { throw 'Missing mach in the verified source archive.' }
