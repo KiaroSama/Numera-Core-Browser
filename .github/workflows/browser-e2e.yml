@@ -83,6 +83,16 @@ jobs:
           npx --no-install playwright-core install-deps chromium firefox
           chromium_origin=runner_baseline
           firefox_origin=runner_baseline
+          unmodified_chromium=
+          unmodified_firefox=
+          if [[ -x /usr/bin/google-chrome ]]; then
+            unmodified_chromium=/usr/bin/google-chrome
+          fi
+          if [[ -x /usr/bin/firefox ]] && firefox_target=$(readlink -f /usr/bin/firefox) &&
+             [[ $firefox_target != */snap/* && $firefox_target != */snapd/* ]] &&
+             ! LC_ALL=C grep -IqiE '(^|[/[:space:]])snap(d)?([/[:space:]]|$)' "$firefox_target"; then
+            unmodified_firefox=/usr/bin/firefox
+          fi
           if [[ -n $CHROMIUM_RUN ]]; then
             mapfile -d '' chromium_bins < <(find "$RUNNER_TEMP/browser-e2e/chromium" -path '*/runtime/chrome' -type f -print0)
             [[ ${#chromium_bins[@]} == 1 ]] || { printf 'Expected one Chromium runtime.\n' >&2; exit 1; }
@@ -95,8 +105,8 @@ jobs:
             if [[ -f $crashpad ]]; then chmod u+x "$crashpad"; fi
             chromium_origin=source_compiled_numera
           else
-            if [[ -x /usr/bin/google-chrome ]]; then
-              chromium_bin=/usr/bin/google-chrome
+            if [[ -n $unmodified_chromium ]]; then
+              chromium_bin=$unmodified_chromium
             else
               npx --no-install playwright-core install chromium
               chromium_bin=$(node --input-type=module -e "import {chromium} from 'playwright-core'; console.log(chromium.executablePath())")
@@ -111,8 +121,8 @@ jobs:
             firefox_bin="$root/firefox/firefox"
             firefox_origin=source_compiled_numera
           else
-            if [[ -x /usr/bin/firefox ]] && ! readlink -f /usr/bin/firefox | grep -q '/snap/'; then
-              firefox_bin=/usr/bin/firefox
+            if [[ -n $unmodified_firefox ]]; then
+              firefox_bin=$unmodified_firefox
             else
               npx --no-install playwright-core install firefox
               firefox_bin=$(node --input-type=module -e "import {firefox} from 'playwright-core'; console.log(firefox.executablePath())")
@@ -121,6 +131,8 @@ jobs:
           [[ -x $chromium_bin && -x $firefox_bin ]] || { printf 'A browser executable is missing.\n' >&2; exit 1; }
           printf 'E2E_CHROMIUM=%s\nE2E_FIREFOX=%s\nE2E_CHROMIUM_ORIGIN=%s\nE2E_FIREFOX_ORIGIN=%s\n' \
             "$chromium_bin" "$firefox_bin" "$chromium_origin" "$firefox_origin" >> "$GITHUB_ENV"
+          printf 'E2E_UNMODIFIED_CHROMIUM=%s\nE2E_UNMODIFIED_FIREFOX=%s\n' \
+            "$unmodified_chromium" "$unmodified_firefox" >> "$GITHUB_ENV"
       - name: Enable unprivileged user namespaces for Chromium sandbox
         run: |
           if [[ -f /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]]; then
@@ -137,14 +149,41 @@ jobs:
       - name: Collect raw Chromium and Firefox timings
         if: ${{ !cancelled() && steps.browser.outcome != 'skipped' && env.E2E_CHROMIUM != '' }}
         run: |
-          cargo run --locked -p xtask -- benchmark --measure-control-plane --engine chromium \
-            --engine-binary "$E2E_CHROMIUM" --output dist/e2e/benchmark-chromium.json
-          cargo run --locked -p xtask -- benchmark --engine firefox \
-            --engine-binary "$E2E_FIREFOX" --output dist/e2e/benchmark-firefox.json
-          jq -e --arg origin "$E2E_CHROMIUM_ORIGIN" '.binaries.chromium.binary_origin == $origin' dist/e2e/e2e-report.json > /dev/null
-          # A matched comparison stays BLOCKED without an upstream binary; the supplied binary must still be measured.
-          jq -e '.records[] | select(.workload_id == "chromium-headless-startup") | .variants.numera.dom_ready_ms | numbers' dist/e2e/benchmark-chromium.json > /dev/null
-          jq -e '.records[] | select(.workload_id == "firefox-headless-startup") | .variants.numera.dom_ready_ms | numbers' dist/e2e/benchmark-firefox.json > /dev/null
+          set -euo pipefail
+          benchmark_engine() {
+            local engine=$1 binary=$2 origin=$3 unmodified=$4
+            local output="dist/e2e/benchmark-$engine.json" compare=false
+            local -a args=(--engine "$engine" --engine-binary "$binary" --output "$output")
+            if [[ $engine == chromium || $origin == source_compiled_numera ]]; then
+              args+=(--measure-control-plane)
+            fi
+            if [[ $origin == source_compiled_numera ]]; then
+              printf '%s source build: %s\n' "$engine" "$binary"
+              "$binary" --version || return 1
+              if [[ -x $unmodified ]]; then
+                printf '%s runner reference: %s\n' "$engine" "$unmodified"
+                "$unmodified" --version || return 1
+                args+=(--unmodified-binary "$unmodified")
+                compare=true
+              else
+                printf '%s comparison has no executable runner reference.\n' "$engine"
+              fi
+            fi
+            cargo run --locked -p xtask -- benchmark "${args[@]}" || return 1
+            jq -e --arg engine "$engine" --arg origin "$origin" \
+              '.binaries[$engine].binary_origin == $origin' dist/e2e/e2e-report.json > /dev/null || return 1
+            jq -e --arg id "$engine-headless-startup" --argjson compare "$compare" '
+              [.records[] | select(.workload_id == $id)]
+              | length == 1 and (.[0]
+                | ((.variants.numera.dom_ready_ms | type) == "number")
+                  and (if $compare then .outcome == "PASS" and ((.variants.unmodified.dom_ready_ms | type) == "number")
+                       else .outcome == "BLOCKED" and .variants.unmodified == null end))
+            ' "$output" > /dev/null
+          }
+          result=0
+          benchmark_engine chromium "$E2E_CHROMIUM" "$E2E_CHROMIUM_ORIGIN" "$E2E_UNMODIFIED_CHROMIUM" || result=1
+          benchmark_engine firefox "$E2E_FIREFOX" "$E2E_FIREFOX_ORIGIN" "$E2E_UNMODIFIED_FIREFOX" || result=1
+          exit "$result"
       - name: Upload browser and benchmark evidence
         if: ${{ !cancelled() && steps.browser.outcome != 'skipped' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -48,6 +48,19 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Reclaim Linux runner disk space for full build
+        if: inputs.mode == 'full_build' && matrix.target == 'linux_x86_64'
+        shell: bash
+        run: |
+          df -h /
+          for dir in /usr/local/lib/android /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL; do
+            if [[ -d "$dir" ]]; then
+              sudo rm -rf "$dir"
+            fi
+          done
+          sudo apt-get clean
+          df -h /
+
       - name: Validate source manifest and inspect runner
         run: |
           $ErrorActionPreference = 'Stop'
@@ -160,16 +173,46 @@ jobs:
           [ordered]@{ version = $lock.upstream_version; count = $applied.Count; entries = $applied } |
             ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $work 'patches-applied.json') -Encoding utf8
 
+      - name: Read pinned Rust channel for Linux full build
+        id: rust
+        if: inputs.mode == 'full_build' && matrix.target == 'linux_x86_64'
+        shell: bash
+        run: |
+          channel="$(sed -nE 's/^[[:space:]]*channel[[:space:]]*=[[:space:]]*"([0-9]+\.[0-9]+\.[0-9]+)"[[:space:]]*(#.*)?$/\1/p' rust-toolchain.toml)"
+          if [[ "$(printf '%s\n' "$channel" | grep -c .)" -ne 1 ]]; then
+            printf 'rust-toolchain.toml must pin one exact Rust version.\n' >&2
+            exit 1
+          fi
+          printf 'channel=%s\n' "$channel" >> "$GITHUB_OUTPUT"
+
+      - name: Install pinned Rust toolchain for Linux full build
+        if: inputs.mode == 'full_build' && matrix.target == 'linux_x86_64'
+        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
+        with:
+          toolchain: ${{ steps.rust.outputs.channel }}
+
       - name: Install Linux build prerequisites
         if: inputs.mode == 'full_build' && matrix.target == 'linux_x86_64'
         shell: bash
         run: |
+          set -euo pipefail
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            build-essential clang lld llvm nasm m4 nodejs pkg-config python3-dev python3-venv \
+            build-essential clang lld llvm nasm m4 nodejs pkg-config python3-dev python3-venv python3-pip \
+            python3-psutil python3-zstandard \
             libgtk-3-dev libdbus-glib-1-dev libxt-dev libasound2-dev libpulse-dev libdrm-dev \
-            libx11-xcb-dev yasm zip unzip cbindgen wasi-libc
-          rustup target add wasm32-wasip1
+            libx11-dev libx11-xcb-dev libxext-dev libxrender-dev libxcomposite-dev libxdamage-dev \
+            libxfixes-dev libxrandr-dev libpci-dev libxcb1-dev libxcb-shm0-dev libglib2.0-dev \
+            libwayland-dev libgbm-dev libepoxy-dev libffi-dev libssl-dev yasm zip unzip
+          cargo install --locked cbindgen
+          export PATH="$HOME/.cargo/bin:$PATH"
+          printf '%s/.cargo/bin\n' "$HOME" >> "$GITHUB_PATH"
+          cbindgen --version
+          rustc --version
+          clang --version
+          lld --version
+          python3 --version
+          node --version
 
       # The finished package is unsigned and for development. Nothing in this workflow publishes a release.
       - name: Build and package from verified source
@@ -186,7 +229,9 @@ jobs:
               $env:MOZILLABUILD = 'C:\mozilla-build\'
               & 'C:\mozilla-build\msys2\usr\bin\bash.exe' -lc './mach build && ./mach package'
             } else {
-              & /bin/bash -c './mach build && ./mach package'
+              $env:MOZ_NO_RESET_PATH = '1'
+              $env:CBINDGEN = Join-Path $HOME '.cargo/bin/cbindgen'
+              & /bin/bash -c './mach configure && ./mach build && ./mach package'
             }
             if ($LASTEXITCODE -ne 0) { throw 'Firefox source build or packaging failed.' }
           } finally { Pop-Location }

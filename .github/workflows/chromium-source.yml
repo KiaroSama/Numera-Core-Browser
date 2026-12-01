@@ -115,6 +115,37 @@ jobs:
           toolchain: ${{ steps.rust.outputs.channel }}
       - name: Check contracts and Chromium manifests
         run: cargo run --locked -p xtask -- contracts-check
+      - name: Install Linux Chromium stage dependencies
+        if: ${{ inputs.mode == 'stage-build' && inputs.target == 'linux_x86_64' }}
+        env:
+          CHROMIUM_WORK: ${{ steps.prepare.outputs.work }}
+        run: |
+          sudo apt-get update
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $packages = @('ninja-build', 'pkg-config', 'clang', 'lld', 'llvm', 'bison', 'flex', 'gperf', 'python3',
+            'libnss3-dev', 'libglib2.0-dev', 'libdbus-1-dev', 'libatk1.0-dev', 'libatk-bridge2.0-dev',
+            'libcups2-dev', 'libdrm-dev', 'libxkbcommon-dev', 'libxcomposite-dev', 'libxdamage-dev',
+            'libxfixes-dev', 'libxrandr-dev', 'libgbm-dev', 'libpango1.0-dev', 'libcairo2-dev', 'libasound2-dev',
+            'libexpat1-dev', 'libfontconfig1-dev', 'libpci-dev', 'libpulse-dev', 'libudev-dev', 'libwayland-dev',
+            'libxtst-dev', 'libkrb5-dev', 'libcurl4-openssl-dev', 'unzip')
+          sudo apt-get install --no-install-recommends -y @packages
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # Use the GN package pinned by Chromium 158.0.8127.88 DEPS.
+          $tools = Join-Path $env:CHROMIUM_WORK 'linux-tools'
+          New-Item -ItemType Directory -Path $tools | Out-Null
+          $archive = Join-Path $tools 'gn.zip'
+          $gn = 'https://chrome-infra-packages.appspot.com/dl/gn/gn/linux-amd64/+/git_revision:938087829fcbcc8fd87835ee301dd522c7637685'
+          curl --fail --location --retry 3 --output $archive $gn
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          unzip -q $archive gn -d $tools
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $binary = Join-Path $tools 'gn'
+          chmod +x $binary
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $binary --version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $tools >> $env:GITHUB_PATH
+          "NUMERA_CHROMIUM_GN=$binary" >> $env:GITHUB_ENV
       - name: Measure builder and check stage feasibility
         id: preflight
         env:

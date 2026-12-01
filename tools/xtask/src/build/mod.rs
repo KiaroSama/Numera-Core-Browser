@@ -278,8 +278,12 @@ fn validate_config(
     }
     let args = &config.gn_args;
     let off = Some(&GnArgValue::Bool(false));
-    if args.get("enable_nacl") != off || args.get("is_official_build") != off {
-        return Err("Development builds must disable NaCl and official build mode.".into());
+    if args
+        .get("enable_nacl")
+        .is_some_and(|value| *value != GnArgValue::Bool(false))
+        || args.get("is_official_build") != off
+    {
+        return Err("Development builds must not enable NaCl or official build mode.".into());
     }
     for name in [
         "use_sandbox",
