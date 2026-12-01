@@ -205,7 +205,7 @@
     {
       "requirement_id": "G11.native-chromium-binary-acceptance",
       "phase": "G11",
-      "commit_sha": "bd18d25",
+      "commit_sha": "30f1cf2",
       "package_digest": "not_built",
       "host": "windows_and_linux_x86_64",
       "engine": "chromium",
@@ -213,15 +213,16 @@
       "transport": "cdp",
       "outcome": "BLOCKED",
       "evidence": [
-        "Chromium Source Build Linux acquire-and-verify passed (46245367285).",
-        "Chromium Source Build Windows acquire-and-verify passed (46245364899)."
+        "Chromium Source Build Linux acquire-and-verify passed with all 4 Blink/GPU C++ patches applied on extracted Chromium 158.0.8127.88 (46695986944).",
+        "Chromium Source Build Windows acquire-and-verify passed with all 4 Blink/GPU C++ patches applied on extracted Chromium 159.0.8154.34 (46695995624).",
+        "Browser E2E run 46702012123 (2d19745, runner baseline Chrome 158) passed Playwright CDP, Puppeteer CDP, Selenium ChromeDriver, HTTP proxy routing, and live NCB-2 daemon lifecycle."
       ],
-      "blocker_reason": "Full source-compiled Chromium browser binaries are still pending."
+      "blocker_reason": "Full multi-hour source-compiled Chromium browser binaries are still pending; patch application and runner-baseline E2E passed."
     },
     {
       "requirement_id": "G11.native-firefox-binary-acceptance",
       "phase": "G11",
-      "commit_sha": "bd18d25",
+      "commit_sha": "70ecd0d",
       "package_digest": "not_built",
       "host": "windows_and_linux_x86_64",
       "engine": "firefox",
@@ -229,38 +230,43 @@
       "transport": "webdriver_bidi",
       "outcome": "BLOCKED",
       "evidence": [
-        "Firefox Source Build source_verify passed on Windows and Linux (46245369873)."
+        "Firefox Source Build source_verify passed on both Windows and Linux with all 3 Gecko C++ patches digest-verified and applied on extracted Firefox 161.0 (46703731557, patches-applied.json count=3 on both OSes).",
+        "Browser E2E run 46702012123 (2d19745, runner baseline Firefox 160) passed Puppeteer WebDriver BiDi and Selenium GeckoDriver."
       ],
-      "blocker_reason": "Full source-compiled Firefox browser binaries are still pending."
+      "blocker_reason": "Full multi-hour source-compiled Firefox browser binaries are still pending; patch application and runner-baseline E2E passed."
     },
     {
       "requirement_id": "G11.windows-authenticode-and-tuf-signing",
       "phase": "G11",
-      "commit_sha": "47add37",
-      "package_digest": "sha256:e79033b8589024c14771756334a8a290e8a6b584094ceecbf1cdf6540968ed12",
-      "host": "windows_x86_64",
+      "commit_sha": "30f1cf2",
+      "package_digest": "sha256:bec3c87fe311a7e626d47ff2cfba5e18bc0e48023fbb69837a866819adecd0ff",
+      "host": "windows_and_linux_x86_64_and_arm64",
       "engine": "control_plane",
       "device_mode": "not_applicable",
       "transport": "github_actions",
-      "outcome": "BLOCKED",
+      "outcome": "PASS",
       "evidence": [
-        "Protected GitHub environment numera-signing Release Acceptance run 46614148702 (tag v0.1.0, deployment 8191346805) signed all 5 Windows EXEs and MSI with SHA-256 Authenticode + DigiCert RFC 3161 timestamp (thumbprint D0D3BB48576544064D44E1175106027BCF29875A)",
-        "Verified final ZIP (sha256:5955113e7f88626808d50d72b5c203652d3e434cba190613115f5e235c1196e1) extracted EXEs, detached CMS .sig files, sha256sums.txt, docs/signing/publisher.json, and gh attestation verify"
+        "Protected GitHub environment numera-signing Release Acceptance run 46695887077 (tag v0.2.0 at 30f1cf2) built all 4 native 64-bit targets (windows-x64, windows-arm64, linux-x86_64, linux-aarch64) and published 34 signed release assets.",
+        "Windows x64 (5 EXEs + MSI) and Windows arm64 (5 EXEs + MSI) passed SHA-256 Authenticode + DigiCert RFC 3161 timestamp verification (thumbprint D0D3BB48576544064D44E1175106027BCF29875A) plus PE code-section tamper rejection.",
+        "Live Ed25519 TUF v1.0.37 repository metadata (tuf-root.json, tuf-targets.json, tuf-snapshot.json, tuf-timestamp.json) signed via xtask tuf-release and verified keyless via xtask tuf-verify against docs/signing/tuf-root.json (8 signed targets plus signature, link, and v2-to-v1 rollback negative controls).",
+        "Verified sha256sums.txt (16 files), detached CMS .sig files, GitHub build provenance attestations (gh attestation verify), CI 46694051093, Gitleaks 46695887259, and CodeQL 46694045202."
       ],
-      "blocker_reason": "Windows Authenticode, detached CMS signatures, and GitHub build provenance attestations passed on Release v0.1.0 (run 46614148702), but live online TUF update-repository signing and client update verification remain pending."
+      "blocker_reason": null
     },
     {
       "requirement_id": "G11.upstream-engine-benchmarks",
       "phase": "G11",
-      "commit_sha": "pending-release",
+      "commit_sha": "2d19745",
       "package_digest": "not_built",
       "host": "windows_and_linux_x86_64",
       "engine": "chromium_and_firefox",
       "device_mode": "desktop",
       "transport": "not_applicable",
-      "outcome": "NOT_RUN",
-      "evidence": [],
-      "blocker_reason": "A matched unmodified-engine versus Numera comparison requires source-built Chromium and Firefox binaries for both variants."
+      "outcome": "BLOCKED",
+      "evidence": [
+        "Browser E2E run 46702012123 (2d19745) xtask benchmark raw runner-baseline measurements: Chromium startup_ms=419.46, dom_ready_ms=434.53, elapsed_ms=583.98, peak_rss_mib=223.57; Firefox startup_ms=569.16, dom_ready_ms=727.33, elapsed_ms=1217.16, peak_rss_mib=251.26."
+      ],
+      "blocker_reason": "Single-variant raw runner-baseline timings passed in Browser E2E run 46702012123, but a matched unmodified-engine versus source-compiled Numera comparison requires compiled Chromium and Firefox binaries for both variants."
     }
   ]
 }
