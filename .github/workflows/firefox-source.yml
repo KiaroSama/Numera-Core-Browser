@@ -302,16 +302,39 @@ jobs:
         with:
           toolchain: ${{ steps.rust.outputs.channel }}
 
-      - name: Install Windows cbindgen prerequisite for full build
+      - name: Install Windows build prerequisites for full build
         if: inputs.mode == 'full_build' && matrix.target == 'windows_x86_64'
         run: |
           $ErrorActionPreference = 'Stop'
+          foreach ($dir in @('C:\Program Files\LLVM\bin', 'C:\Program Files\NASM')) {
+            if (Test-Path -LiteralPath $dir -PathType Container) {
+              $dir >> $env:GITHUB_PATH
+              $env:PATH = "$dir;$env:PATH"
+            }
+          }
+          if (-not (Get-Command nasm -ErrorAction SilentlyContinue)) {
+            choco install -y --no-progress nasm
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            if (Test-Path -LiteralPath 'C:\Program Files\NASM' -PathType Container) {
+              'C:\Program Files\NASM' >> $env:GITHUB_PATH
+              $env:PATH = "C:\Program Files\NASM;$env:PATH"
+            }
+          }
           if (-not (Get-Command cbindgen -ErrorAction SilentlyContinue)) {
             cargo install --locked cbindgen
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
+          $cargoBin = Join-Path $env:CARGO_HOME 'bin'
+          if (Test-Path -LiteralPath $cargoBin -PathType Container) {
+            $cargoBin >> $env:GITHUB_PATH
+          }
+          rustc --version
           cbindgen --version
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          clang-cl --version
+          lld-link --version
+          nasm -v
+          node --version
+          $global:LASTEXITCODE = 0
 
       - name: Install Linux build prerequisites
         if: inputs.mode == 'full_build' && matrix.target == 'linux_x86_64'
@@ -350,7 +373,14 @@ jobs:
           try {
             if ($IsWindows) {
               $env:MOZILLABUILD = 'C:\mozilla-build\'
-              & 'C:\mozilla-build\msys2\usr\bin\bash.exe' -lc './mach build && ./mach package'
+              $env:CHERE_INVOKING = '1'
+              $env:MSYS2_PATH_TYPE = 'inherit'
+              $env:MOZ_NO_RESET_PATH = '1'
+              $env:CBINDGEN = (Get-Command cbindgen -ErrorAction Stop).Source
+              $driveLetter = $source.Substring(0, 1).ToLowerInvariant()
+              $restPath = $source.Substring(2) -replace '\\', '/'
+              $env:NUMERA_FF_SRC = "/$driveLetter$restPath"
+              & 'C:\mozilla-build\msys2\usr\bin\bash.exe' -lc 'set -euo pipefail; cd "$NUMERA_FF_SRC"; ./mach configure && ./mach build && ./mach package'
             } else {
               $env:MOZ_NO_RESET_PATH = '1'
               $env:CBINDGEN = Join-Path $HOME '.cargo/bin/cbindgen'

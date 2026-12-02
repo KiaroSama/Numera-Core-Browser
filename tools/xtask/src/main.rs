@@ -423,6 +423,7 @@ fn run_engine_build(
                         ));
                     }
                 }
+                build::stage_runtime::provision_linux_gcs_deps(&extract_dir)?;
             }
             let output_root = if linux {
                 extract_dir.as_path()
