@@ -36,6 +36,7 @@ type Keys = BTreeMap<RoleKind, Zeroizing<[u8; 32]>>;
 #[derive(Debug, Serialize)]
 pub struct TufReleaseSummary {
     release_version: String,
+    metadata_version: u64,
     target_count: usize,
 }
 
@@ -52,6 +53,7 @@ pub struct TufVerifySummary {
 
 pub fn generate_tuf_release(
     version: &str,
+    metadata_version: u64,
     publish_dir: &Path,
     root_metadata_path: &Path,
     output_dir: &Path,
@@ -73,6 +75,7 @@ pub fn generate_tuf_release(
     }
     generate(
         version,
+        metadata_version,
         publish_dir,
         output_dir,
         &root_bytes,
@@ -82,8 +85,10 @@ pub fn generate_tuf_release(
     )
 }
 
+#[allow(clippy::too_many_arguments)]
 fn generate(
     version: &str,
+    metadata_version: u64,
     publish_dir: &Path,
     output_dir: &Path,
     root_bytes: &[u8],
@@ -91,6 +96,9 @@ fn generate(
     (workflow_ref, commit_sha): &(String, String),
     now: Timestamp,
 ) -> Result<TufReleaseSummary, String> {
+    if metadata_version == 0 {
+        return Err("TUF metadata version must be >= 1".into());
+    }
     if version.split('.').count() != 3
         || version
             .split('.')
@@ -142,16 +150,20 @@ fn generate(
     if targets.is_empty() {
         return Err("publish directory contains no release packages".into());
     }
-    // Version 1 is the initial publication. Later releases need increasing versions.
     let targets = TargetsMetadata {
         spec_version: SPEC.into(),
-        version: 1,
+        version: metadata_version,
         expires_utc: expiry(now, 90)?,
         channel: "stable".into(),
         upstream_observed: BTreeMap::new(),
         targets,
     };
-    let repo = Repository::link(sign(targets, RoleKind::Targets, keys)?, 1, now, keys)?;
+    let repo = Repository::link(
+        sign(targets, RoleKind::Targets, keys)?,
+        metadata_version,
+        now,
+        keys,
+    )?;
     repo.verify(&mut trust, now)
         .map_err(|err| err.to_string())?;
     fs::create_dir_all(output_dir)
@@ -168,6 +180,7 @@ fn generate(
     }
     Ok(TufReleaseSummary {
         release_version: version.into(),
+        metadata_version,
         target_count: repo.targets.signed.targets.len(),
     })
 }
@@ -398,21 +411,27 @@ fn negative_controls(
     // Public fixture keys can rebuild valid parent links without production keys.
     let (root, keys) = control_root(now)?;
     let (_state, mut trust) = bootstrap(root, now)?;
+    let current_ver = repo.targets.signed.version.max(2);
     let mut fixture = repo.targets.signed.clone();
-    fixture.version = 2;
+    fixture.version = current_ver;
     fixture.expires_utc = expiry(now, 90)?;
     let mut current = sign(fixture.clone(), RoleKind::Targets, &keys)?;
-    Repository::link(current.clone(), 2, now, &keys)?
+    Repository::link(current.clone(), current_ver, now, &keys)?
         .verify(&mut trust, now)
         .map_err(|err| err.to_string())?;
     flip_signature(&mut current)?;
     rejected(
-        Repository::link(current, 2, now, &keys)?.verify(&mut trust, now),
+        Repository::link(current, current_ver, now, &keys)?.verify(&mut trust, now),
         ErrorCode::SignatureFailed,
         "Metadata signature threshold was not met.",
     )?;
-    fixture.version = 1;
-    let old = Repository::link(sign(fixture, RoleKind::Targets, &keys)?, 1, now, &keys)?;
+    fixture.version = current_ver - 1;
+    let old = Repository::link(
+        sign(fixture, RoleKind::Targets, &keys)?,
+        current_ver - 1,
+        now,
+        &keys,
+    )?;
     rejected(
         old.verify(&mut trust, now),
         ErrorCode::UpdateBlocked,
@@ -467,8 +486,10 @@ mod tests {
         let path = dir.path();
         let root = canonical(&root)?;
         let provenance = ("fixture-workflow".into(), "a".repeat(40));
-        let generate = |keys: &Keys| generate("0.2.0", path, path, &root, keys, &provenance, now);
-        assert!(generate(&keys).is_err());
+        let generate_v = |meta_ver: u64, keys: &Keys| {
+            generate("0.3.0", meta_ver, path, path, &root, keys, &provenance, now)
+        };
+        assert!(generate_v(1, &keys).is_err());
         for (name, bytes) in [
             ("z.tar.gz", b"world"),
             ("a.zip", b"hello"),
@@ -476,13 +497,21 @@ mod tests {
         ] {
             fs::write(path.join(name), bytes)?;
         }
+        assert!(generate_v(0, &keys).is_err());
         let correct = keys.insert(RoleKind::Targets, Zeroizing::new([9; 32]));
-        assert!(generate(&keys).is_err());
+        assert!(generate_v(2, &keys).is_err());
         assert!(!path.join(TIMESTAMP).exists());
         keys.extend(correct.map(|key| (RoleKind::Targets, key)));
-        assert_eq!(generate(&keys)?.target_count, 2);
+        let summary = generate_v(2, &keys)?;
+        assert_eq!(summary.target_count, 2);
+        assert_eq!(summary.metadata_version, 2);
         let verify = |artifacts| verify_tuf_release(&path.join(ROOT), path, artifacts);
-        assert_eq!(verify(Some(path))?.artifacts_verified, 2);
+        let verified = verify(Some(path))?;
+        assert_eq!(verified.artifacts_verified, 2);
+        assert_eq!(verified.targets_version, 2);
+        assert_eq!(verified.snapshot_version, 2);
+        assert_eq!(verified.timestamp_version, 2);
+        assert!(verified.negative_controls_passed);
         let mut targets: SignedMetadata<TargetsMetadata> = read_json(&path.join(TARGETS), true)?;
         assert_eq!(targets.signed.targets[0].length, 5);
         assert_eq!(

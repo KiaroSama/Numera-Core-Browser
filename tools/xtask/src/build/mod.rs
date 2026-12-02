@@ -1,6 +1,7 @@
 //! Chromium source pins, build policy, and checkpoint input identity.
 
 pub mod checkpoint;
+pub mod chromium_toolchain;
 pub mod package;
 pub mod preflight;
 pub mod source;

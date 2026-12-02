@@ -4,7 +4,7 @@ set -euo pipefail
 repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd -P)
 bin_dir="$repo/bin"
 out_dir="$repo/build-work/linux-packaging"
-version=0.1.0
+version=0.3.0
 arch=x86_64
 while (( $# )); do
     if (( $# < 2 )); then printf 'Missing value for %s\n' "$1" >&2; exit 2; fi
