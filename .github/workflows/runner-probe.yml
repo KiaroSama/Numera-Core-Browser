@@ -94,8 +94,10 @@ jobs:
             if (-not $cmd) { return 'missing' }
             try {
               $out = & $Name --version 2>&1 | Select-Object -First 1
+              $global:LASTEXITCODE = 0
               return ($out | Out-String).Trim()
             } catch {
+              $global:LASTEXITCODE = 0
               return $cmd.Source
             }
           }
@@ -103,6 +105,7 @@ jobs:
           $vsInfo = 'missing'
           if (Test-Path -LiteralPath $vswherePath) {
             $vsRaw = & $vswherePath -all -products * -property displayName 2>&1
+            $global:LASTEXITCODE = 0
             $vsJoined = (($vsRaw | ForEach-Object { $_.ToString().Trim() }) | Where-Object { $_ }) -join '; '
             $vsInfo = if ($vsJoined) { $vsJoined } else { 'vswhere-present-no-instances' }
           }
@@ -127,3 +130,4 @@ jobs:
           $json = $report | ConvertTo-Json -Depth 4
           Write-Output $json
           @("### External Runner Probe (``$($env:PROBE_LABEL)``)", '', '```json', $json, '```') | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Encoding utf8
+          exit 0
