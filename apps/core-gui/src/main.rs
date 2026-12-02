@@ -82,9 +82,18 @@ fn update(state: &mut GuiRuntime, message: LauncherMessage) -> Task<LauncherMess
             .actions
             .set_diagnostics_dir(state.diagnostics_dir.clone());
     }
-    let _ = state
+    let clipboard_payload = match &message {
+        LauncherMessage::CopyWalletAddress { address, .. } => Some(address.clone()),
+        _ => None,
+    };
+    let outcome = state
         .app
         .apply_message_with_actions(message, &mut state.actions);
+    if outcome.is_ok()
+        && let Some(address) = clipboard_payload
+    {
+        return iced::clipboard::write(address);
+    }
     Task::none()
 }
 

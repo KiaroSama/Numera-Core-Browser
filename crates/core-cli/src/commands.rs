@@ -57,6 +57,8 @@ struct Cli {
 enum Command {
     /// Inspect CLI health and browser readiness without launching a browser.
     Doctor,
+    /// Print project links and authorized donation wallets without connecting to the daemon.
+    Donate,
     Hello,
     Capabilities {
         #[arg(long)]
@@ -325,6 +327,7 @@ impl Command {
     const fn name(&self) -> &'static str {
         match self {
             Self::Doctor => "doctor",
+            Self::Donate => "donate",
             Self::Hello => "hello",
             Self::Capabilities { .. } => "capabilities",
             Self::Install { .. } => "install",
@@ -418,6 +421,14 @@ pub fn run(args: impl IntoIterator<Item = impl Into<OsString> + Clone>) -> u8 {
             write_json(&mut stdout, &report)
         } else {
             report.write_text(&mut stdout)
+        };
+        (EXIT_OK, result)
+    } else if matches!(cli.command, Command::Donate) {
+        let info = core_domain::support_info();
+        let result = if cli.json {
+            write_json(&mut stdout, &info)
+        } else {
+            stdout.write_all(core_domain::format_support_text(&info).as_bytes())
         };
         (EXIT_OK, result)
     } else {
@@ -604,4 +615,46 @@ fn env_log_dir() -> Option<PathBuf> {
 
 fn log(logger: &mut FileLogger, stderr: &mut dyn Write, level: LogLevel, message: &str) {
     let _ = logger.write(&LogRecord::new(level, "cli", message), stderr);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn donate_subcommand_parses_and_runs_offline() -> Result<(), Box<dyn std::error::Error>> {
+        let log_dir = tempfile::tempdir()?;
+        let parsed = Cli::try_parse_from(["numera-core", "--json", "donate"])?;
+        assert!(parsed.json);
+        assert!(matches!(parsed.command, Command::Donate));
+        assert_eq!(parsed.command.name(), "donate");
+
+        let code_text = run([
+            OsString::from("numera-core"),
+            OsString::from("--log-dir"),
+            log_dir.path().as_os_str().to_os_string(),
+            OsString::from("donate"),
+        ]);
+        assert_eq!(code_text, EXIT_OK);
+
+        let code_json = run([
+            OsString::from("numera-core"),
+            OsString::from("--log-dir"),
+            log_dir.path().as_os_str().to_os_string(),
+            OsString::from("--json"),
+            OsString::from("donate"),
+        ]);
+        assert_eq!(code_json, EXIT_OK);
+
+        let info = core_domain::support_info();
+        let mut json_buf = Vec::new();
+        write_json(&mut json_buf, &info)?;
+        let decoded: serde_json::Value = serde_json::from_slice(&json_buf)?;
+        assert_eq!(decoded["project"], "Numera Core Browser");
+        let wallets = decoded["wallets"]
+            .as_array()
+            .ok_or("wallets JSON field is not an array")?;
+        assert_eq!(wallets.len(), 8);
+        Ok(())
+    }
 }

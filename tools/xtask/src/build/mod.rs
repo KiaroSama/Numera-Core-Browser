@@ -4,6 +4,7 @@ pub mod checkpoint;
 pub mod package;
 pub mod preflight;
 pub mod source;
+pub mod stage_runtime;
 
 use std::{
     collections::{BTreeMap, BTreeSet},

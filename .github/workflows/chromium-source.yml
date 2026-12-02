@@ -27,6 +27,26 @@ name: Chromium Source Build
         type: string
         required: false
         default: ''
+      runner:
+        description: Runner routing (auto sends heavy stage builds to external runners and keeps source verification on free GitHub runners)
+        type: choice
+        required: false
+        default: auto
+        options:
+          - auto
+          - github-hosted
+          - runnersio-32vcpu-ubuntu-2404
+          - avrea-windows-2025-16-vcpu
+          - avrea-ubuntu-latest-32-vcpu
+      avrea_persistent_disk:
+        description: Optional Avrea persistent disk label (only valid with Avrea runners; remember to disable/reset after use)
+        type: choice
+        required: false
+        default: none
+        options:
+          - none
+          - avrea-disk-chromium-win-300gb
+          - avrea-disk-chromium-linux-300gb
 
 permissions:
   contents: read
@@ -36,9 +56,109 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  resolve-runner:
+    name: Resolve Chromium runner
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      runs_on: ${{ steps.route.outputs.runs_on }}
+      runner_label: ${{ steps.route.outputs.runner_label }}
+    steps:
+      - name: Resolve and validate runner route
+        id: route
+        shell: bash
+        env:
+          BUILD_TARGET: ${{ inputs.target }}
+          BUILD_MODE: ${{ inputs.mode }}
+          RUNNER_CHOICE: ${{ inputs.runner || 'auto' }}
+          AVREA_DISK: ${{ inputs.avrea_persistent_disk || 'none' }}
+        run: |
+          set -euo pipefail
+          case "$BUILD_TARGET" in
+            linux_x86_64|windows_x86_64) ;;
+            *) printf 'Unsupported Chromium target: %s\n' "$BUILD_TARGET" >&2; exit 1 ;;
+          esac
+          case "$BUILD_MODE" in
+            acquire-and-verify|stage-build) ;;
+            *) printf 'Unsupported Chromium mode: %s\n' "$BUILD_MODE" >&2; exit 1 ;;
+          esac
+
+          label=""
+          case "$RUNNER_CHOICE" in
+            auto)
+              if [[ "$BUILD_MODE" == "acquire-and-verify" ]]; then
+                if [[ "$BUILD_TARGET" == "linux_x86_64" ]]; then
+                  label="ubuntu-latest"
+                else
+                  label="windows-latest"
+                fi
+              else
+                if [[ "$BUILD_TARGET" == "linux_x86_64" ]]; then
+                  label="runnersio-32vcpu-ubuntu-2404"
+                else
+                  label="avrea-windows-2025-16-vcpu"
+                fi
+              fi
+              ;;
+            github-hosted)
+              if [[ "$BUILD_TARGET" == "linux_x86_64" ]]; then
+                label="ubuntu-latest"
+              else
+                label="windows-latest"
+              fi
+              ;;
+            runnersio-32vcpu-ubuntu-2404|avrea-ubuntu-latest-32-vcpu)
+              if [[ "$BUILD_TARGET" != "linux_x86_64" ]]; then
+                printf 'Runner %s only supports linux_x86_64.\n' "$RUNNER_CHOICE" >&2
+                exit 1
+              fi
+              label="$RUNNER_CHOICE"
+              ;;
+            avrea-windows-2025-16-vcpu)
+              if [[ "$BUILD_TARGET" != "windows_x86_64" ]]; then
+                printf 'Runner %s only supports windows_x86_64.\n' "$RUNNER_CHOICE" >&2
+                exit 1
+              fi
+              label="$RUNNER_CHOICE"
+              ;;
+            *)
+              printf 'Unsupported runner override: %s\n' "$RUNNER_CHOICE" >&2
+              exit 1
+              ;;
+          esac
+
+          case "$AVREA_DISK" in
+            none)
+              runs_on=$(jq -cn --arg l "$label" '$l')
+              ;;
+            avrea-disk-chromium-win-300gb)
+              if [[ "$BUILD_TARGET" != "windows_x86_64" || "$label" != avrea-* ]]; then
+                printf 'Disk %s requires an Avrea Windows runner.\n' "$AVREA_DISK" >&2
+                exit 1
+              fi
+              runs_on=$(jq -cn --arg l "$label" --arg d "$AVREA_DISK" '[$l, $d]')
+              ;;
+            avrea-disk-chromium-linux-300gb)
+              if [[ "$BUILD_TARGET" != "linux_x86_64" || "$label" != avrea-* ]]; then
+                printf 'Disk %s requires an Avrea Linux runner.\n' "$AVREA_DISK" >&2
+                exit 1
+              fi
+              runs_on=$(jq -cn --arg l "$label" --arg d "$AVREA_DISK" '[$l, $d]')
+              ;;
+            *)
+              printf 'Unsupported Avrea persistent disk: %s\n' "$AVREA_DISK" >&2
+              exit 1
+              ;;
+          esac
+
+          printf 'Resolved Chromium %s (%s) -> %s\n' "$BUILD_MODE" "$BUILD_TARGET" "$runs_on"
+          printf 'runs_on=%s\n' "$runs_on" >> "$GITHUB_OUTPUT"
+          printf 'runner_label=%s\n' "$label" >> "$GITHUB_OUTPUT"
+
   chromium:
-    name: Chromium ${{ inputs.mode }} (${{ inputs.target }})
-    runs-on: ${{ inputs.target == 'linux_x86_64' && 'ubuntu-latest' || 'windows-latest' }}
+    name: Chromium ${{ inputs.mode }} (${{ inputs.target }} on ${{ needs.resolve-runner.outputs.runner_label }})
+    needs: resolve-runner
+    runs-on: ${{ fromJSON(needs.resolve-runner.outputs.runs_on) }}
     timeout-minutes: 340
     permissions:
       contents: read
@@ -64,7 +184,7 @@ jobs:
           }
           $work = Join-Path $env:RUNNER_TEMP 'numera-chromium'
           if ($work -match '\s') { throw 'Chromium requires a build directory without spaces.' }
-          New-Item -ItemType Directory -Path $work > $null
+          New-Item -ItemType Directory -Path $work -Force > $null
           "work=$work" >> $env:GITHUB_OUTPUT
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -83,23 +203,26 @@ jobs:
           }
 
           $before = Get-FreeMiB
-          Write-Host "Free disk before cleanup: $before MiB"
-          if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Cleanup requires a GitHub-hosted runner.' }
-          if ($IsWindows) {
-            # Remove Android download caches only; keep installed Windows SDKs, Visual Studio, and Rust.
-            $cachePaths = @(
-              (Join-Path $env:USERPROFILE '.android/cache'),
-              (Join-Path $env:TEMP 'AndroidSdkDownloads'),
-              (Join-Path ${env:ProgramFiles(x86)} 'Android/android-sdk/.temp')
-            )
-            foreach ($path in $cachePaths) {
-              if (Test-Path -LiteralPath $path -PathType Container) {
-                Remove-Item -LiteralPath $path -Recurse -Force -ErrorAction Stop
+          Write-Host "Free disk before cleanup: $before MiB (environment=$($env:RUNNER_ENVIRONMENT))"
+          if ($env:RUNNER_ENVIRONMENT -eq 'github-hosted') {
+            if ($IsWindows) {
+              # Remove Android download caches only; keep installed Windows SDKs, Visual Studio, and Rust.
+              $cachePaths = @(
+                (Join-Path $env:USERPROFILE '.android/cache'),
+                (Join-Path $env:TEMP 'AndroidSdkDownloads'),
+                (Join-Path ${env:ProgramFiles(x86)} 'Android/android-sdk/.temp')
+              )
+              foreach ($path in $cachePaths) {
+                if (Test-Path -LiteralPath $path -PathType Container) {
+                  Remove-Item -LiteralPath $path -Recurse -Force -ErrorAction Stop
+                }
               }
+            } else {
+              sudo -n rm -rf --one-file-system -- /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+              if ($LASTEXITCODE -ne 0) { throw 'Could not remove the allowlisted Linux SDKs.' }
             }
           } else {
-            sudo -n rm -rf --one-file-system -- /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
-            if ($LASTEXITCODE -ne 0) { throw 'Could not remove the allowlisted Linux SDKs.' }
+            Write-Host "Skipping GitHub-hosted SDK cleanup on external runner ($env:RUNNER_ENVIRONMENT)."
           }
           $after = Get-FreeMiB
           Write-Host "Free disk after cleanup step: $after MiB"
@@ -132,7 +255,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           # Use the GN package pinned by Chromium 158.0.8127.88 DEPS.
           $tools = Join-Path $env:CHROMIUM_WORK 'linux-tools'
-          New-Item -ItemType Directory -Path $tools | Out-Null
+          New-Item -ItemType Directory -Path $tools -Force | Out-Null
           $archive = Join-Path $tools 'gn.zip'
           $gn = 'https://chrome-infra-packages.appspot.com/dl/gn/gn/linux-amd64/+/git_revision:938087829fcbcc8fd87835ee301dd522c7637685'
           curl --fail --location --retry 3 --output $archive $gn
@@ -152,7 +275,7 @@ jobs:
           "NUMERA_CHROMIUM_GN=$binary" >> $env:GITHUB_ENV
           # Use the Dawn Go package pinned by Chromium 158.0.8127.88 third_party/dawn/DEPS.
           $dawnGo = Join-Path $tools 'dawn-go'
-          New-Item -ItemType Directory -Path $dawnGo | Out-Null
+          New-Item -ItemType Directory -Path $dawnGo -Force | Out-Null
           $goArchive = Join-Path $tools 'dawn-go.zip'
           $goUrl = 'https://chrome-infra-packages.appspot.com/dl/infra/3pp/tools/go/linux-amd64/+/version:3@1.26.6'
           curl --fail --location --retry 3 --output $goArchive $goUrl
@@ -273,6 +396,6 @@ jobs:
         with:
           name: chromium-dev-unsigned-package-${{ inputs.target }}-${{ github.run_attempt }}
           path: ${{ steps.prepare.outputs.work }}/package/
-          compression-level: 0
+          compression-level: 6
           if-no-files-found: error
           retention-days: 14

@@ -509,11 +509,10 @@ fn run_engine_build(
             } else {
                 "chrome"
             };
-            eprintln!("Compiling Chromium target {ninja_target} with Ninja");
+            let ninja_jobs = build::stage_runtime::resolve_ninja_jobs(target);
+            eprintln!("Compiling Chromium target {ninja_target} with Ninja (-j {ninja_jobs})");
             let mut ninja = Command::new(if linux { "/usr/bin/ninja" } else { "ninja" });
-            if linux {
-                ninja.args(["-j", "4"]);
-            }
+            ninja.args(["-j", &ninja_jobs.to_string()]);
             let ninja_status = ninja
                 .arg("-C")
                 .arg(&out_release)
@@ -527,15 +526,9 @@ fn run_engine_build(
                 ));
             }
 
-            fs::create_dir_all(&stage_dir)
-                .map_err(|err| format!("failed to create {}: {err}", stage_dir.display()))?;
-            fs::write(
-                stage_dir.join("stage-complete.txt"),
-                format!("stage={stage_index}\n"),
-            )
-            .map_err(|err| format!("failed to write stage marker: {err}"))?;
-            create_checkpoint(
-                &stage_dir,
+            let checkpoints_root = work_dir.join("checkpoints");
+            build::stage_runtime::write_stage_checkpoints(
+                &checkpoints_root,
                 target,
                 &input_key,
                 stage_index,
@@ -547,12 +540,15 @@ fn run_engine_build(
             if stage_index == cfg.checkpoint_stages {
                 let mut checkpoint_dirs = Vec::new();
                 for s in 1..=cfg.checkpoint_stages {
-                    checkpoint_dirs.push(work_dir.join("checkpoints").join(format!("stage-{s}")));
+                    checkpoint_dirs.push(checkpoints_root.join(format!("stage-{s}")));
                 }
-                let entrypoint_relpath = match target {
-                    HostPlatform::WindowsX8664 => "runtime/chrome.exe".to_owned(),
-                    HostPlatform::LinuxX8664 => "runtime/chrome".to_owned(),
-                };
+                let runtime_stage_dir = work_dir.join("runtime-stage");
+                let staged = build::stage_runtime::stage_chromium_runtime(
+                    target,
+                    &out_release,
+                    &extract_dir,
+                    &runtime_stage_dir,
+                )?;
                 let req = BuildRequest {
                     target,
                     input_key: input_key.clone(),
@@ -560,10 +556,10 @@ fn run_engine_build(
                     git_revision: pin.git_revision.clone(),
                     total_stages: cfg.checkpoint_stages,
                     checkpoint_dirs,
-                    runtime_dir: out_release,
-                    entrypoint_relpath,
+                    runtime_dir: staged.stage_dir,
+                    entrypoint_relpath: staged.entrypoint_relpath,
                     source_lock_sha256: manifests.source_lock_sha256.clone(),
-                    notice_paths: vec!["runtime/LICENSES.chromium.html".to_owned()],
+                    notice_paths: vec![staged.notice_relpath],
                 };
                 let ev = build_engine(&req)?;
                 let pkg_dir = work_dir.join("package");
