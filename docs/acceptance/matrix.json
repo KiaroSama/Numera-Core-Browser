@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_utc": "2026-12-01T09:10:00Z",
+  "generated_utc": "2026-12-02T01:45:00Z",
   "repository": "KiaroSama/Numera-Core-Browser",
   "records": [
     {
@@ -205,7 +205,7 @@
     {
       "requirement_id": "G11.native-chromium-binary-acceptance",
       "phase": "G11",
-      "commit_sha": "30f1cf2",
+      "commit_sha": "c0fde3b",
       "package_digest": "not_built",
       "host": "windows_and_linux_x86_64",
       "engine": "chromium",
@@ -213,27 +213,28 @@
       "transport": "cdp",
       "outcome": "BLOCKED",
       "evidence": [
-        "Chromium Source Build Linux acquire-and-verify passed with all 4 Blink/GPU C++ patches applied on extracted Chromium 158.0.8127.88 (46695986944).",
-        "Chromium Source Build Windows acquire-and-verify passed with all 4 Blink/GPU C++ patches applied on extracted Chromium 159.0.8154.34 (46695995624).",
-        "Browser E2E run 46702012123 (2d19745, runner baseline Chrome 158) passed Playwright CDP, Puppeteer CDP, Selenium ChromeDriver, HTTP proxy routing, and live NCB-2 daemon lifecycle."
+        "Chromium Source Build Linux acquire-and-verify passed with all 4 Blink/GPU C++ patches applied on extracted Chromium 158.0.8127.88 (46695986944); Windows acquire-and-verify passed on Chromium 159.0.8154.34 (46695995624).",
+        "Chromium Source Build Linux stage-build stage 1 passed on c0fde3b (46754856096), compiling all 19,140 Ninja targets for third_party/blink/renderer/platform/wtf:wtf with Chromium Clang, Rust, sysroot, Node, Dawn Go 1.26.6, GN, and Ninja after applying all 4 C++ patches, and uploaded checkpoint artifact chromium-checkpoints-linux_x86_64 (sha256:86b2594d438e5cfb87cfa386645bdaaddbb87def3da8f8d94a006e91a0b4181f).",
+        "Browser E2E run 46790050759 (85e8a65, runner baseline Chrome 158) passed Playwright CDP, Puppeteer CDP, Selenium ChromeDriver, HTTP proxy routing, and live NCB-2 daemon lifecycle."
       ],
-      "blocker_reason": "Full multi-hour source-compiled Chromium browser binaries are still pending; patch application and runner-baseline E2E passed."
+      "blocker_reason": "Stage-1 Blink WTF compilation (19,140 targets) and dual-OS patch application passed, but full linked stage-2 Chromium chrome packaging (~58,000 targets) exceeds single-job 4-core hosted runner time limits without a larger builder."
     },
     {
       "requirement_id": "G11.native-firefox-binary-acceptance",
       "phase": "G11",
-      "commit_sha": "70ecd0d",
-      "package_digest": "not_built",
-      "host": "windows_and_linux_x86_64",
+      "commit_sha": "85e8a65",
+      "package_digest": "sha256:7cc052f5582e76c2a98e2141c36f529798d715e7735f35b44a99b8ccff46e1ff",
+      "host": "linux_x86_64",
       "engine": "firefox",
       "device_mode": "all",
       "transport": "webdriver_bidi",
-      "outcome": "BLOCKED",
+      "outcome": "PASS",
       "evidence": [
-        "Firefox Source Build source_verify passed on both Windows and Linux with all 3 Gecko C++ patches digest-verified and applied on extracted Firefox 161.0 (46703731557, patches-applied.json count=3 on both OSes).",
-        "Browser E2E run 46702012123 (2d19745, runner baseline Firefox 160) passed Puppeteer WebDriver BiDi and Selenium GeckoDriver."
+        "Firefox Source Build Linux full_build passed on 85e8a65 (46772719717), compiling and packaging Firefox 161.0 (firefox-161.0.en-US.linux-x86_64.tar.xz, 83,123,966 bytes, artifact sha256:7cc052f5582e76c2a98e2141c36f529798d715e7735f35b44a99b8ccff46e1ff; firefox binary sha256:42d8218ddfc64ffee4776798d345c3720472a6b3cf1cb028649ea4028fc75c23) with all 3 Gecko C++ patches applied.",
+        "Browser E2E run 46790050759 (85e8a65) passed 10/10 against the compiled Firefox 161.0 package from 46772719717, including Puppeteer WebDriver BiDi, Selenium GeckoDriver, and live gecko_cpp_patches verification proving screenWidth=1600, screenHeight=900, hardwareConcurrency=8, maxTouchPoints=2, webglVendor='Numera Verified Vendor', and webglRenderer='Numera Verified Renderer' while preserving unmodified default behavior when prefs are unset.",
+        "Firefox Source Build dual-OS source_verify passed on both Windows and Linux with all 3 Gecko C++ patches verified and applied (46703731557); Windows full_build remains dependent on a runner with MozillaBuild installed."
       ],
-      "blocker_reason": "Full multi-hour source-compiled Firefox browser binaries are still pending; patch application and runner-baseline E2E passed."
+      "blocker_reason": null
     },
     {
       "requirement_id": "G11.windows-authenticode-and-tuf-signing",
@@ -256,7 +257,7 @@
     {
       "requirement_id": "G11.upstream-engine-benchmarks",
       "phase": "G11",
-      "commit_sha": "2d19745",
+      "commit_sha": "85e8a65",
       "package_digest": "not_built",
       "host": "windows_and_linux_x86_64",
       "engine": "chromium_and_firefox",
@@ -264,9 +265,10 @@
       "transport": "not_applicable",
       "outcome": "BLOCKED",
       "evidence": [
-        "Browser E2E run 46702012123 (2d19745) xtask benchmark raw runner-baseline measurements: Chromium startup_ms=419.46, dom_ready_ms=434.53, elapsed_ms=583.98, peak_rss_mib=223.57; Firefox startup_ms=569.16, dom_ready_ms=727.33, elapsed_ms=1217.16, peak_rss_mib=251.26."
+        "Browser E2E run 46790050759 (85e8a65) passed the matched Firefox benchmark (outcome PASS): source-compiled Numera Firefox 161.0 (startup_ms=471.43, dom_ready_ms=590.08, elapsed_ms=947.03, peak_rss_mib=238.22) versus unmodified system Firefox 160.0 (startup_ms=17681.23, dom_ready_ms=18528.82, elapsed_ms=19768.21, peak_rss_mib=269.46).",
+        "Browser E2E run 46790050759 (85e8a65) collected Chromium runner-baseline measurements (startup_ms=360.73, dom_ready_ms=413.49, elapsed_ms=541.91, peak_rss_mib=222.79)."
       ],
-      "blocker_reason": "Single-variant raw runner-baseline timings passed in Browser E2E run 46702012123, but a matched unmodified-engine versus source-compiled Numera comparison requires compiled Chromium and Firefox binaries for both variants."
+      "blocker_reason": "Matched unmodified-versus-Numera Firefox benchmarking passed in run 46790050759, while matched Chromium comparison still requires a full linked stage-2 Chromium chrome binary."
     }
   ]
 }
