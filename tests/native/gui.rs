@@ -314,7 +314,7 @@ fn support_and_donate_panel_supports_toggle_rtl_isolation_and_copy() -> TestResu
 
     app.apply_message_with_actions(ToggleDonate, &mut actions)?;
     assert!(app.show_donate());
-    let _view_en = app.view();
+    drop(app.view());
 
     let info = support_info();
     assert_eq!(info.wallets.len(), 8);
@@ -352,7 +352,7 @@ fn support_and_donate_panel_supports_toggle_rtl_isolation_and_copy() -> TestResu
         &mut actions,
     )?;
     assert_rtl_value(app.last_status(), first.address)?;
-    let _view_fa = app.view();
+    drop(app.view());
 
     let invalid = app.apply_message_with_actions(
         CopyWalletAddress {
