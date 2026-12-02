@@ -1,10 +1,14 @@
 //! Native launcher state and view.
 #![forbid(unsafe_code)]
 
+pub mod donate;
 pub mod profiles;
 pub mod theme;
 pub mod updates;
 
+pub use donate::{
+    copy_button_label, render_support_link, render_wallet_line, wallet_copied_status,
+};
 pub use profiles::{ProfileRow, format_rtl_isolated, verify_website_identity_unchanged};
 pub use theme::{
     InkVioletPalette, ResolvedChromeMode, contrast_ratio, load_palette, parse_hex_color,
@@ -13,7 +17,9 @@ pub use theme::{
 pub use updates::{ComponentUpdateRow, CoreClientActions, LauncherActions, UpdatePanelState};
 
 use core_contracts::CoreError;
-use core_domain::{ChromeTheme, ChromeThemeMode, EngineFamily, ErrorCode, ProfileId, RetryHint};
+use core_domain::{
+    ChromeTheme, ChromeThemeMode, EngineFamily, ErrorCode, ProfileId, RetryHint, support_info,
+};
 use core_updater::UpdateComponent;
 use iced::{Subscription, Theme, keyboard};
 
@@ -30,15 +36,17 @@ pub enum FocusTarget {
     SwitchTheme,
     CheckUpdates,
     ExportDiagnostics,
+    ToggleDonate,
 }
 
 impl FocusTarget {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::EnginePicker,
         Self::LaunchProfile,
         Self::SwitchTheme,
         Self::CheckUpdates,
         Self::ExportDiagnostics,
+        Self::ToggleDonate,
     ];
 
     pub fn accessible_label(&self, locale: UiLocale) -> &'static str {
@@ -68,6 +76,11 @@ impl FocusTarget {
                 "Save diagnostics",
                 "\u{200f}\u{2067}ذخیرهٔ گزارش عیب‌یابی\u{2069}",
             ),
+            Self::ToggleDonate => translate(
+                locale,
+                "Support & Donate",
+                "\u{200f}\u{2067}حمایت و دونیت\u{2069}",
+            ),
         }
     }
 }
@@ -89,6 +102,8 @@ pub enum LauncherMessage {
     ToggleAutoStable(UpdateComponent),
     RefreshFromDaemon,
     ExportDiagnostics,
+    ToggleDonate,
+    CopyWalletAddress { network: String, address: String },
 }
 
 #[derive(Debug, Clone)]
@@ -102,6 +117,8 @@ pub struct LauncherApp {
     locale: UiLocale,
     focus: usize,
     update_panel: UpdatePanelState,
+    show_donate: bool,
+    copied_wallet_network: Option<String>,
     last_status: String,
 }
 
@@ -131,6 +148,8 @@ impl LauncherApp {
             locale: UiLocale::EnglishLtr,
             focus: 0,
             update_panel: UpdatePanelState::default_rows(),
+            show_donate: false,
+            copied_wallet_network: None,
             last_status,
         })
     }
@@ -192,6 +211,12 @@ impl LauncherApp {
     }
     pub fn update_panel(&self) -> &UpdatePanelState {
         &self.update_panel
+    }
+    pub fn show_donate(&self) -> bool {
+        self.show_donate
+    }
+    pub fn copied_wallet_network(&self) -> Option<&str> {
+        self.copied_wallet_network.as_deref()
     }
     pub fn last_status(&self) -> &str {
         &self.last_status
@@ -318,6 +343,34 @@ impl LauncherApp {
                 let saved = actions.export_diagnostics(&target)?;
                 self.last_status = format!("Diagnostics saved to {}", saved.display());
             }
+            ToggleDonate => {
+                self.show_donate = !self.show_donate;
+                self.last_status = match (self.locale, self.show_donate) {
+                    (UiLocale::EnglishLtr, true) => "Support & Donate panel opened.".into(),
+                    (UiLocale::EnglishLtr, false) => "Support & Donate panel closed.".into(),
+                    (UiLocale::PersianRtl, true) => {
+                        "\u{200f}\u{2067}بخش حمایت و دونیت باز شد.\u{2069}".into()
+                    }
+                    (UiLocale::PersianRtl, false) => {
+                        "\u{200f}\u{2067}بخش حمایت و دونیت بسته شد.\u{2069}".into()
+                    }
+                };
+            }
+            CopyWalletAddress { network, address } => {
+                let info = support_info();
+                let wallet = info
+                    .wallets
+                    .iter()
+                    .find(|entry| entry.network == network && entry.address == address)
+                    .ok_or_else(|| {
+                        error(
+                            ErrorCode::InvalidConfiguration,
+                            "The requested donation wallet is not in the canonical registry.",
+                        )
+                    })?;
+                self.copied_wallet_network = Some(wallet.network.to_owned());
+                self.last_status = wallet_copied_status(self.locale, wallet);
+            }
         }
         Ok(())
     }
@@ -349,6 +402,7 @@ impl LauncherApp {
                 })
             }
             FocusTarget::ExportDiagnostics => LauncherMessage::ExportDiagnostics,
+            FocusTarget::ToggleDonate => LauncherMessage::ToggleDonate,
         }
     }
 

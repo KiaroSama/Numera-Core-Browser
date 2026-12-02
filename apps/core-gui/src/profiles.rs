@@ -140,11 +140,15 @@ impl LauncherApp {
         }
         page = page
             .push(self.control(FocusTarget::ExportDiagnostics, ExportDiagnostics))
-            .push(text(self.last_status.as_str()).size(16));
+            .push(self.control(FocusTarget::ToggleDonate, ToggleDonate));
+        if self.show_donate() {
+            page = page.push(self.donate_section());
+        }
+        page = page.push(text(self.last_status.as_str()).size(16));
         scrollable(container(page).width(Length::Fill)).into()
     }
 
-    fn profile_text(&self, content: String) -> Element<'_, LauncherMessage> {
+    pub(crate) fn profile_text(&self, content: String) -> Element<'_, LauncherMessage> {
         let label = text(content)
             .shaping(iced::widget::text::Shaping::Advanced)
             .width(Length::Fill);
@@ -170,7 +174,7 @@ impl LauncherApp {
         )
     }
 
-    fn button(
+    pub(crate) fn button(
         &self,
         label: impl Into<String>,
         message: LauncherMessage,

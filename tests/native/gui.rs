@@ -1,11 +1,13 @@
 #![forbid(unsafe_code)]
 
 use core_contracts::CoreError;
-use core_domain::{ChromeThemeMode, EngineFamily, ErrorCode, ProfileId, WebsiteAppearance};
+use core_domain::{
+    ChromeThemeMode, EngineFamily, ErrorCode, ProfileId, WebsiteAppearance, support_info,
+};
 use core_gui::{
     CoreClientActions, FocusTarget, InkVioletPalette, LauncherActions, LauncherApp,
-    LauncherMessage, ProfileRow, ResolvedChromeMode, UiLocale, contrast_ratio, format_rtl_isolated,
-    to_iced_theme, verify_website_identity_unchanged,
+    LauncherMessage, ProfileRow, ResolvedChromeMode, UiLocale, contrast_ratio, copy_button_label,
+    format_rtl_isolated, render_wallet_line, to_iced_theme, verify_website_identity_unchanged,
 };
 use core_updater::UpdateComponent;
 use std::{
@@ -225,6 +227,7 @@ fn keyboard_focus_is_accessible() -> TestResult {
         FocusTarget::SwitchTheme,
         FocusTarget::CheckUpdates,
         FocusTarget::ExportDiagnostics,
+        FocusTarget::ToggleDonate,
     ];
     assert_eq!(app.focus_order(), &expected);
     assert_eq!(FocusTarget::ALL, expected);
@@ -295,5 +298,73 @@ fn rtl_paths_keep_latin_digits() -> TestResult {
     for value in [path, "159.0.8154.34", "161.0", digest.as_str()] {
         assert_rtl_value(&format_rtl_isolated("مقدار:", value), value)?;
     }
+    Ok(())
+}
+
+#[test]
+fn support_and_donate_panel_supports_toggle_rtl_isolation_and_copy() -> TestResult {
+    use LauncherMessage::*;
+    let mut app = LauncherApp::new(
+        vec![profile(EngineFamily::Chromium, WebsiteAppearance::Dark)],
+        true,
+    )?;
+    let mut actions = RecordedActions::default();
+    assert!(!app.show_donate());
+    assert_eq!(app.copied_wallet_network(), None);
+
+    app.apply_message_with_actions(ToggleDonate, &mut actions)?;
+    assert!(app.show_donate());
+    let _view_en = app.view();
+
+    let info = support_info();
+    assert_eq!(info.wallets.len(), 8);
+    let first = info.wallets[0];
+    assert!(render_wallet_line(UiLocale::EnglishLtr, &first).contains(first.address));
+    assert_eq!(
+        copy_button_label(UiLocale::EnglishLtr, &first, false),
+        format!("Copy {}", first.network)
+    );
+
+    app.apply_message_with_actions(
+        CopyWalletAddress {
+            network: first.network.to_owned(),
+            address: first.address.to_owned(),
+        },
+        &mut actions,
+    )?;
+    assert_eq!(app.copied_wallet_network(), Some(first.network));
+    assert!(app.last_status().contains(first.network));
+    assert_eq!(
+        copy_button_label(UiLocale::EnglishLtr, &first, true),
+        format!("Copied {}", first.network)
+    );
+
+    app.apply_message_with_actions(SetLocale(UiLocale::PersianRtl), &mut actions)?;
+    for wallet in info.wallets {
+        let rtl_line = render_wallet_line(UiLocale::PersianRtl, wallet);
+        assert_rtl_value(&rtl_line, wallet.address)?;
+    }
+    app.apply_message_with_actions(
+        CopyWalletAddress {
+            network: first.network.to_owned(),
+            address: first.address.to_owned(),
+        },
+        &mut actions,
+    )?;
+    assert_rtl_value(app.last_status(), first.address)?;
+    let _view_fa = app.view();
+
+    let invalid = app.apply_message_with_actions(
+        CopyWalletAddress {
+            network: "Unknown".to_owned(),
+            address: "not-a-canonical-wallet".to_owned(),
+        },
+        &mut actions,
+    );
+    assert!(invalid.is_err());
+
+    app.apply_message_with_actions(ToggleDonate, &mut actions)?;
+    assert!(!app.show_donate());
+    assert!(actions.0.is_empty());
     Ok(())
 }

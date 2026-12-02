@@ -13,6 +13,16 @@ name: Firefox Source Build
         type: choice
         options: [all, linux_x86_64, windows_x86_64]
         default: all
+      runner:
+        description: Runner routing (auto routes Windows full_build to Avrea 16vCPU and keeps preflight/source_verify/Linux on free GitHub runners)
+        type: choice
+        required: false
+        default: auto
+        options:
+          - auto
+          - github-hosted
+          - avrea-windows-2025-16-vcpu
+          - runnersio-32vcpu-ubuntu-2404
   workflow_call:
     inputs:
       mode:
@@ -23,19 +33,95 @@ name: Firefox Source Build
         description: One of all, linux_x86_64, or windows_x86_64
         type: string
         default: all
+      runner:
+        description: Optional runner override (defaults to auto)
+        type: string
+        default: auto
 
 permissions:
   contents: read
 
 jobs:
+  resolve-runner:
+    name: Resolve Firefox runner matrix
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.route.outputs.matrix }}
+    steps:
+      - name: Resolve and validate Firefox target runners
+        id: route
+        shell: bash
+        env:
+          MODE: ${{ inputs.mode }}
+          REQUESTED_TARGET: ${{ inputs.target }}
+          RUNNER_CHOICE: ${{ inputs.runner || 'auto' }}
+        run: |
+          set -euo pipefail
+          case "$MODE" in
+            preflight|source_verify|full_build) ;;
+            *) printf 'Unknown Firefox workflow mode: %s\n' "$MODE" >&2; exit 1 ;;
+          esac
+          case "$REQUESTED_TARGET" in
+            all|linux_x86_64|windows_x86_64) ;;
+            *) printf 'Unknown Firefox build target: %s\n' "$REQUESTED_TARGET" >&2; exit 1 ;;
+          esac
+
+          linux_runner="ubuntu-latest"
+          windows_runner="windows-latest"
+          case "$RUNNER_CHOICE" in
+            auto)
+              if [[ "$MODE" == "full_build" ]]; then
+                windows_runner="avrea-windows-2025-16-vcpu"
+              fi
+              ;;
+            github-hosted)
+              ;;
+            avrea-windows-2025-16-vcpu)
+              if [[ "$REQUESTED_TARGET" != "windows_x86_64" ]]; then
+                printf 'Runner %s only supports target=windows_x86_64.\n' "$RUNNER_CHOICE" >&2
+                exit 1
+              fi
+              windows_runner="$RUNNER_CHOICE"
+              ;;
+            runnersio-32vcpu-ubuntu-2404)
+              if [[ "$REQUESTED_TARGET" != "linux_x86_64" ]]; then
+                printf 'Runner %s only supports target=linux_x86_64.\n' "$RUNNER_CHOICE" >&2
+                exit 1
+              fi
+              linux_runner="$RUNNER_CHOICE"
+              ;;
+            *)
+              printf 'Unsupported Firefox runner override: %s\n' "$RUNNER_CHOICE" >&2
+              exit 1
+              ;;
+          esac
+
+          case "$REQUESTED_TARGET" in
+            linux_x86_64)
+              matrix=$(jq -cn --arg r "$linux_runner" '[{runner: $r, target: "linux_x86_64"}]')
+              ;;
+            windows_x86_64)
+              matrix=$(jq -cn --arg r "$windows_runner" '[{runner: $r, target: "windows_x86_64"}]')
+              ;;
+            all)
+              matrix=$(jq -cn --arg wr "$windows_runner" --arg lr "$linux_runner" \
+                '[{runner: $wr, target: "windows_x86_64"}, {runner: $lr, target: "linux_x86_64"}]')
+              ;;
+          esac
+
+          printf 'Resolved Firefox %s (%s) -> %s\n' "$MODE" "$REQUESTED_TARGET" "$matrix"
+          printf 'matrix=%s\n' "$matrix" >> "$GITHUB_OUTPUT"
+
   firefox:
-    name: Firefox (${{ matrix.target }})
+    name: Firefox (${{ matrix.target }} on ${{ matrix.runner }})
+    needs: resolve-runner
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 340
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(inputs.target == 'windows_x86_64' && '[{"runner":"windows-latest","target":"windows_x86_64"}]' || inputs.target == 'linux_x86_64' && '[{"runner":"ubuntu-latest","target":"linux_x86_64"}]' || '[{"runner":"windows-latest","target":"windows_x86_64"},{"runner":"ubuntu-latest","target":"linux_x86_64"}]') }}
+        include: ${{ fromJSON(needs.resolve-runner.outputs.matrix) }}
     defaults:
       run:
         shell: pwsh
@@ -49,7 +135,7 @@ jobs:
           persist-credentials: false
 
       - name: Reclaim Linux runner disk space for full build
-        if: inputs.mode == 'full_build' && matrix.target == 'linux_x86_64'
+        if: inputs.mode == 'full_build' && matrix.target == 'linux_x86_64' && runner.environment == 'github-hosted'
         shell: bash
         run: |
           df -h /
@@ -60,6 +146,35 @@ jobs:
           done
           sudo apt-get clean
           df -h /
+
+      - name: Install verified MozillaBuild 4.2.1 on Windows full build
+        if: inputs.mode == 'full_build' && matrix.target == 'windows_x86_64'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $mozBash = 'C:\mozilla-build\msys2\usr\bin\bash.exe'
+          if (Test-Path -LiteralPath $mozBash -PathType Leaf) {
+            Write-Host "MozillaBuild already installed at $mozBash"
+            exit 0
+          }
+          $installer = Join-Path $env:RUNNER_TEMP 'MozillaBuildSetup-4.2.1.exe'
+          $url = 'https://archive.mozilla.org/pub/mozilla/libraries/win32/MozillaBuildSetup-4.2.1.exe'
+          try {
+            & curl.exe --fail --show-error --silent --location --proto '=https' --proto-redir '=https' --retry 3 --connect-timeout 30 --max-time 600 --output $installer $url
+            if ($LASTEXITCODE -ne 0) { throw 'Failed to download MozillaBuildSetup-4.2.1.exe.' }
+            $sig = Get-AuthenticodeSignature -LiteralPath $installer
+            if ($sig.Status -ne 'Valid' -or -not ($sig.SignerCertificate.Subject -cmatch 'CN=.*Mozilla Corporation')) {
+              throw "Refusing unsigned or untrusted MozillaBuild installer (status=$($sig.Status), subject=$($sig.SignerCertificate.Subject))."
+            }
+            Write-Host "Verified Authenticode signature: $($sig.SignerCertificate.Subject)"
+            $proc = Start-Process -FilePath $installer -ArgumentList '/S' -Wait -PassThru
+            if ($proc.ExitCode -ne 0) { throw "MozillaBuild installer failed with exit code $($proc.ExitCode)." }
+            if (-not (Test-Path -LiteralPath $mozBash -PathType Leaf)) {
+              throw "MozillaBuild installation completed but $mozBash was not found."
+            }
+            Write-Host "Installed MozillaBuild 4.2.1 cleanly at $mozBash"
+          } finally {
+            if (Test-Path -LiteralPath $installer) { Remove-Item -LiteralPath $installer -Force }
+          }
 
       - name: Validate source manifest and inspect runner
         run: |
@@ -87,7 +202,7 @@ jobs:
             throw 'Invalid runner or Firefox target configuration.'
           }
           $work = Join-Path $env:RUNNER_TEMP 'firefox-source'
-          New-Item -ItemType Directory -Path $work -ErrorAction Stop | Out-Null
+          New-Item -ItemType Directory -Path $work -Force -ErrorAction Stop | Out-Null
           $drive = Get-Item -LiteralPath $work | Select-Object -ExpandProperty PSDrive
           $disk = [math]::Round($drive.Free / 1GB, 2)
           $ramBytes = if ($IsWindows) { (Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory } else {
@@ -173,23 +288,30 @@ jobs:
           [ordered]@{ version = $lock.upstream_version; count = $applied.Count; entries = $applied } |
             ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $work 'patches-applied.json') -Encoding utf8
 
-      - name: Read pinned Rust channel for Linux full build
+      - name: Read pinned Rust channel for full build
         id: rust
-        if: inputs.mode == 'full_build' && matrix.target == 'linux_x86_64'
-        shell: bash
+        if: inputs.mode == 'full_build'
         run: |
-          channel="$(sed -nE 's/^[[:space:]]*channel[[:space:]]*=[[:space:]]*"([0-9]+\.[0-9]+\.[0-9]+)"[[:space:]]*(#.*)?$/\1/p' rust-toolchain.toml)"
-          if [[ "$(printf '%s\n' "$channel" | grep -c .)" -ne 1 ]]; then
-            printf 'rust-toolchain.toml must pin one exact Rust version.\n' >&2
-            exit 1
-          fi
-          printf 'channel=%s\n' "$channel" >> "$GITHUB_OUTPUT"
+          $pin = @(Select-String -LiteralPath rust-toolchain.toml -Pattern '^\s*channel\s*=\s*"([0-9]+\.[0-9]+\.[0-9]+)"\s*(?:#.*)?$')
+          if ($pin.Count -ne 1) { throw 'rust-toolchain.toml must pin one exact Rust version.' }
+          "channel=$($pin[0].Matches[0].Groups[1].Value)" >> $env:GITHUB_OUTPUT
 
-      - name: Install pinned Rust toolchain for Linux full build
-        if: inputs.mode == 'full_build' && matrix.target == 'linux_x86_64'
+      - name: Install pinned Rust toolchain for full build
+        if: inputs.mode == 'full_build'
         uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
         with:
           toolchain: ${{ steps.rust.outputs.channel }}
+
+      - name: Install Windows cbindgen prerequisite for full build
+        if: inputs.mode == 'full_build' && matrix.target == 'windows_x86_64'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (-not (Get-Command cbindgen -ErrorAction SilentlyContinue)) {
+            cargo install --locked cbindgen
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          cbindgen --version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Install Linux build prerequisites
         if: inputs.mode == 'full_build' && matrix.target == 'linux_x86_64'
@@ -244,7 +366,7 @@ jobs:
           $packages = @(Get-ChildItem -LiteralPath $dist -File | Where-Object { $_.Name -match '^firefox-[0-9]+(\.[0-9]+)*\.[A-Za-z-]+\.(linux-x86_64|win64)\.(zip|tar\.(xz|bz2|gz|zst))$' })
           if ($packages.Count -ne 1) { throw "Expected one Firefox runtime package, found $($packages.Count): $(($packages.Name) -join ', ')" }
           $output = Join-Path $work 'dev-unsigned'
-          New-Item -ItemType Directory -Path $output | Out-Null
+          New-Item -ItemType Directory -Path $output -Force | Out-Null
           Copy-Item -LiteralPath $packages[0].FullName -Destination $output
           'Unsigned development package. Not approved for production.' | Set-Content -LiteralPath (Join-Path $output 'ARTIFACT-SCOPE.txt') -Encoding utf8
 
