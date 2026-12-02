@@ -372,6 +372,21 @@ jobs:
           Push-Location -LiteralPath $source
           try {
             if ($IsWindows) {
+              $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+              if (Test-Path -LiteralPath $vswhere -PathType Leaf) {
+                $vsInstall = (& $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath | Select-Object -First 1)
+                if ($vsInstall) {
+                  $vcvars = Join-Path $vsInstall 'VC\Auxiliary\Build\vcvars64.bat'
+                  if (Test-Path -LiteralPath $vcvars -PathType Leaf) {
+                    cmd.exe /d /s /c "`"$vcvars`" >nul && set" | ForEach-Object {
+                      if ($_ -match '^([^=]+)=(.*)$') {
+                        [System.Environment]::SetEnvironmentVariable($matches[1], $matches[2], 'Process')
+                      }
+                    }
+                    Write-Host "Loaded MSVC environment from $vcvars"
+                  }
+                }
+              }
               $env:MOZILLABUILD = 'C:\mozilla-build\'
               $env:CHERE_INVOKING = '1'
               $env:MSYS2_PATH_TYPE = 'inherit'
