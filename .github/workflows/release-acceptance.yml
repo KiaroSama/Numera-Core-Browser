@@ -149,7 +149,7 @@ jobs:
           if-no-files-found: error
 
   acceptance-gate:
-    runs-on: ubuntu-latest
+    runs-on: runnersio-4vcpu-ubuntu-latest
     timeout-minutes: 30
     permissions:
       contents: read
@@ -198,7 +198,7 @@ jobs:
   sign-and-publish:
     needs: [build-windows, build-linux, acceptance-gate]
     if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish_release == true)
-    runs-on: windows-latest
+    runs-on: runnersio-4vcpu-windows-2025
     timeout-minutes: 45
     environment: numera-signing
     permissions:

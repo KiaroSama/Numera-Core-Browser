@@ -18,7 +18,7 @@ concurrency:
 jobs:
   scan:
     name: Gitleaks secret scan
-    runs-on: ubuntu-latest
+    runs-on: runnersio-4vcpu-ubuntu-latest
     timeout-minutes: 20
     steps:
       - name: Refuse debug logging before checkout
