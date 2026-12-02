@@ -4,7 +4,6 @@ use std::{
     collections::BTreeSet,
     fs,
     path::{Path, PathBuf},
-    process::Command,
 };
 
 use super::{
@@ -26,81 +25,6 @@ pub const EXCLUDED_DIRS: &[&str] = &[
 
 const ALLOWED_SUBDIRS: &[&str] = &["locales", "MEIPreload", "resources", "swiftshader"];
 const NOTICE_FILENAME: &str = "LICENSES.chromium.html";
-
-/// Provision pinned Chromium 158.0.8127.88 Linux GCS dependencies omitted from `-lite.tar.xz`.
-///
-/// Installs `third_party/llvm-libclang` (required by V8 `gen/v8/metagen/layouts.json`)
-/// and `third_party/node/node_modules` (WebUI build toolchain) with exact byte-size and
-/// SHA-256 verification from Chromium `158.0.8127.88` `DEPS`.
-pub fn provision_linux_gcs_deps(extract_dir: &Path) -> Result<(), String> {
-    let libclang_dir = extract_dir.join("third_party/llvm-libclang");
-    let cindex = libclang_dir.join("bindings/python/clang/cindex.py");
-    if !cindex.is_file() {
-        fs::create_dir_all(&libclang_dir)
-            .map_err(|err| format!("failed to create {}: {err}", libclang_dir.display()))?;
-        eprintln!("Provisioning pinned Chromium llvm-libclang (DEPS 158.0.8127.88)");
-        let status = Command::new("python3")
-            .args([
-                "-I",
-                "-c",
-                concat!(
-                    "import hashlib, io, tarfile, urllib.request\n",
-                    "url = 'https://storage.googleapis.com/chromium-browser-clang/Linux_x64/rust-libclang-8a9dd7abdf013ec10cfeaaa3685feba18ef1c90c-1-llvmorg-24-init-14453-ge063be79.tar.xz?generation=1792086677820729'\n",
-                    "with urllib.request.urlopen(url, timeout=180) as response:\n",
-                    "    data = response.read(23017533)\n",
-                    "if len(data) != 23017532 or hashlib.sha256(data).hexdigest() != '505dfa0b8c6c7abb332437c83e1ba169595e53aa8eef8f0aa1ea7adce4576835':\n",
-                    "    raise SystemExit('Pinned Chromium llvm-libclang archive failed verification')\n",
-                    "with tarfile.open(fileobj=io.BytesIO(data), mode='r:xz') as archive:\n",
-                    "    archive.extractall(filter='data')\n",
-                ),
-            ])
-            .current_dir(&libclang_dir)
-            .status()
-            .map_err(|err| format!("failed to start Chromium llvm-libclang setup: {err}"))?;
-        if !status.success() || !cindex.is_file() {
-            return Err(format!(
-                "Chromium llvm-libclang setup did not produce {} ({status})",
-                cindex.display()
-            ));
-        }
-    }
-
-    let node_dir = extract_dir.join("third_party/node");
-    let node_modules = node_dir.join("node_modules");
-    if !node_modules.join("typescript").is_dir() {
-        fs::create_dir_all(&node_dir)
-            .map_err(|err| format!("failed to create {}: {err}", node_dir.display()))?;
-        eprintln!("Provisioning pinned Chromium WebUI node_modules (DEPS 158.0.8127.88)");
-        let status = Command::new("python3")
-            .args([
-                "-I",
-                "-c",
-                concat!(
-                    "import hashlib, io, os, tarfile, urllib.request\n",
-                    "url = 'https://storage.googleapis.com/chromium-nodejs/8b170cc9b6a9725b4082b7b2255ca797bc80ea5f?generation=1792004641957491'\n",
-                    "with urllib.request.urlopen(url, timeout=180) as response:\n",
-                    "    data = response.read(11436047)\n",
-                    "if len(data) != 11436046 or hashlib.sha256(data).hexdigest() != '5b5e38c58094ee898b1eceb29df7d3a2a2e6b07add6a05b4c554eef0dfb56465':\n",
-                    "    raise SystemExit('Pinned Chromium node_modules archive failed verification')\n",
-                    "with tarfile.open(fileobj=io.BytesIO(data), mode='r:gz') as archive:\n",
-                    "    names = [m.name.lstrip('./') for m in archive.getmembers() if m.name]\n",
-                    "    target = '.' if any(n == 'node_modules' or n.startswith('node_modules/') for n in names) else 'node_modules'\n",
-                    "    os.makedirs(target, exist_ok=True)\n",
-                    "    archive.extractall(path=target, filter='data')\n",
-                ),
-            ])
-            .current_dir(&node_dir)
-            .status()
-            .map_err(|err| format!("failed to start Chromium node_modules setup: {err}"))?;
-        if !status.success() || !node_modules.is_dir() {
-            return Err(format!(
-                "Chromium node_modules setup did not populate {} ({status})",
-                node_modules.display()
-            ));
-        }
-    }
-    Ok(())
-}
 
 /// Summary of a staged Chromium runtime ready for `build_engine` / `package_engine`.
 #[derive(Debug, Clone, PartialEq, Eq)]

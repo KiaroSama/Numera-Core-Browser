@@ -5,7 +5,10 @@ name: Release Acceptance
     inputs:
       version:
         type: string
-        default: "0.1.0"
+        default: "0.3.0"
+      metadata_version:
+        type: string
+        default: ""
       publish_release:
         type: boolean
         default: false
@@ -387,9 +390,46 @@ jobs:
               }
             }
           }
+      - name: Resolve monotonic TUF metadata version
+        id: tuf_version
+        env:
+          VERSION: ${{ needs.acceptance-gate.outputs.version }}
+          REQUESTED_METADATA_VERSION: ${{ inputs.metadata_version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $releases = @(gh api "repos/$env:GITHUB_REPOSITORY/releases?per_page=30" | ConvertFrom-Json)
+          if ($LASTEXITCODE -ne 0) { throw 'Unable to inspect published GitHub releases for TUF monotonicity.' }
+          [uint64]$previousVersion = 0
+          foreach ($rel in $releases) {
+            if ($rel.draft) { continue }
+            $asset = $rel.assets | Where-Object { $_.name -ceq 'tuf-timestamp.json' } | Select-Object -First 1
+            if ($asset -and $asset.browser_download_url) {
+              $ts = Invoke-RestMethod -Uri $asset.browser_download_url
+              $ver = [uint64]$ts.signed.version
+              if ($ver -gt $previousVersion) { $previousVersion = $ver }
+            }
+          }
+          [uint64]$nextVersion = $previousVersion + 1
+          if ($env:REQUESTED_METADATA_VERSION) {
+            if ($env:REQUESTED_METADATA_VERSION -cnotmatch '^[1-9][0-9]*$') {
+              throw 'Requested TUF metadata_version must be a positive integer.'
+            }
+            [uint64]$requested = [uint64]$env:REQUESTED_METADATA_VERSION
+            if ($requested -le $previousVersion) {
+              throw "Requested TUF metadata_version ($requested) must exceed previous published version ($previousVersion)."
+            }
+            $nextVersion = $requested
+          }
+          if ($env:VERSION -cne '0.1.0' -and $env:VERSION -cne '0.2.0' -and $nextVersion -lt 2) {
+            throw "Release $env:VERSION requires monotonic TUF metadata version >= 2 (observed previous=$previousVersion)."
+          }
+          Write-Host "Resolved monotonic TUF metadata version: $nextVersion (previous=$previousVersion)"
+          "metadata_version=$nextVersion" >> $env:GITHUB_OUTPUT
       - name: Sign TUF release metadata
         env:
           VERSION: ${{ needs.acceptance-gate.outputs.version }}
+          TUF_METADATA_VERSION: ${{ steps.tuf_version.outputs.metadata_version }}
           TUF_ROOT_KEY_HEX: ${{ secrets.TUF_ROOT_KEY_HEX }}
           TUF_TARGETS_KEY_HEX: ${{ secrets.TUF_TARGETS_KEY_HEX }}
           TUF_SNAPSHOT_KEY_HEX: ${{ secrets.TUF_SNAPSHOT_KEY_HEX }}
@@ -399,15 +439,22 @@ jobs:
             foreach ($name in @('TUF_ROOT_KEY_HEX', 'TUF_TARGETS_KEY_HEX', 'TUF_SNAPSHOT_KEY_HEX', 'TUF_TIMESTAMP_KEY_HEX')) {
               if (-not [Environment]::GetEnvironmentVariable($name)) { throw "Missing $name in the protected numera-signing environment." }
             }
-            cargo run --release --locked -p xtask -- tuf-release --version $env:VERSION --publish-dir publish --root-metadata docs/signing/tuf-root.json --output-dir publish
+            cargo run --release --locked -p xtask -- tuf-release --version $env:VERSION --metadata-version $env:TUF_METADATA_VERSION --publish-dir publish --root-metadata docs/signing/tuf-root.json --output-dir publish
             if ($LASTEXITCODE -ne 0) { throw 'TUF release metadata signing failed.' }
           } finally {
             Remove-Item Env:TUF_ROOT_KEY_HEX, Env:TUF_TARGETS_KEY_HEX, Env:TUF_SNAPSHOT_KEY_HEX, Env:TUF_TIMESTAMP_KEY_HEX -ErrorAction SilentlyContinue
           }
       - name: Verify TUF release metadata
+        env:
+          TUF_METADATA_VERSION: ${{ steps.tuf_version.outputs.metadata_version }}
         run: |
-          cargo run --release --locked -p xtask -- tuf-verify --root-metadata docs/signing/tuf-root.json --metadata-dir publish --artifacts-dir publish
+          $raw = cargo run --release --locked -p xtask -- tuf-verify --root-metadata docs/signing/tuf-root.json --metadata-dir publish --artifacts-dir publish
           if ($LASTEXITCODE -ne 0) { throw 'TUF release metadata verification failed.' }
+          $summary = ($raw | Out-String) | ConvertFrom-Json
+          [uint64]$expected = [uint64]$env:TUF_METADATA_VERSION
+          if ($summary.targets_version -ne $expected -or $summary.snapshot_version -ne $expected -or $summary.timestamp_version -ne $expected -or -not $summary.negative_controls_passed) {
+            throw "Unexpected verified TUF metadata summary: targets=$($summary.targets_version) snapshot=$($summary.snapshot_version) timestamp=$($summary.timestamp_version) expected=$expected"
+          }
           foreach ($file in @('tuf-root.json', 'tuf-targets.json', 'tuf-snapshot.json', 'tuf-timestamp.json')) {
             if (-not (Test-Path -LiteralPath "publish/$file" -PathType Leaf)) { throw "Missing $file after TUF verification." }
           }

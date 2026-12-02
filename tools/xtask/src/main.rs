@@ -138,6 +138,8 @@ enum TaskCommand {
     TufRelease {
         #[arg(long)]
         version: String,
+        #[arg(long, default_value_t = 1)]
+        metadata_version: u64,
         #[arg(long)]
         publish_dir: PathBuf,
         #[arg(long)]
@@ -373,64 +375,8 @@ fn run_engine_build(
                     preflight.blockers.join("; ")
                 ));
             }
-            let linux = target == BuildTarget::LinuxX8664;
-            if linux {
-                for (script, args) in [
-                    ("tools/clang/scripts/update.py", &[][..]),
-                    ("tools/rust/update_rust.py", &[][..]),
-                    (
-                        "build/linux/sysroot_scripts/install-sysroot.py",
-                        &["--arch=amd64"][..],
-                    ),
-                ] {
-                    if !extract_dir.join(script).is_file() {
-                        return Err(format!("Chromium is missing bootstrap script {script}"));
-                    }
-                    eprintln!("Provisioning Chromium toolchain: {script}");
-                    let status = Command::new("python3")
-                        .arg(script)
-                        .args(args)
-                        .current_dir(&extract_dir)
-                        .status()
-                        .map_err(|err| format!("failed to start {script}: {err}"))?;
-                    if !status.success() {
-                        return Err(format!("{script} failed with status {status}"));
-                    }
-                }
-                let node_dir = extract_dir.join("third_party/node/linux");
-                if !node_dir.join("node-linux-x64/bin/node").is_file() {
-                    fs::create_dir_all(&node_dir).map_err(|err| {
-                        format!("failed to create Chromium Node directory: {err}")
-                    })?;
-                    eprintln!("Provisioning pinned Chromium Node runtime");
-                    let status = Command::new("python3")
-                        .args(["-I", "-c", concat!(
-                            "import hashlib, io, tarfile, urllib.request\n",
-                            "url = 'https://storage.googleapis.com/chromium-nodejs/744e6926ffdd4a4fb2080ae2b9ce4575490261e7?generation=1767604834866657'\n",
-                            "with urllib.request.urlopen(url, timeout=120) as response:\n",
-                            "    data = response.read(53566971)\n",
-                            "if len(data) != 53566970 or hashlib.sha256(data).hexdigest() != 'bdea62a6857735d62165ec97242d79a693564c72d551890c4d009d2355abf14c':\n",
-                            "    raise SystemExit('Pinned Chromium Node artifact failed verification')\n",
-                            "with tarfile.open(fileobj=io.BytesIO(data), mode='r:gz') as archive:\n",
-                            "    archive.extractall(filter='data')\n",
-                        )])
-                        .current_dir(&node_dir)
-                        .status()
-                        .map_err(|err| format!("failed to start Chromium Node setup: {err}"))?;
-                    if !status.success() || !node_dir.join("node-linux-x64/bin/node").is_file() {
-                        return Err(format!(
-                            "Chromium Node setup did not produce the pinned executable ({status})"
-                        ));
-                    }
-                }
-                build::stage_runtime::provision_linux_gcs_deps(&extract_dir)?;
-            }
-            let output_root = if linux {
-                extract_dir.as_path()
-            } else {
-                work_dir
-            };
-            let out_release = output_root.join("out").join("Release");
+            build::chromium_toolchain::provision_chromium_toolchain(target, &extract_dir)?;
+            let out_release = extract_dir.join("out").join("Release");
             fs::create_dir_all(&out_release)
                 .map_err(|err| format!("failed to create {}: {err}", out_release.display()))?;
             let mut gn_lines = Vec::new();
@@ -448,54 +394,16 @@ fn run_engine_build(
             )
             .map_err(|err| format!("failed to write args.gn: {err}"))?;
 
-            if linux {
-                let cpython_bin = extract_dir.join("third_party/cpython3/host/bin");
-                fs::create_dir_all(&cpython_bin).map_err(|err| {
-                    format!("failed to create Chromium cpython3 directory: {err}")
-                })?;
-                let cpython_link = cpython_bin.join("python3");
-                if !cpython_link.exists() {
-                    let link_status = Command::new("ln")
-                        .args(["-sf", "/usr/bin/python3"])
-                        .arg(&cpython_link)
-                        .status()
-                        .map_err(|err| format!("failed to symlink cpython3 host python3: {err}"))?;
-                    if !link_status.success() {
-                        return Err(format!(
-                            "failed to symlink cpython3 host python3: status {link_status}"
-                        ));
-                    }
-                }
-                if let Some(dawn_go) = std::env::var_os("NUMERA_CHROMIUM_DAWN_GO") {
-                    let dawn_golang = extract_dir.join("third_party/dawn/tools/golang");
-                    fs::create_dir_all(&dawn_golang).map_err(|err| {
-                        format!("failed to create Chromium Dawn golang directory: {err}")
-                    })?;
-                    let dawn_link = dawn_golang.join("linux-amd64");
-                    let link_status = Command::new("ln")
-                        .arg("-sfn")
-                        .arg(&dawn_go)
-                        .arg(&dawn_link)
-                        .status()
-                        .map_err(|err| format!("failed to symlink Dawn Go toolchain: {err}"))?;
-                    if !link_status.success() {
-                        return Err(format!(
-                            "failed to symlink Dawn Go toolchain: status {link_status}"
-                        ));
-                    }
-                }
-            }
-
-            let gn = if linux {
-                std::env::var_os("NUMERA_CHROMIUM_GN").unwrap_or_else(|| "gn".into())
-            } else {
-                "gn".into()
-            };
+            let linux = target == BuildTarget::LinuxX8664;
+            let gn = build::chromium_toolchain::resolve_gn_program();
             eprintln!("Generating Chromium build files with GN");
             let mut gn_cmd = Command::new(gn);
             gn_cmd.arg("gen");
-            if linux {
-                gn_cmd.arg("--script-executable=/usr/bin/python3");
+            let python_exec = build::chromium_toolchain::resolve_python_program(target);
+            if linux || Path::new(&python_exec).is_absolute() {
+                let mut flag = std::ffi::OsString::from("--script-executable=");
+                flag.push(&python_exec);
+                gn_cmd.arg(flag);
             }
             let gn_status = gn_cmd
                 .arg(&out_release)
@@ -512,7 +420,8 @@ fn run_engine_build(
             };
             let ninja_jobs = build::stage_runtime::resolve_ninja_jobs(target);
             eprintln!("Compiling Chromium target {ninja_target} with Ninja (-j {ninja_jobs})");
-            let mut ninja = Command::new(if linux { "/usr/bin/ninja" } else { "ninja" });
+            let ninja_prog = build::chromium_toolchain::resolve_ninja_program(target);
+            let mut ninja = Command::new(ninja_prog);
             ninja.args(["-j", &ninja_jobs.to_string()]);
             let ninja_status = ninja
                 .arg("-C")
@@ -702,11 +611,18 @@ fn main() -> ExitCode {
         }
         TaskCommand::TufRelease {
             version,
+            metadata_version,
             publish_dir,
             root_metadata,
             output_dir,
-        } => tuf_release::generate_tuf_release(&version, &publish_dir, &root_metadata, &output_dir)
-            .and_then(|summary| emit_json(&summary, None)),
+        } => tuf_release::generate_tuf_release(
+            &version,
+            metadata_version,
+            &publish_dir,
+            &root_metadata,
+            &output_dir,
+        )
+        .and_then(|summary| emit_json(&summary, None)),
         TaskCommand::TufVerify {
             root_metadata,
             metadata_dir,

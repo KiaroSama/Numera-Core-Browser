@@ -289,6 +289,107 @@ jobs:
           & $goBin version
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           "NUMERA_CHROMIUM_DAWN_GO=$dawnGo" >> $env:GITHUB_ENV
+      - name: Install Windows Chromium stage dependencies
+        if: ${{ inputs.mode == 'stage-build' && inputs.target == 'windows_x86_64' }}
+        env:
+          CHROMIUM_WORK: ${{ steps.prepare.outputs.work }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          if (-not (Test-Path -LiteralPath $vswhere -PathType Leaf)) {
+            throw "vswhere.exe not found at $vswhere"
+          }
+          $vsInstall = (& $vswhere -all -prerelease -latest -products * -property installationPath | Select-Object -First 1)
+          if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($vsInstall)) {
+            throw 'Visual Studio Build Tools installation not found via vswhere.exe'
+          }
+          $vsInstall = $vsInstall.Trim()
+          Write-Host "Using Visual Studio installation: $vsInstall"
+          'DEPOT_TOOLS_WIN_TOOLCHAIN=0' >> $env:GITHUB_ENV
+          "GYP_MSVS_OVERRIDE_PATH=$vsInstall" >> $env:GITHUB_ENV
+          if ($vsInstall -match '\\18\\') {
+            "vs2026_install=$vsInstall" >> $env:GITHUB_ENV
+          } elseif ($vsInstall -match '\\2022\\|\\17\\') {
+            "vs2022_install=$vsInstall" >> $env:GITHUB_ENV
+          }
+
+          $sdkHeader = 'C:\Program Files (x86)\Windows Kits\10\Include\10.0.28000.0\um\windows.h'
+          $atlHeader = Get-ChildItem -Path (Join-Path $vsInstall 'VC\Tools\MSVC') -Filter 'atlbase.h' -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+          $vsSetup = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\setup.exe'
+          if ((-not (Test-Path -LiteralPath $sdkHeader -PathType Leaf) -or -not $atlHeader) -and (Test-Path -LiteralPath $vsSetup -PathType Leaf)) {
+            $addArgs = @('modify', '--installPath', $vsInstall, '--quiet', '--wait', '--norestart')
+            if (-not $atlHeader) { $addArgs += @('--add', 'Microsoft.VisualStudio.Component.VC.ATLMFC') }
+            if (-not (Test-Path -LiteralPath $sdkHeader -PathType Leaf)) { $addArgs += @('--add', 'Microsoft.VisualStudio.Component.Windows11SDK.28000') }
+            Write-Host "Installing required Visual Studio components: $($addArgs -join ' ')"
+            & $vsSetup @addArgs
+            Write-Host "VS Installer exit code: $LASTEXITCODE"
+            $global:LASTEXITCODE = 0
+          }
+          if (-not (Test-Path -LiteralPath $sdkHeader -PathType Leaf)) {
+            $winget = Get-Command winget -ErrorAction SilentlyContinue
+            if ($winget) {
+              Write-Host 'Attempting Windows 11 SDK 10.0.28000 install via winget'
+              & $winget.Source install --exact --id Microsoft.WindowsSDK.10.0.28000 --silent --accept-package-agreements --accept-source-agreements
+              Write-Host "winget exit code: $LASTEXITCODE"
+              $global:LASTEXITCODE = 0
+            }
+          }
+          $installedSdks = @(Get-ChildItem -Path 'C:\Program Files (x86)\Windows Kits\10\Include' -Directory -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name)
+          Write-Host "Installed Windows SDKs: $($installedSdks -join ', ')"
+          if (-not (Test-Path -LiteralPath $sdkHeader -PathType Leaf)) {
+            throw "Chromium 159.0.8154.34 requires Windows 11 SDK 10.0.28000.0 ($sdkHeader missing; installed: $($installedSdks -join ', '))"
+          }
+          $cdbPath = 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe'
+          Write-Host "Windows SDK Debugging Tools present: $(Test-Path -LiteralPath $cdbPath -PathType Leaf)"
+
+          # Provision pinned Chromium 159.0.8154.34 Windows GN, Ninja, and Dawn Go.
+          $tools = Join-Path $env:CHROMIUM_WORK 'windows-tools'
+          New-Item -ItemType Directory -Path $tools -Force | Out-Null
+          $gnZip = Join-Path $tools 'gn.zip'
+          curl.exe --fail --location --retry 3 --output $gnZip 'https://chrome-infra-packages.appspot.com/dl/gn/gn/windows-amd64/+/git_revision:4df39f484f1f49f5c7f6264adc88d27811cb7b00'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Expand-Archive -LiteralPath $gnZip -DestinationPath $tools -Force
+          Remove-Item -LiteralPath $gnZip -Force
+          $gnBin = Join-Path $tools 'gn.exe'
+          & $gnBin --version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          $ninjaZip = Join-Path $tools 'ninja.zip'
+          curl.exe --fail --location --retry 3 --output $ninjaZip 'https://chrome-infra-packages.appspot.com/dl/infra/3pp/tools/ninja/windows-amd64/+/version:3@1.12.1.chromium.4'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Expand-Archive -LiteralPath $ninjaZip -DestinationPath $tools -Force
+          Remove-Item -LiteralPath $ninjaZip -Force
+          $ninjaBin = Join-Path $tools 'ninja.exe'
+          & $ninjaBin --version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          $dawnGo = Join-Path $tools 'dawn-go'
+          New-Item -ItemType Directory -Path $dawnGo -Force | Out-Null
+          $goZip = Join-Path $tools 'dawn-go.zip'
+          curl.exe --fail --location --retry 3 --output $goZip 'https://chrome-infra-packages.appspot.com/dl/infra/3pp/tools/go/windows-amd64/+/version:3@1.26.6'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Expand-Archive -LiteralPath $goZip -DestinationPath $dawnGo -Force
+          Remove-Item -LiteralPath $goZip -Force
+          $goBin = Join-Path $dawnGo 'bin\go.exe'
+          & $goBin version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          $pythonExe = @(Get-Command python -CommandType Application -ErrorAction SilentlyContinue | Where-Object { $_.Source -notmatch 'WindowsApps' } | Select-Object -First 1).Source
+          if (-not $pythonExe) { throw 'Could not locate non-stub Python 3 executable on Windows runner.' }
+          & $pythonExe --version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not (Get-Command xz -ErrorAction SilentlyContinue)) {
+            $gitUsrBin = 'C:\Program Files\Git\usr\bin'
+            if (Test-Path -LiteralPath (Join-Path $gitUsrBin 'xz.exe') -PathType Leaf) {
+              $gitUsrBin >> $env:GITHUB_PATH
+            }
+          }
+
+          $tools >> $env:GITHUB_PATH
+          "NUMERA_CHROMIUM_GN=$gnBin" >> $env:GITHUB_ENV
+          "NUMERA_CHROMIUM_NINJA=$ninjaBin" >> $env:GITHUB_ENV
+          "NUMERA_CHROMIUM_DAWN_GO=$dawnGo" >> $env:GITHUB_ENV
+          "NUMERA_CHROMIUM_PYTHON=$pythonExe" >> $env:GITHUB_ENV
       - name: Measure builder and check stage feasibility
         id: preflight
         env:
@@ -349,6 +450,13 @@ jobs:
             & gn --version
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
             & ninja --version
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          } elseif ($IsWindows -and $env:BUILD_MODE -eq 'stage-build') {
+            $tools = Join-Path $env:CHROMIUM_WORK 'windows-tools'
+            $env:PATH = "${tools};$env:PATH"
+            & $env:NUMERA_CHROMIUM_GN --version
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            & $env:NUMERA_CHROMIUM_NINJA --version
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
           $output = Join-Path $env:CHROMIUM_WORK 'build-evidence.json'

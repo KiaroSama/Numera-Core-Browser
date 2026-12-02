@@ -7,8 +7,8 @@
   "requires_signed_promotion": true,
   "components": {
     "core": {
-      "upstream_observed_version": "0.1.0",
-      "approved_version": "0.1.0",
+      "upstream_observed_version": "0.3.0",
+      "approved_version": "0.3.0",
       "publisher_authorization_state": "awaiting_signed_release",
       "ci_provenance_separate_from_publisher": true,
       "auto_stable_default": true
