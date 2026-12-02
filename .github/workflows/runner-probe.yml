@@ -1,0 +1,129 @@
+name: External Runner Probe
+
+"on":
+  workflow_dispatch:
+    inputs:
+      runner_label:
+        description: Allowlisted opt-in external runner label to probe
+        type: choice
+        required: true
+        default: avrea-ubuntu-latest-1-vcpu
+        options:
+          - avrea-ubuntu-latest-1-vcpu
+          - avrea-windows-2025-2-vcpu
+          - runnersio-1vcpu-ubuntu-2404
+          - runnersio-2vcpu-windows-2025
+          - sengi-basic-2
+
+permissions:
+  contents: read
+
+concurrency:
+  group: runner-probe-${{ inputs.runner_label }}
+  cancel-in-progress: true
+
+jobs:
+  probe:
+    name: Probe (${{ inputs.runner_label }})
+    runs-on: ${{ inputs.runner_label }}
+    timeout-minutes: 10
+    steps:
+      - name: Probe Linux runner capabilities
+        if: runner.os != 'Windows'
+        shell: bash
+        env:
+          PROBE_LABEL: ${{ inputs.runner_label }}
+        run: |
+          set -euo pipefail
+          os_info="$(uname -srmo)"
+          if [ -r /etc/os-release ]; then
+            pretty="$(. /etc/os-release && printf '%s' "${PRETTY_NAME:-unknown}")"
+            os_info="${pretty} (${os_info})"
+          fi
+          cpus="$(nproc 2>/dev/null || echo 0)"
+          ram_gib="$(awk '/MemTotal:/ {printf "%.1f", $2 / 1048576}' /proc/meminfo 2>/dev/null || echo 0)"
+          read -r disk_total_gib disk_free_gib < <(df -BG --output=size,avail . | tail -n 1 | tr -d 'G')
+          tool_ver() {
+            if command -v "$1" >/dev/null 2>&1; then
+              "$1" --version 2>&1 | head -n 1 | tr -d '\r'
+            else
+              printf 'missing'
+            fi
+          }
+          report="$(python3 - "$os_info" "$cpus" "$ram_gib" "$disk_free_gib" "$disk_total_gib" \
+            "$(tool_ver git)" "$(tool_ver python3)" "$(tool_ver pwsh)" "$(tool_ver clang)" "$(tool_ver ld.lld)" <<'PY'
+          import json, os, sys
+          data = {
+              "runner_label": os.environ["PROBE_LABEL"],
+              "runner_name": os.environ.get("RUNNER_NAME", ""),
+              "runner_environment": os.environ.get("RUNNER_ENVIRONMENT", ""),
+              "os": sys.argv[1],
+              "cpu_count": int(sys.argv[2]),
+              "ram_gib": float(sys.argv[3]),
+              "disk_free_gib": float(sys.argv[4]),
+              "disk_total_gib": float(sys.argv[5]),
+              "toolchains": {
+                  "git": sys.argv[6],
+                  "python": sys.argv[7],
+                  "pwsh": sys.argv[8],
+                  "clang": sys.argv[9],
+                  "lld": sys.argv[10],
+              },
+          }
+          print(json.dumps(data, indent=2))
+          PY
+          )"
+          printf '%s\n' "$report"
+          {
+            printf '### External Runner Probe (`%s`)\n\n```json\n%s\n```\n' "$PROBE_LABEL" "$report"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Probe Windows runner capabilities
+        if: runner.os == 'Windows'
+        shell: powershell
+        env:
+          PROBE_LABEL: ${{ inputs.runner_label }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $osObj = Get-CimInstance Win32_OperatingSystem
+          $csObj = Get-CimInstance Win32_ComputerSystem
+          $driveName = (Get-Location).Drive.Name
+          $drive = Get-PSDrive -Name $driveName
+          function Get-ToolVersion([string]$Name) {
+            $cmd = Get-Command $Name -ErrorAction SilentlyContinue
+            if (-not $cmd) { return 'missing' }
+            try {
+              $out = & $Name --version 2>&1 | Select-Object -First 1
+              return ($out | Out-String).Trim()
+            } catch {
+              return $cmd.Source
+            }
+          }
+          $vswherePath = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          $vsInfo = 'missing'
+          if (Test-Path -LiteralPath $vswherePath) {
+            $vsRaw = & $vswherePath -all -products * -property displayName 2>&1
+            $vsJoined = (($vsRaw | ForEach-Object { $_.ToString().Trim() }) | Where-Object { $_ }) -join '; '
+            $vsInfo = if ($vsJoined) { $vsJoined } else { 'vswhere-present-no-instances' }
+          }
+          $report = [ordered]@{
+            runner_label       = $env:PROBE_LABEL
+            runner_name        = $env:RUNNER_NAME
+            runner_environment = $env:RUNNER_ENVIRONMENT
+            os                 = "$($osObj.Caption) ($($osObj.Version))"
+            cpu_count          = [int]$csObj.NumberOfLogicalProcessors
+            ram_gib            = [math]::Round(($csObj.TotalPhysicalMemory / 1GB), 1)
+            disk_free_gib      = [math]::Round(($drive.Free / 1GB), 1)
+            disk_total_gib     = [math]::Round((($drive.Used + $drive.Free) / 1GB), 1)
+            toolchains         = [ordered]@{
+              git     = Get-ToolVersion 'git'
+              python  = Get-ToolVersion 'python'
+              pwsh    = Get-ToolVersion 'pwsh'
+              clang   = Get-ToolVersion 'clang'
+              lld     = Get-ToolVersion 'lld-link'
+              vswhere = $vsInfo
+            }
+          }
+          $json = $report | ConvertTo-Json -Depth 4
+          Write-Output $json
+          @("### External Runner Probe (``$($env:PROBE_LABEL)``)", '', '```json', $json, '```') | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Encoding utf8
