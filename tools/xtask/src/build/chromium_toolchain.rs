@@ -1,4 +1,4 @@
-//! Pinned Linux and Windows Chromium toolchain and GCS/Dawn Go provisioning.
+//! Pinned Linux and Windows Chromium toolchain and GCS/CIPD/Dawn Go provisioning.
 #![forbid(unsafe_code)]
 
 use std::{
@@ -10,21 +10,22 @@ use std::{
 
 use super::BuildTarget;
 
-/// Extraction or placement format for a pinned Chromium GCS artifact.
+/// Extraction or placement format for a pinned Chromium GCS or CIPD artifact.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ArtifactFormat {
     /// Gzip-compressed tar archive extracted directly into `dest_relpath`.
     TarGz,
     /// XZ-compressed tar archive extracted directly into `dest_relpath`.
     TarXz,
+    /// ZIP archive (CIPD package) extracted directly into `dest_relpath`, skipping `.cipdpkg/`.
+    Zip,
     /// Single regular file written directly to `dest_relpath`.
     RawFile,
-    /// Chromium `node_modules` archive whose members are validated under `node_modules/`
-    /// (filtering out `node_modules/eslint/` symlink-only test fixtures).
+    /// Chromium `node_modules` archive whose members are validated under `node_modules/`.
     NodeModulesTarGz,
 }
 
-/// Pinned Chromium GCS artifact verified by byte length and SHA-256 before extraction.
+/// Pinned Chromium GCS/CIPD artifact verified by byte length and SHA-256 before extraction.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PinnedChromiumArtifact {
     pub label: &'static str,
@@ -94,9 +95,36 @@ const WINDOWS_ARTIFACTS: &[PinnedChromiumArtifact] = &[
         sentinel_relpath: "third_party/node/node_modules/typescript/package.json",
         format: ArtifactFormat::NodeModulesTarGz,
     },
+    PinnedChromiumArtifact {
+        label: "win-typescript",
+        url: "https://chrome-infra-packages.appspot.com/dl/chromium/third_party/typescript/windows-amd64/+/version:2@7.0.2",
+        size_bytes: 10_214_076,
+        sha256: "e300d84b417869ffed75a0fe13976d739b1ca4abd0faddf8f5c0b4e4aaa9c92a",
+        dest_relpath: "third_party/typescript/windows-amd64/src",
+        sentinel_relpath: "third_party/typescript/windows-amd64/src/lib/tsc.exe",
+        format: ArtifactFormat::Zip,
+    },
+    PinnedChromiumArtifact {
+        label: "win-webview2",
+        url: "https://chrome-infra-packages.appspot.com/dl/chromium/third_party/webview2/+/version:2@1.0.3856.49.r1",
+        size_bytes: 6_332_688,
+        sha256: "c5640cd6c2c3754170c8d83eaf7ab810d7faca1062ee7328bb77d3947de7df21",
+        dest_relpath: "third_party/webview2",
+        sentinel_relpath: "third_party/webview2/include/WebView2.h",
+        format: ArtifactFormat::Zip,
+    },
+    PinnedChromiumArtifact {
+        label: "win-wtl",
+        url: "https://chrome-infra-packages.appspot.com/dl/chromium/third_party/wtl/+/version:2@10.1.0",
+        size_bytes: 282_808,
+        sha256: "49fd0e78d8bf1ab8e6c1da36164554b70652894719e286364fa1cf402c6909da",
+        dest_relpath: "third_party/wtl",
+        sentinel_relpath: "third_party/wtl/include/atlapp.h",
+        format: ArtifactFormat::Zip,
+    },
 ];
 
-/// Return the pinned GCS dependency list for the given Chromium build target.
+/// Return the pinned GCS/CIPD dependency list for the given Chromium build target.
 pub fn pinned_artifacts(target: BuildTarget) -> &'static [PinnedChromiumArtifact] {
     match target {
         BuildTarget::LinuxX8664 => LINUX_ARTIFACTS,
@@ -125,7 +153,7 @@ pub fn resolve_python_program(target: BuildTarget) -> OsString {
     })
 }
 
-/// Provision Chromium compiler, Rust toolchain, pinned GCS dependencies, and Dawn Go.
+/// Provision Chromium compiler, Rust toolchain, pinned GCS/CIPD dependencies, and Dawn Go.
 pub fn provision_chromium_toolchain(target: BuildTarget, extract_dir: &Path) -> Result<(), String> {
     let python = resolve_python_program(target);
     let scripts: &[(&str, &[&str])] = match target {
@@ -186,7 +214,10 @@ fn provision_artifact(
                     .map_err(|err| format!("failed to create {}: {err}", parent.display()))?;
             }
         }
-        ArtifactFormat::TarGz | ArtifactFormat::TarXz | ArtifactFormat::NodeModulesTarGz => {
+        ArtifactFormat::TarGz
+        | ArtifactFormat::TarXz
+        | ArtifactFormat::Zip
+        | ArtifactFormat::NodeModulesTarGz => {
             fs::create_dir_all(&dest)
                 .map_err(|err| format!("failed to create {}: {err}", dest.display()))?;
         }
@@ -194,6 +225,7 @@ fn provision_artifact(
     let format_tag = match artifact.format {
         ArtifactFormat::TarGz => "tar.gz",
         ArtifactFormat::TarXz => "tar.xz",
+        ArtifactFormat::Zip => "zip",
         ArtifactFormat::RawFile => "raw",
         ArtifactFormat::NodeModulesTarGz => "node_modules",
     };
@@ -202,7 +234,7 @@ fn provision_artifact(
         artifact.label
     );
     let script = concat!(
-        "import hashlib, io, os, pathlib, tarfile, urllib.request\n",
+        "import hashlib, io, os, pathlib, tarfile, urllib.request, zipfile\n",
         "url = os.environ['NUMERA_ART_URL']\n",
         "expected_size = int(os.environ['NUMERA_ART_SIZE'])\n",
         "expected_sha = os.environ['NUMERA_ART_SHA']\n",
@@ -220,6 +252,21 @@ fn provision_artifact(
         "elif fmt == 'tar.xz':\n",
         "    with tarfile.open(fileobj=io.BytesIO(data), mode='r:xz') as archive:\n",
         "        archive.extractall(path=dest, filter='data')\n",
+        "elif fmt == 'zip':\n",
+        "    root = dest.resolve()\n",
+        "    with zipfile.ZipFile(io.BytesIO(data)) as archive:\n",
+        "        for info in archive.infolist():\n",
+        "            name = info.filename.replace('\\\\', '/')\n",
+        "            if not name or name.startswith('.cipdpkg/') or name.endswith('/'):\n",
+        "                continue\n",
+        "            rel = pathlib.PurePosixPath(name)\n",
+        "            if rel.is_absolute() or '..' in rel.parts:\n",
+        "                raise SystemExit(f'Unsafe ZIP entry: {name}')\n",
+        "            out = (root / pathlib.Path(*rel.parts)).resolve()\n",
+        "            if root not in out.parents:\n",
+        "                raise SystemExit(f'Escaping ZIP entry: {name}')\n",
+        "            out.parent.mkdir(parents=True, exist_ok=True)\n",
+        "            out.write_bytes(archive.read(info))\n",
         "elif fmt == 'node_modules':\n",
         "    with tarfile.open(fileobj=io.BytesIO(data), mode='r:gz') as archive:\n",
         "        names = [m.name.lstrip('./') for m in archive.getmembers() if m.name]\n",
@@ -305,16 +352,7 @@ fn wire_dawn_go(target: BuildTarget, extract_dir: &Path) -> Result<(), String> {
                 })?;
             }
             let src = PathBuf::from(&dawn_go);
-            let junction = Command::new("cmd")
-                .args(["/C", "mklink", "/J"])
-                .arg(&dawn_dest)
-                .arg(&src)
-                .status();
-            let linked = junction.as_ref().is_ok_and(|status| status.success())
-                && dawn_dest.join("bin").join("go.exe").is_file();
-            if !linked {
-                copy_dir_recursive(&src, &dawn_dest)?;
-            }
+            copy_dir_recursive(&src, &dawn_dest)?;
             if !dawn_dest.join("bin").join("go.exe").is_file() {
                 return Err(format!(
                     "Windows Dawn Go setup did not produce {}",
@@ -366,14 +404,17 @@ mod tests {
 
     #[test]
     fn pinned_artifacts_have_valid_https_urls_digests_and_paths() {
+        assert_eq!(pinned_artifacts(BuildTarget::LinuxX8664).len(), 3);
+        assert_eq!(pinned_artifacts(BuildTarget::WindowsX8664).len(), 6);
         for target in [BuildTarget::LinuxX8664, BuildTarget::WindowsX8664] {
-            let artifacts = pinned_artifacts(target);
-            assert_eq!(artifacts.len(), 3);
             let mut labels = BTreeSet::new();
-            for art in artifacts {
+            for art in pinned_artifacts(target) {
                 assert!(labels.insert(art.label), "duplicate label {}", art.label);
                 assert!(
-                    art.url.starts_with("https://storage.googleapis.com/"),
+                    art.url.starts_with("https://storage.googleapis.com/")
+                        || art
+                            .url
+                            .starts_with("https://chrome-infra-packages.appspot.com/dl/"),
                     "unexpected URL for {}",
                     art.label
                 );
