@@ -185,6 +185,15 @@ const WINDOWS_ARTIFACTS: &[PinnedChromiumArtifact] = &[
         sentinel_relpath: "buildtools/win-format/clang-format.exe",
         format: ArtifactFormat::RawFile,
     },
+    PinnedChromiumArtifact {
+        label: "win-cpython3",
+        url: "https://chrome-infra-packages.appspot.com/dl/infra/3pp/tools/cpython3/windows-amd64/+/version:3@3.11.9.chromium.38",
+        size_bytes: 19_926_225,
+        sha256: "8c83d1aa0e044fe2023bf5e43aec12696f266f07d88962790836fc42eeeadb89",
+        dest_relpath: "third_party/cpython3/host",
+        sentinel_relpath: "third_party/cpython3/host/bin/python3.exe",
+        format: ArtifactFormat::Zip,
+    },
 ];
 
 /// Pinned Chromium `checkout_win` Git repository omitted from Linux-generated `-lite.tar.xz`.
@@ -588,7 +597,7 @@ mod tests {
     #[test]
     fn pinned_artifacts_have_valid_https_urls_digests_and_paths() {
         assert_eq!(pinned_artifacts(BuildTarget::LinuxX8664).len(), 3);
-        assert_eq!(pinned_artifacts(BuildTarget::WindowsX8664).len(), 13);
+        assert_eq!(pinned_artifacts(BuildTarget::WindowsX8664).len(), 14);
         assert_eq!(pinned_git_repos(BuildTarget::LinuxX8664).len(), 0);
         assert_eq!(pinned_git_repos(BuildTarget::WindowsX8664).len(), 5);
         for target in [BuildTarget::LinuxX8664, BuildTarget::WindowsX8664] {
