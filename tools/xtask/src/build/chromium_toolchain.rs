@@ -122,6 +122,33 @@ const WINDOWS_ARTIFACTS: &[PinnedChromiumArtifact] = &[
         sentinel_relpath: "third_party/wtl/include/atlapp.h",
         format: ArtifactFormat::Zip,
     },
+    PinnedChromiumArtifact {
+        label: "win-esbuild",
+        url: "https://chrome-infra-packages.appspot.com/dl/infra/3pp/tools/esbuild/windows-amd64/+/version:3@0.28.2.chromium.2",
+        size_bytes: 8_967_380,
+        sha256: "bd52d92214dfe6297d3e0b0bac94901d8928223e4be8bf2b16833b68fa0ad369",
+        dest_relpath: "third_party/devtools-frontend/src/third_party/esbuild",
+        sentinel_relpath: "third_party/devtools-frontend/src/third_party/esbuild/esbuild.exe",
+        format: ArtifactFormat::Zip,
+    },
+    PinnedChromiumArtifact {
+        label: "win-lzma-7z",
+        url: "https://chrome-infra-packages.appspot.com/dl/infra/3pp/tools/7z/windows-amd64/+/version:3@26.03",
+        size_bytes: 2_154_925,
+        sha256: "d375fbd9ef93da86dd9327fe8f9ddeb7904ae9d21ad73aac0561a75cf36597b3",
+        dest_relpath: "third_party/lzma_sdk/bin/win64",
+        sentinel_relpath: "third_party/lzma_sdk/bin/win64/7za.exe",
+        format: ArtifactFormat::Zip,
+    },
+    PinnedChromiumArtifact {
+        label: "win-devtools-node-modules",
+        url: "https://storage.googleapis.com/chromium-nodejs/devtools-frontend/c67f72622077f8d20a0d641e63f95772120577b846ace3e3d434db9f13188350?generation=1792758257766269",
+        size_bytes: 25_471_299,
+        sha256: "c67f72622077f8d20a0d641e63f95772120577b846ace3e3d434db9f13188350",
+        dest_relpath: "third_party/devtools-frontend/src",
+        sentinel_relpath: "third_party/devtools-frontend/src/node_modules/typescript/package.json",
+        format: ArtifactFormat::NodeModulesTarGz,
+    },
 ];
 
 /// Return the pinned GCS/CIPD dependency list for the given Chromium build target.
@@ -405,7 +432,7 @@ mod tests {
     #[test]
     fn pinned_artifacts_have_valid_https_urls_digests_and_paths() {
         assert_eq!(pinned_artifacts(BuildTarget::LinuxX8664).len(), 3);
-        assert_eq!(pinned_artifacts(BuildTarget::WindowsX8664).len(), 6);
+        assert_eq!(pinned_artifacts(BuildTarget::WindowsX8664).len(), 9);
         for target in [BuildTarget::LinuxX8664, BuildTarget::WindowsX8664] {
             let mut labels = BTreeSet::new();
             for art in pinned_artifacts(target) {
