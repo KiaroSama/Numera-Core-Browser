@@ -299,7 +299,7 @@ jobs:
           if (-not (Test-Path -LiteralPath $vswhere -PathType Leaf)) {
             throw "vswhere.exe not found at $vswhere"
           }
-          $vsInstall = (& $vswhere -all -prerelease -latest -products * -property installationPath | Select-Object -First 1)
+          $vsInstall = (& $vswhere -latest -prerelease -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath | Select-Object -First 1)
           if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($vsInstall)) {
             throw 'Visual Studio Build Tools installation not found via vswhere.exe'
           }
