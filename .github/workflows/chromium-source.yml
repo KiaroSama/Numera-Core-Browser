@@ -182,7 +182,12 @@ jobs:
           if ($env:COLD_BOOTSTRAP -ne 'true' -and $env:PRIOR_CHECKPOINT_RUN_ID -cnotmatch '\A[1-9][0-9]{0,19}\z') {
             throw 'A non-cold build requires a numeric prior_checkpoint_run_id.'
           }
-          $work = Join-Path $env:RUNNER_TEMP 'numera-chromium'
+          # Keep Windows Chromium work root short (e.g. C:\nc) so Blink generated V8 union headers stay below MAX_PATH (260).
+          $work = if ($IsWindows) {
+            Join-Path ([System.IO.Path]::GetPathRoot($env:RUNNER_TEMP)) 'nc'
+          } else {
+            Join-Path $env:RUNNER_TEMP 'numera-chromium'
+          }
           if ($work -match '\s') { throw 'Chromium requires a build directory without spaces.' }
           New-Item -ItemType Directory -Path $work -Force > $null
           "work=$work" >> $env:GITHUB_OUTPUT
