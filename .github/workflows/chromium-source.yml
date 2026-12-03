@@ -296,12 +296,36 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
-          if (-not (Test-Path -LiteralPath $vswhere -PathType Leaf)) {
-            throw "vswhere.exe not found at $vswhere"
+          $vsInstall = ''
+          if (Test-Path -LiteralPath $vswhere -PathType Leaf) {
+            $vsInstall = (& $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath | Select-Object -First 1)
+            $global:LASTEXITCODE = 0
+            if ([string]::IsNullOrWhiteSpace($vsInstall)) {
+              $vsInstall = (& $vswhere -latest -products * -property installationPath | Select-Object -First 1)
+              $global:LASTEXITCODE = 0
+            }
           }
-          $vsInstall = (& $vswhere -latest -prerelease -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath | Select-Object -First 1)
-          if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($vsInstall)) {
-            throw 'Visual Studio Build Tools installation not found via vswhere.exe'
+          if ([string]::IsNullOrWhiteSpace($vsInstall)) {
+            $candidates = @(
+              'C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools',
+              'C:\Program Files\Microsoft Visual Studio\18\BuildTools',
+              'C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools',
+              'C:\Program Files\Microsoft Visual Studio\2022\Enterprise',
+              'C:\Program Files\Microsoft Visual Studio\2022\BuildTools'
+            )
+            foreach ($cand in $candidates) {
+              if (Test-Path -LiteralPath (Join-Path $cand 'VC\Auxiliary\Build\vcvars64.bat') -PathType Leaf) {
+                $vsInstall = $cand
+                break
+              }
+            }
+          }
+          if ([string]::IsNullOrWhiteSpace($vsInstall)) {
+            if (Test-Path -LiteralPath $vswhere -PathType Leaf) {
+              Write-Host 'vswhere raw output:'
+              & $vswhere -products * -format json | Write-Host
+            }
+            throw 'Visual Studio Build Tools installation not found via vswhere.exe or standard paths'
           }
           $vsInstall = $vsInstall.Trim()
           Write-Host "Using Visual Studio installation: $vsInstall"
@@ -314,24 +338,30 @@ jobs:
           }
 
           $sdkHeader = 'C:\Program Files (x86)\Windows Kits\10\Include\10.0.28000.0\um\windows.h'
+          $cdbPath = 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe'
           $atlHeader = Get-ChildItem -Path (Join-Path $vsInstall 'VC\Tools\MSVC') -Filter 'atlbase.h' -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
           $vsSetup = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\setup.exe'
-          if ((-not (Test-Path -LiteralPath $sdkHeader -PathType Leaf) -or -not $atlHeader) -and (Test-Path -LiteralPath $vsSetup -PathType Leaf)) {
-            $addArgs = @('modify', '--installPath', $vsInstall, '--quiet', '--wait', '--norestart')
-            if (-not $atlHeader) { $addArgs += @('--add', 'Microsoft.VisualStudio.Component.VC.ATLMFC') }
-            if (-not (Test-Path -LiteralPath $sdkHeader -PathType Leaf)) { $addArgs += @('--add', 'Microsoft.VisualStudio.Component.Windows11SDK.28000') }
-            Write-Host "Installing required Visual Studio components: $($addArgs -join ' ')"
-            & $vsSetup @addArgs
-            Write-Host "VS Installer exit code: $LASTEXITCODE"
+          if (-not $atlHeader -and (Test-Path -LiteralPath $vsSetup -PathType Leaf)) {
+            Write-Host 'Installing Microsoft.VisualStudio.Component.VC.ATLMFC via VS Installer'
+            & $vsSetup modify --installPath $vsInstall --add Microsoft.VisualStudio.Component.VC.ATLMFC --quiet --wait --norestart
+            Write-Host "VS Installer ATL exit code: $LASTEXITCODE"
             $global:LASTEXITCODE = 0
           }
-          if (-not (Test-Path -LiteralPath $sdkHeader -PathType Leaf)) {
-            $winget = Get-Command winget -ErrorAction SilentlyContinue
-            if ($winget) {
-              Write-Host 'Attempting Windows 11 SDK 10.0.28000 install via winget'
-              & $winget.Source install --exact --id Microsoft.WindowsSDK.10.0.28000 --silent --accept-package-agreements --accept-source-agreements
-              Write-Host "winget exit code: $LASTEXITCODE"
-              $global:LASTEXITCODE = 0
+          if (-not (Test-Path -LiteralPath $sdkHeader -PathType Leaf) -or -not (Test-Path -LiteralPath $cdbPath -PathType Leaf)) {
+            $sdkInstaller = Join-Path $env:CHROMIUM_WORK 'winsdksetup.exe'
+            $sdkUrl = 'https://download.microsoft.com/download/e6cfffdc-0d3e-4c6c-96d7-d491da459a07/KIT_BUNDLE_WINDOWSSDK_MEDIACREATION/winsdksetup.exe'
+            $sdkSha = 'e8e264aca8bc34abdf592352bf09f986a85cdb96db0efba405ca9e149181fe61'
+            try {
+              Write-Host 'Downloading official Windows 11 SDK 10.0.28000.2957 installer'
+              curl.exe --fail --show-error --silent --location --proto '=https' --proto-redir '=https' --retry 3 --output $sdkInstaller $sdkUrl
+              if ($LASTEXITCODE -ne 0) { throw 'Windows 11 SDK 10.0.28000 download failed.' }
+              $actualSdkSha = (Get-FileHash -LiteralPath $sdkInstaller -Algorithm SHA256).Hash.ToLowerInvariant()
+              if ($actualSdkSha -cne $sdkSha) { throw "winsdksetup.exe SHA-256 mismatch: expected $sdkSha, got $actualSdkSha" }
+              Write-Host 'Installing Windows 11 SDK 10.0.28000.2957 (headers, libs, tools, and Debugging Tools)'
+              $sdkProc = Start-Process -FilePath $sdkInstaller -ArgumentList @('/quiet', '/norestart', '/ceip', 'off') -Wait -PassThru -NoNewWindow
+              Write-Host "winsdksetup.exe exit code: $($sdkProc.ExitCode)"
+            } finally {
+              if (Test-Path -LiteralPath $sdkInstaller) { Remove-Item -LiteralPath $sdkInstaller -Force }
             }
           }
           $installedSdks = @(Get-ChildItem -Path 'C:\Program Files (x86)\Windows Kits\10\Include' -Directory -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name)
@@ -339,7 +369,6 @@ jobs:
           if (-not (Test-Path -LiteralPath $sdkHeader -PathType Leaf)) {
             throw "Chromium 159.0.8154.34 requires Windows 11 SDK 10.0.28000.0 ($sdkHeader missing; installed: $($installedSdks -join ', '))"
           }
-          $cdbPath = 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe'
           Write-Host "Windows SDK Debugging Tools present: $(Test-Path -LiteralPath $cdbPath -PathType Leaf)"
 
           # Provision pinned Chromium 159.0.8154.34 Windows GN, Ninja, and Dawn Go.
