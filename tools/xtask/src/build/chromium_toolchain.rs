@@ -176,6 +176,15 @@ const WINDOWS_ARTIFACTS: &[PinnedChromiumArtifact] = &[
         sentinel_relpath: "third_party/dawn/third_party/agility-sdk/src/Microsoft.Direct3D.D3D12.nuspec",
         format: ArtifactFormat::Zip,
     },
+    PinnedChromiumArtifact {
+        label: "win-clang-format",
+        url: "https://storage.googleapis.com/chromium-clang-format/fb0bcaf406ad6f0bd6b4a6347d2abe78a94fb13e?generation=1779297371701340",
+        size_bytes: 3_799_552,
+        sha256: "ee7a1f89733de23daf8ee035f8aebafa52410c9f4dd1f05ee12a95ce517a0953",
+        dest_relpath: "buildtools/win-format/clang-format.exe",
+        sentinel_relpath: "buildtools/win-format/clang-format.exe",
+        format: ArtifactFormat::RawFile,
+    },
 ];
 
 /// Pinned Chromium `checkout_win` Git repository omitted from Linux-generated `-lite.tar.xz`.
@@ -579,7 +588,7 @@ mod tests {
     #[test]
     fn pinned_artifacts_have_valid_https_urls_digests_and_paths() {
         assert_eq!(pinned_artifacts(BuildTarget::LinuxX8664).len(), 3);
-        assert_eq!(pinned_artifacts(BuildTarget::WindowsX8664).len(), 12);
+        assert_eq!(pinned_artifacts(BuildTarget::WindowsX8664).len(), 13);
         assert_eq!(pinned_git_repos(BuildTarget::LinuxX8664).len(), 0);
         assert_eq!(pinned_git_repos(BuildTarget::WindowsX8664).len(), 5);
         for target in [BuildTarget::LinuxX8664, BuildTarget::WindowsX8664] {
