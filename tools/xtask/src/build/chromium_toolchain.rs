@@ -149,7 +149,90 @@ const WINDOWS_ARTIFACTS: &[PinnedChromiumArtifact] = &[
         sentinel_relpath: "third_party/devtools-frontend/src/node_modules/typescript/package.json",
         format: ArtifactFormat::NodeModulesTarGz,
     },
+    PinnedChromiumArtifact {
+        label: "win-lzma-7z-host",
+        url: "https://chrome-infra-packages.appspot.com/dl/infra/3pp/tools/7z/windows-amd64/+/version:3@26.03",
+        size_bytes: 2_154_925,
+        sha256: "d375fbd9ef93da86dd9327fe8f9ddeb7904ae9d21ad73aac0561a75cf36597b3",
+        dest_relpath: "third_party/lzma_sdk/bin/host_platform",
+        sentinel_relpath: "third_party/lzma_sdk/bin/host_platform/7za.exe",
+        format: ArtifactFormat::Zip,
+    },
+    PinnedChromiumArtifact {
+        label: "win-rc-exe",
+        url: "https://storage.googleapis.com/chromium-browser-clang/rc/dea7da0d9bfcb8dad6cf53ca608dddac3459faaa",
+        size_bytes: 603_648,
+        sha256: "903769d98df8a005c79d52d7089fe34f23c0b7ada4cd0c42b6063526a5593e6a",
+        dest_relpath: "build/toolchain/win/rc/win/rc.exe",
+        sentinel_relpath: "build/toolchain/win/rc/win/rc.exe",
+        format: ArtifactFormat::RawFile,
+    },
+    PinnedChromiumArtifact {
+        label: "win-dawn-agility-sdk",
+        url: "https://chrome-infra-packages.appspot.com/dl/chromium/third_party/agility-sdk/+/version:2@1.722.0-preview",
+        size_bytes: 37_642_219,
+        sha256: "a4b8817f171b41011b1eb8be9ff0753b311d72efc5fd5c35c0f65ba332a7f55a",
+        dest_relpath: "third_party/dawn/third_party/agility-sdk/src",
+        sentinel_relpath: "third_party/dawn/third_party/agility-sdk/src/Microsoft.Direct3D.D3D12.nuspec",
+        format: ArtifactFormat::Zip,
+    },
 ];
+
+/// Pinned Chromium `checkout_win` Git repository omitted from Linux-generated `-lite.tar.xz`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PinnedGitRepo {
+    pub label: &'static str,
+    pub url: &'static str,
+    pub revision: &'static str,
+    pub dest_relpath: &'static str,
+    pub sentinel_relpath: &'static str,
+}
+
+const WINDOWS_GIT_REPOS: &[PinnedGitRepo] = &[
+    PinnedGitRepo {
+        label: "win-gperf",
+        url: "https://chromium.googlesource.com/chromium/deps/gperf.git",
+        revision: "e9eeea862a18e77b945d98eff7e1bf065d3daf8e",
+        dest_relpath: "third_party/gperf",
+        sentinel_relpath: "third_party/gperf/bin/gperf.exe",
+    },
+    PinnedGitRepo {
+        label: "win-perl",
+        url: "https://chromium.googlesource.com/chromium/deps/perl.git",
+        revision: "a2bd4470d3485e6eda532eee416a71d16db2d7ba",
+        dest_relpath: "third_party/perl",
+        sentinel_relpath: "third_party/perl/perl/bin/perl.exe",
+    },
+    PinnedGitRepo {
+        label: "win-microsoft-dxheaders",
+        url: "https://chromium.googlesource.com/external/github.com/microsoft/DirectX-Headers.git",
+        revision: "07b94cba474be6cdfd934febdbd0b21ca0524187",
+        dest_relpath: "third_party/microsoft_dxheaders/src",
+        sentinel_relpath: "third_party/microsoft_dxheaders/src/include/directx/d3d12.h",
+    },
+    PinnedGitRepo {
+        label: "win-microsoft-multimedia-redirection",
+        url: "https://chromium.googlesource.com/external/github.com/microsoft/multimedia-redirection.git",
+        revision: "8b1d8893d126547309f1bab8d8232418aa7c7109",
+        dest_relpath: "third_party/microsoft_multimedia_redirection/src",
+        sentinel_relpath: "third_party/microsoft_multimedia_redirection/src/README.md",
+    },
+    PinnedGitRepo {
+        label: "win-microsoft-webauthn",
+        url: "https://chromium.googlesource.com/external/github.com/microsoft/webauthn.git",
+        revision: "ef82c157125a0490e05f6ea82a7adb1b8e1bad08",
+        dest_relpath: "third_party/microsoft_webauthn/src",
+        sentinel_relpath: "third_party/microsoft_webauthn/src/pluginauthenticator.h",
+    },
+];
+
+/// Return pinned Git sub-repositories required for the target when omitted from `-lite.tar.xz`.
+pub fn pinned_git_repos(target: BuildTarget) -> &'static [PinnedGitRepo] {
+    match target {
+        BuildTarget::LinuxX8664 => &[],
+        BuildTarget::WindowsX8664 => WINDOWS_GIT_REPOS,
+    }
+}
 
 /// Return the pinned GCS/CIPD dependency list for the given Chromium build target.
 pub fn pinned_artifacts(target: BuildTarget) -> &'static [PinnedChromiumArtifact] {
@@ -216,11 +299,75 @@ pub fn provision_chromium_toolchain(target: BuildTarget, extract_dir: &Path) -> 
     for artifact in pinned_artifacts(target) {
         provision_artifact(&python, extract_dir, artifact)?;
     }
+    for repo in pinned_git_repos(target) {
+        provision_git_repo(extract_dir, repo)?;
+    }
 
     if target == BuildTarget::LinuxX8664 {
         link_linux_cpython(extract_dir)?;
     }
     wire_dawn_go(target, extract_dir)?;
+    Ok(())
+}
+
+fn provision_git_repo(extract_dir: &Path, repo: &PinnedGitRepo) -> Result<(), String> {
+    let sentinel = extract_dir.join(repo.sentinel_relpath);
+    if sentinel.is_file() {
+        return Ok(());
+    }
+    let dest = extract_dir.join(repo.dest_relpath);
+    fs::create_dir_all(&dest)
+        .map_err(|err| format!("failed to create {}: {err}", dest.display()))?;
+    eprintln!("Provisioning pinned Chromium git dep: {}", repo.label);
+    let init = Command::new("git")
+        .args(["init", "--quiet"])
+        .arg(&dest)
+        .status()
+        .map_err(|err| format!("failed to init {}: {err}", repo.label))?;
+    if !init.success() {
+        return Err(format!("git init failed for {} ({init})", repo.label));
+    }
+    let fetch = Command::new("git")
+        .arg("-C")
+        .arg(&dest)
+        .args(["fetch", "--depth=1", "--no-tags", repo.url, repo.revision])
+        .status()
+        .map_err(|err| format!("failed to fetch {}: {err}", repo.label))?;
+    if !fetch.success() {
+        return Err(format!("git fetch failed for {} ({fetch})", repo.label));
+    }
+    let checkout = Command::new("git")
+        .arg("-C")
+        .arg(&dest)
+        .args(["checkout", "--quiet", "--force", "--detach", "FETCH_HEAD"])
+        .status()
+        .map_err(|err| format!("failed to checkout {}: {err}", repo.label))?;
+    if !checkout.success() {
+        return Err(format!(
+            "git checkout failed for {} ({checkout})",
+            repo.label
+        ));
+    }
+    let head = Command::new("git")
+        .arg("-C")
+        .arg(&dest)
+        .args(["rev-parse", "HEAD"])
+        .output()
+        .map_err(|err| format!("failed to verify HEAD for {}: {err}", repo.label))?;
+    let actual_rev = String::from_utf8_lossy(&head.stdout).trim().to_owned();
+    if !head.status.success() || actual_rev != repo.revision {
+        return Err(format!(
+            "Chromium {} checkout revision mismatch: expected {}, got {actual_rev}",
+            repo.label, repo.revision
+        ));
+    }
+    if !sentinel.is_file() {
+        return Err(format!(
+            "Chromium {} checkout did not produce {}",
+            repo.label,
+            sentinel.display()
+        ));
+    }
     Ok(())
 }
 
@@ -432,7 +579,9 @@ mod tests {
     #[test]
     fn pinned_artifacts_have_valid_https_urls_digests_and_paths() {
         assert_eq!(pinned_artifacts(BuildTarget::LinuxX8664).len(), 3);
-        assert_eq!(pinned_artifacts(BuildTarget::WindowsX8664).len(), 9);
+        assert_eq!(pinned_artifacts(BuildTarget::WindowsX8664).len(), 12);
+        assert_eq!(pinned_git_repos(BuildTarget::LinuxX8664).len(), 0);
+        assert_eq!(pinned_git_repos(BuildTarget::WindowsX8664).len(), 5);
         for target in [BuildTarget::LinuxX8664, BuildTarget::WindowsX8664] {
             let mut labels = BTreeSet::new();
             for art in pinned_artifacts(target) {
@@ -456,6 +605,22 @@ mod tests {
                 );
                 assert!(is_safe_relpath(art.dest_relpath));
                 assert!(is_safe_relpath(art.sentinel_relpath));
+            }
+            for repo in pinned_git_repos(target) {
+                assert!(labels.insert(repo.label), "duplicate label {}", repo.label);
+                assert!(
+                    repo.url.starts_with("https://chromium.googlesource.com/"),
+                    "unexpected git URL for {}",
+                    repo.label
+                );
+                assert_eq!(repo.revision.len(), 40);
+                assert!(
+                    repo.revision
+                        .bytes()
+                        .all(|b| b.is_ascii_digit() || matches!(b, b'a'..=b'f'))
+                );
+                assert!(is_safe_relpath(repo.dest_relpath));
+                assert!(is_safe_relpath(repo.sentinel_relpath));
             }
         }
     }
