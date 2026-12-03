@@ -415,6 +415,70 @@ jobs:
                 $env:CXX = 'C:/llvm-22/bin/clang-cl.exe'
                 Add-Content -LiteralPath (Join-Path $source '.mozconfig') -Value 'ac_add_options --with-libclang-path=C:/llvm-22/bin' -Encoding utf8
               }
+              # Provision Mozilla Firefox 161.0 pinned Windows App SDK 2.5.1 DLLs (MOZ_WINDOWS_APP_SDK_DIR).
+              $winAppSdkDir = Join-Path $work 'winappsdk-x64'
+              if (-not (Test-Path -LiteralPath (Join-Path $winAppSdkDir 'Microsoft.WindowsAppRuntime.dll') -PathType Leaf)) {
+                New-Item -ItemType Directory -Path $winAppSdkDir -Force | Out-Null
+                $sdkZip = Join-Path $work 'Microsoft.WindowsAppRuntime.Redist.2.5.zip'
+                $sdkUrl = 'https://aka.ms/windowsappsdk/2.5/2.5.1/Microsoft.WindowsAppRuntime.Redist.2.5.zip'
+                $sdkSha = '3c6d3b4d80a194bb4f9a9a91e00f074b7d539929ab53fb7dde3ef9d8a21ddbb4'
+                try {
+                  & curl.exe --fail --show-error --silent --location --proto '=https' --proto-redir '=https' --retry 3 --output $sdkZip $sdkUrl
+                  if ($LASTEXITCODE -ne 0) { throw 'Windows App SDK 2.5.1 download failed.' }
+                  $actualSdkSha = (Get-FileHash -LiteralPath $sdkZip -Algorithm SHA256).Hash.ToLowerInvariant()
+                  if ($actualSdkSha -cne $sdkSha) { throw "Windows App SDK SHA-256 mismatch: expected $sdkSha, got $actualSdkSha" }
+                  Add-Type -AssemblyName System.IO.Compression.FileSystem
+                  $msixPath = Join-Path $work 'Microsoft.WindowsAppRuntime.msix'
+                  $outerZip = [IO.Compression.ZipFile]::OpenRead($sdkZip)
+                  try {
+                    $msixEntry = $outerZip.Entries | Where-Object { $_.FullName -like 'MSIX/win10-x64/Microsoft.WindowsAppRuntime.*.msix' } | Select-Object -First 1
+                    if (-not $msixEntry) { throw 'MSIX/win10-x64/Microsoft.WindowsAppRuntime.*.msix not found in redist zip.' }
+                    [IO.Compression.ZipFileExtensions]::ExtractToFile($msixEntry, $msixPath, $true)
+                  } finally { $outerZip.Dispose() }
+                  $wantedDlls = @(
+                    'CoreMessagingXP.dll', 'marshal.dll', 'Microsoft.InputStateManager.dll',
+                    'Microsoft.Internal.FrameworkUdk.dll', 'Microsoft.UI.Composition.OSSupport.dll',
+                    'Microsoft.UI.Input.dll', 'Microsoft.UI.Windowing.Core.dll',
+                    'Microsoft.UI.Windowing.dll', 'Microsoft.WindowsAppRuntime.dll',
+                    'Microsoft.WindowsAppRuntime.Insights.Resource.dll'
+                  )
+                  $innerZip = [IO.Compression.ZipFile]::OpenRead($msixPath)
+                  try {
+                    foreach ($dll in $wantedDlls) {
+                      $entry = $innerZip.Entries | Where-Object { $_.Name -ieq $dll } | Select-Object -First 1
+                      if (-not $entry) { throw "Missing $dll inside Windows App SDK MSIX." }
+                      [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, (Join-Path $winAppSdkDir $dll), $true)
+                    }
+                  } finally { $innerZip.Dispose() }
+                  Remove-Item -LiteralPath $msixPath -Force -ErrorAction SilentlyContinue
+                } finally {
+                  if (Test-Path -LiteralPath $sdkZip) { Remove-Item -LiteralPath $sdkZip -Force }
+                }
+              }
+              $env:MOZ_WINDOWS_APP_SDK_DIR = ($winAppSdkDir -replace '\\', '/')
+              # Provision exact 'windows' Rust crate source required by Firefox 161.0 (MOZ_WINDOWS_RS_DIR).
+              $winRsToml = Join-Path $source 'build\rust\windows\Cargo.toml'
+              $winRsMatch = Select-String -LiteralPath $winRsToml -Pattern '^\s*version\s*=\s*"([^"]+)"' | Select-Object -First 1
+              if (-not $winRsMatch) { throw "Could not determine windows crate version from $winRsToml" }
+              $winRsVer = $winRsMatch.Matches[0].Groups[1].Value
+              $winRsRoot = Join-Path $work 'windows-rs'
+              $winRsDir = Join-Path $winRsRoot "windows-$winRsVer"
+              if (-not (Test-Path -LiteralPath (Join-Path $winRsDir 'Cargo.toml') -PathType Leaf)) {
+                New-Item -ItemType Directory -Path $winRsRoot -Force | Out-Null
+                $crateFile = Join-Path $work "windows-$winRsVer.crate"
+                try {
+                  & curl.exe --fail --show-error --silent --location --proto '=https' --proto-redir '=https' --retry 3 --output $crateFile "https://static.crates.io/crates/windows/windows-$winRsVer.crate"
+                  if ($LASTEXITCODE -ne 0) { throw "Failed to download windows-$winRsVer.crate from crates.io" }
+                  & tar.exe -xzf $crateFile -C $winRsRoot
+                  if ($LASTEXITCODE -ne 0) { throw "Failed to extract windows-$winRsVer.crate" }
+                } finally {
+                  if (Test-Path -LiteralPath $crateFile) { Remove-Item -LiteralPath $crateFile -Force }
+                }
+              }
+              if (-not (Test-Path -LiteralPath (Join-Path $winRsDir 'Cargo.toml') -PathType Leaf)) {
+                throw "Missing Cargo.toml in $winRsDir"
+              }
+              $env:MOZ_WINDOWS_RS_DIR = ($winRsDir -replace '\\', '/')
               $env:MOZILLABUILD = 'C:\mozilla-build\'
               $env:CHERE_INVOKING = '1'
               $env:MSYS2_PATH_TYPE = 'inherit'
