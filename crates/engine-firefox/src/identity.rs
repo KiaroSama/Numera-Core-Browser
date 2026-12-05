@@ -517,21 +517,23 @@ mod tests {
 
     #[test]
     fn wave_fields_reject_invalid_values() {
-        let geo = |latitude, accuracy_meters| GeolocationRequest {
-            latitude,
-            longitude: 0.0,
-            accuracy_meters,
-        };
-        let cases: Vec<Box<dyn Fn(&mut EffectiveIdentity)>> = vec![
-            Box::new(|i| i.webgl_vendor = Some("a\nb".into())),
-            Box::new(|i| i.canvas_seed = Some("a\u{0}".into())),
-            Box::new(|i| i.font_allowlist = Some(vec!["a,b".into()])),
-            Box::new(|i| i.font_allowlist = Some(vec!["a;b".into()])),
-            Box::new(|i| i.speech_voices = Some(vec!["a,b".into()])),
-            Box::new(|i| i.speech_voices = Some(vec![String::new()])),
-            Box::new(move |i| i.geolocation = Some(geo(f64::NAN, 1.0))),
-            Box::new(move |i| i.geolocation = Some(geo(91.0, 1.0))),
-            Box::new(move |i| i.geolocation = Some(geo(0.0, 0.0))),
+        fn geo(latitude: f64, accuracy_meters: f64) -> GeolocationRequest {
+            GeolocationRequest {
+                latitude,
+                longitude: 0.0,
+                accuracy_meters,
+            }
+        }
+        let cases: [fn(&mut EffectiveIdentity); 9] = [
+            |i| i.webgl_vendor = Some("a\nb".into()),
+            |i| i.canvas_seed = Some("a\u{0}".into()),
+            |i| i.font_allowlist = Some(vec!["a,b".into()]),
+            |i| i.font_allowlist = Some(vec!["a;b".into()]),
+            |i| i.speech_voices = Some(vec!["a,b".into()]),
+            |i| i.speech_voices = Some(vec![String::new()]),
+            |i| i.geolocation = Some(geo(f64::NAN, 1.0)),
+            |i| i.geolocation = Some(geo(91.0, 1.0)),
+            |i| i.geolocation = Some(geo(0.0, 0.0)),
         ];
         for mutate in cases {
             let mut identity = identity();
