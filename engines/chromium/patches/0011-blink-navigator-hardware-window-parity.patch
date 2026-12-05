@@ -1,0 +1,126 @@
+--- a/third_party/blink/renderer/core/execution_context/navigator_base.cc
++++ b/third_party/blink/renderer/core/execution_context/navigator_base.cc
+@@ -10,6 +10,7 @@
+ #include "third_party/blink/renderer/core/execution_context/execution_context.h"
+ #include "third_party/blink/renderer/core/frame/navigator_concurrent_hardware.h"
+ #include "third_party/blink/renderer/core/probe/core_probes.h"
++#include "third_party/blink/renderer/platform/numera_identity.h"
+ #include "third_party/blink/renderer/platform/runtime_enabled_features.h"
+ #include "third_party/blink/renderer/platform/wtf/text/string_builder.h"
+ 
+@@ -67,6 +68,11 @@ String NavigatorBase::userAgent() const {
+ }
+ 
+ String NavigatorBase::platform() const {
++  if (std::string override_platform = ReadNumeraSetting(
++          "numera-navigator-platform", "NUMERA_NAVIGATOR_PLATFORM");
++      !override_platform.empty()) {
++    return String::FromUtf8(override_platform);
++  }
+ #if BUILDFLAG(IS_ANDROID)
+   // We need to check the ReduceUserAgentMinorVersion feature flag for
+   // Android WebView, which does not currently ship a reduced User-Agent.
+@@ -85,6 +91,11 @@ void NavigatorBase::Trace(Visitor* visitor) const {
+ }
+ 
+ unsigned int NavigatorBase::hardwareConcurrency() const {
++  if (int hc = ReadNumeraPositiveInt("numera-hardware-concurrency",
++                                     "NUMERA_HARDWARE_CONCURRENCY");
++      hc > 0) {
++    return static_cast<unsigned int>(hc);
++  }
+   unsigned int hardware_concurrency =
+       NavigatorConcurrentHardware::hardwareConcurrency();
+ 
+--- a/third_party/blink/renderer/core/frame/navigator_device_memory.cc
++++ b/third_party/blink/renderer/core/frame/navigator_device_memory.cc
+@@ -8,10 +8,16 @@
+ #include "third_party/blink/public/mojom/use_counter/metrics/web_feature.mojom-shared.h"
+ #include "third_party/blink/renderer/core/dom/document.h"
+ #include "third_party/blink/renderer/core/frame/local_dom_window.h"
++#include "third_party/blink/renderer/platform/numera_identity.h"
+ 
+ namespace blink {
+ 
+ float NavigatorDeviceMemory::deviceMemory() const {
++  if (int dm = ReadNumeraPositiveInt("numera-device-memory",
++                                     "NUMERA_DEVICE_MEMORY");
++      dm > 0) {
++    return static_cast<float>(dm);
++  }
+   return ApproximatedDeviceMemory::GetApproximatedDeviceMemory();
+ }
+ 
+--- a/third_party/blink/renderer/core/events/navigator_events.cc
++++ b/third_party/blink/renderer/core/events/navigator_events.cc
+@@ -34,10 +34,16 @@
+ #include "third_party/blink/renderer/core/frame/local_frame.h"
+ #include "third_party/blink/renderer/core/frame/navigator.h"
+ #include "third_party/blink/renderer/core/frame/settings.h"
++#include "third_party/blink/renderer/platform/numera_identity.h"
+ 
+ namespace blink {
+ 
+ int32_t NavigatorEvents::maxTouchPoints(Navigator& navigator) {
++  if (auto tp = ReadNumeraInt("numera-max-touch-points",
++                              "NUMERA_MAX_TOUCH_POINTS");
++      tp.has_value() && *tp >= 0) {
++    return static_cast<int32_t>(*tp);
++  }
+   LocalDOMWindow* window = navigator.DomWindow();
+   return window ? window->GetFrame()->GetSettings()->GetMaxTouchPoints() : 0;
+ }
+--- a/third_party/blink/renderer/core/frame/local_dom_window.cc
++++ b/third_party/blink/renderer/core/frame/local_dom_window.cc
+@@ -155,6 +155,7 @@
+ #include "third_party/blink/renderer/platform/instrumentation/use_counter.h"
+ #include "third_party/blink/renderer/platform/loader/fetch/resource_fetcher.h"
+ #include "third_party/blink/renderer/platform/network/network_state_notifier.h"
++#include "third_party/blink/renderer/platform/numera_identity.h"
+ #include "third_party/blink/renderer/platform/runtime_enabled_features.h"
+ #include "third_party/blink/renderer/platform/scheduler/public/dummy_schedulers.h"
+ #include "third_party/blink/renderer/platform/scheduler/public/event_loop.h"
+@@ -1709,6 +1710,11 @@ int LocalDOMWindow::outerHeight() const {
+     return 0;
+   }
+ 
++  if (int h = ReadNumeraPositiveInt("numera-window-outer-height",
++                                "NUMERA_WINDOW_OUTER_HEIGHT");
++      h > 0) {
++    return h;
++  }
+   ChromeClient& chrome_client = page->GetChromeClient();
+   if (page->GetSettings().GetReportScreenSizeInPhysicalPixelsQuirk()) {
+     return static_cast<int>(
+@@ -1741,6 +1747,11 @@ int LocalDOMWindow::outerWidth() const {
+     return 0;
+   }
+ 
++  if (int w = ReadNumeraPositiveInt("numera-window-outer-width",
++                                "NUMERA_WINDOW_OUTER_WIDTH");
++      w > 0) {
++    return w;
++  }
+   ChromeClient& chrome_client = page->GetChromeClient();
+   if (page->GetSettings().GetReportScreenSizeInPhysicalPixelsQuirk()) {
+     return static_cast<int>(
+@@ -1817,6 +1828,9 @@ int LocalDOMWindow::screenX() const {
+     return 0;
+   }
+ 
++  if (auto x = ReadNumeraInt("numera-window-screen-x", "NUMERA_WINDOW_SCREEN_X"); x.has_value()) {
++    return *x;
++  }
+   ChromeClient& chrome_client = page->GetChromeClient();
+   if (page->GetSettings().GetReportScreenSizeInPhysicalPixelsQuirk()) {
+     return static_cast<int>(
+@@ -1842,6 +1856,9 @@ int LocalDOMWindow::screenY() const {
+     return 0;
+   }
+ 
++  if (auto y = ReadNumeraInt("numera-window-screen-y", "NUMERA_WINDOW_SCREEN_Y"); y.has_value()) {
++    return *y;
++  }
+   ChromeClient& chrome_client = page->GetChromeClient();
+   if (page->GetSettings().GetReportScreenSizeInPhysicalPixelsQuirk()) {
+     return static_cast<int>(

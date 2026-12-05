@@ -1,0 +1,36 @@
+--- a/third_party/blink/renderer/platform/fonts/font_cache.cc
++++ b/third_party/blink/renderer/platform/fonts/font_cache.cc
+@@ -66,6 +66,7 @@
+ #include "third_party/blink/renderer/platform/instrumentation/tracing/web_process_memory_dump.h"
+ #include "third_party/blink/renderer/platform/json/json_parser.h"
+ #include "third_party/blink/renderer/platform/json/json_values.h"
++#include "third_party/blink/renderer/platform/numera_identity.h"
+ #include "third_party/blink/renderer/platform/runtime_enabled_features.h"
+ #include "third_party/blink/renderer/platform/wtf/text/atomic_string_hash.h"
+ #include "third_party/blink/renderer/platform/wtf/text/code_point_iterator.h"
+@@ -166,6 +167,25 @@
+   }
+ #endif
+ 
++  // Numera: restrict the visible font set to the profile allowlist. CSS generic
++  // families always pass so pages never render blank. The value-initialized
++  // creation type is the by-family one in every Chromium version we patch.
++  const std::string numera_allowlist =
++      ReadNumeraSetting("numera-font-allowlist", "NUMERA_FONT_ALLOWLIST");
++  if (!numera_allowlist.empty() &&
++      creation_params.CreationType() == FontFaceCreationType() &&
++      !creation_params.Family().empty()) {
++    static constexpr std::string_view kNumeraGenericFamilies =
++        "sans-serif,serif,monospace,cursive,fantasy,system-ui,ui-serif,"
++        "ui-sans-serif,ui-monospace,ui-rounded,-webkit-standard,emoji,math,"
++        "fangsong";
++    const std::string numera_family = creation_params.Family().Utf8();
++    if (!NumeraCsvContainsInsensitive(kNumeraGenericFamilies, numera_family) &&
++        !NumeraCsvContainsInsensitive(numera_allowlist, numera_family)) {
++      return nullptr;
++    }
++  }
++
+   return font_platform_data_cache_.GetOrCreateFontPlatformData(
+       this, font_description, creation_params, alternate_font_name);
+ }

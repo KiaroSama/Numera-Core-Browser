@@ -1,4 +1,4 @@
-use std::{ffi::OsString, path::PathBuf, process::Command};
+use std::{collections::BTreeMap, ffi::OsString, path::PathBuf, process::Command};
 
 use core_contracts::CoreError;
 use core_domain::{ErrorCode, RetryHint};
@@ -16,6 +16,7 @@ pub struct ChromiumLaunchSpec {
     pub disk_cache_dir: PathBuf,
     pub startup_urls: Vec<String>,
     pub extra_args: Vec<String>,
+    pub env_overrides: BTreeMap<String, String>,
 }
 
 #[derive(Debug)]
@@ -48,6 +49,7 @@ impl ChromiumLauncher {
         }
         validate_startup_urls(&spec.startup_urls)?;
         validate_chromium_extra_args(&spec.extra_args)?;
+        validate_chromium_env(&spec.env_overrides)?;
         let mut data = OsString::from("--user-data-dir=");
         data.push(&spec.user_data_dir);
         let mut cache = OsString::from("--disk-cache-dir=");
@@ -57,7 +59,8 @@ impl ChromiumLauncher {
             .arg(data)
             .arg(cache)
             .args(["--no-first-run", "--no-default-browser-check"])
-            .args(&spec.extra_args);
+            .args(&spec.extra_args)
+            .envs(&spec.env_overrides);
         if !spec.startup_urls.is_empty() {
             command.arg("--").args(&spec.startup_urls);
         }
@@ -85,7 +88,7 @@ pub fn validate_startup_urls(urls: &[String]) -> Result<(), CoreError> {
 }
 
 pub fn validate_chromium_extra_args(args: &[String]) -> Result<(), CoreError> {
-    if args.len() > 32
+    if args.len() > 96
         || args.iter().any(|arg| {
             if arg.chars().any(char::is_control) {
                 return true;
@@ -97,6 +100,19 @@ pub fn validate_chromium_extra_args(args: &[String]) -> Result<(), CoreError> {
                 || match flag {
                     "--lang" | "--window-size" | "--force-device-scale-factor" | "--user-agent" => {
                         false
+                    }
+                    "--force-webrtc-ip-handling-policy" => !matches!(
+                        value,
+                        "default" | "default_public_interface_only" | "disable_non_proxied_udp"
+                    ),
+                    _ if flag.strip_prefix("--numera-").is_some_and(|name| {
+                        !name.is_empty()
+                            && name
+                                .bytes()
+                                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+                    }) =>
+                    {
+                        value.contains(['\u{2028}', '\u{2029}'])
                     }
                     "--touch-events" => value != "enabled",
                     "--proxy-server" => !value
@@ -126,6 +142,30 @@ pub fn validate_chromium_extra_args(args: &[String]) -> Result<(), CoreError> {
     Ok(())
 }
 
+/// Allows only `TZ` and `NUMERA_*` keys; rejects loader/sandbox variables and unsafe text.
+pub fn validate_chromium_env(env: &BTreeMap<String, String>) -> Result<(), CoreError> {
+    let bad = env.len() > 64
+        || env.iter().any(|(key, value)| {
+            let key_ok = key == "TZ"
+                || key.strip_prefix("NUMERA_").is_some_and(|rest| {
+                    !rest.is_empty()
+                        && rest
+                            .bytes()
+                            .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'_')
+                });
+            !key_ok
+                || value.len() > 8192
+                || value.contains(|c: char| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}'))
+        });
+    if bad {
+        return Err(error(
+            ErrorCode::InvalidConfiguration,
+            "Invalid or unsupported Chromium environment override.",
+        ));
+    }
+    Ok(())
+}
+
 fn error(code: ErrorCode, message: &str) -> CoreError {
     CoreError {
         code,
@@ -147,6 +187,7 @@ mod tests {
             disk_cache_dir: std::env::temp_dir().join("کش آزمایشی"),
             startup_urls: vec!["https://example.invalid/".into()],
             extra_args: Vec::new(),
+            env_overrides: BTreeMap::new(),
         }
     }
 
@@ -188,6 +229,81 @@ mod tests {
         assert!(ChromiumLauncher::build_command(&config).is_err());
         let mut config = spec(WorkerRuntime::ChromiumBinary(exe));
         config.startup_urls.push("--no-sandbox".into());
+        assert!(ChromiumLauncher::build_command(&config).is_err());
+        Ok(())
+    }
+
+    fn strings(items: &[&str]) -> Vec<String> {
+        items.iter().map(|s| (*s).to_owned()).collect()
+    }
+
+    #[test]
+    fn allows_wave_switches_and_still_rejects_unsafe_ones() {
+        assert!(
+            validate_chromium_extra_args(&strings(&[
+                "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
+                "--numera-timezone=Europe/London",
+                "--numera-ua-wow64=0",
+                "--numera-font-allowlist=Arial,Noto Sans",
+            ]))
+            .is_ok()
+        );
+        for bad in [
+            "--no-sandbox=1",
+            "--disable-gpu=1",
+            "--disable-web-security=1",
+            "--force-webrtc-ip-handling-policy=bogus",
+            "--numera-=x",
+            "--numera-Bad=x",
+            "--numera-x=",
+            "--numera-x=a\nb",
+            "--numera-x=a\u{2028}b",
+            "--numera-x",
+        ] {
+            assert!(
+                validate_chromium_extra_args(&strings(&[bad])).is_err(),
+                "{bad}"
+            );
+        }
+    }
+
+    #[test]
+    fn env_allows_only_tz_and_numera_keys() {
+        let ok = BTreeMap::from([
+            ("TZ".to_owned(), "UTC".to_owned()),
+            ("NUMERA_GEO_LAT".to_owned(), "1.5".to_owned()),
+        ]);
+        assert!(validate_chromium_env(&ok).is_ok());
+        assert!(validate_chromium_env(&BTreeMap::new()).is_ok());
+        for (key, value) in [
+            ("", "x"),
+            ("NUMERA_", "x"),
+            ("numera_x", "x"),
+            ("NUMERA_X-Y", "x"),
+            ("LD_PRELOAD", "x"),
+            ("DYLD_INSERT_LIBRARIES", "x"),
+            ("CHROME_DEVEL_SANDBOX", "x"),
+            ("PATH", "x"),
+            ("TZ", "a\nb"),
+            ("TZ", "a\0b"),
+            ("NUMERA_X", "a\u{2029}"),
+        ] {
+            let env = BTreeMap::from([(key.to_owned(), value.to_owned())]);
+            assert!(validate_chromium_env(&env).is_err(), "{key}={value:?}");
+        }
+    }
+
+    #[test]
+    fn command_applies_validated_env_and_rejects_bad_env() -> Result<(), Box<dyn std::error::Error>>
+    {
+        let mut config = spec(WorkerRuntime::ChromiumBinary(std::env::current_exe()?));
+        config.env_overrides.insert("TZ".into(), "UTC".into());
+        let command = ChromiumLauncher::build_command(&config)?;
+        let envs: Vec<_> = command.get_envs().collect();
+        assert!(envs.iter().any(|(k, v)| {
+            *k == std::ffi::OsStr::new("TZ") && *v == Some(std::ffi::OsStr::new("UTC"))
+        }));
+        config.env_overrides.insert("LD_PRELOAD".into(), "x".into());
         assert!(ChromiumLauncher::build_command(&config).is_err());
         Ok(())
     }

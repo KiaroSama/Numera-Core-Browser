@@ -1,0 +1,61 @@
+--- a/third_party/blink/renderer/modules/mediastream/media_devices.cc
++++ b/third_party/blink/renderer/modules/mediastream/media_devices.cc
+@@ -64,6 +64,7 @@
+ #include "third_party/blink/renderer/platform/bindings/script_state.h"
+ #include "third_party/blink/renderer/platform/heap/garbage_collected.h"
+ #include "third_party/blink/renderer/platform/mediastream/webrtc_uma_histograms.h"
++#include "third_party/blink/renderer/platform/numera_identity.h"
+ #include "third_party/blink/renderer/platform/region_capture_crop_id.h"
+ #include "third_party/blink/renderer/platform/runtime_enabled_features.h"
+ #include "third_party/blink/renderer/platform/scheduler/public/event_loop.h"
+@@ -1458,15 +1459,24 @@
+ 
+   MediaDeviceInfoVector media_devices;
+   bool result_contains_nonempty_input_device_ids = false;
++  const std::string numera_mode = ReadNumeraSetting(
++      "numera-media-devices-mode", "NUMERA_MEDIA_DEVICES_MODE");
++  const bool numera_empty = numera_mode == "empty";
++  const bool numera_minimal_labels = numera_mode == "minimal_labels";
+   for (wtf_size_t i = 0;
+        i < static_cast<wtf_size_t>(
+                mojom::blink::MediaDeviceType::kNumMediaDeviceTypes);
+        ++i) {
++    if (numera_empty) {
++      break;
++    }
+     for (wtf_size_t j = 0; j < enumeration[i].size(); ++j) {
+       mojom::blink::MediaDeviceType device_type =
+           static_cast<mojom::blink::MediaDeviceType>(i);
+       WebMediaDeviceInfo device_info = enumeration[i][j];
+-      String device_label = String::FromUtf8(device_info.label);
++      String device_label = numera_minimal_labels
++                                ? String()
++                                : String::FromUtf8(device_info.label);
+       if (device_type == mojom::blink::MediaDeviceType::kMediaAudioInput ||
+           device_type == mojom::blink::MediaDeviceType::kMediaVideoInput) {
+         if (!device_info.device_id.empty()) {
+--- a/third_party/blink/renderer/modules/speech/speech_synthesis.cc
++++ b/third_party/blink/renderer/modules/speech/speech_synthesis.cc
+@@ -43,6 +43,7 @@
+ #include "third_party/blink/renderer/modules/speech/speech_synthesis_error_event.h"
+ #include "third_party/blink/renderer/modules/speech/speech_synthesis_event.h"
+ #include "third_party/blink/renderer/modules/speech/speech_synthesis_voice.h"
++#include "third_party/blink/renderer/platform/numera_identity.h"
+ #include "third_party/blink/renderer/platform/instrumentation/use_counter.h"
+ 
+ namespace blink {
+@@ -85,7 +86,14 @@
+ void SpeechSynthesis::OnSetVoiceList(
+     Vector<mojom::blink::SpeechSynthesisVoicePtr> mojom_voices) {
+   voice_list_.clear();
++  const std::string numera_allowlist =
++      ReadNumeraSetting("numera-speech-voices", "NUMERA_SPEECH_VOICES");
+   for (auto& mojom_voice : mojom_voices) {
++    if (!numera_allowlist.empty() &&
++        !NumeraCsvContainsInsensitive(numera_allowlist,
++                                      mojom_voice->name.Utf8())) {
++      continue;
++    }
+     voice_list_.push_back(
+         MakeGarbageCollected<SpeechSynthesisVoice>(std::move(mojom_voice)));
+   }

@@ -5,26 +5,66 @@
     {
       "id": "gecko-screen-geometry-prefs",
       "path": "engines/firefox/patches/0001-gecko-screen-geometry-prefs.patch",
-      "sha256": "981783e8122839ab027e5919a3defb17e863f9d4e34c68b7d37188580047e451",
+      "sha256": "dba3ee235d2e19612066ad90f3afecb7380c6145f91a8cad19840d5abadc48c3",
       "upstream_version": "161.0",
       "license": "MPL-2.0",
-      "rationale": "Applies optional profile-scoped screen and availRect geometry preferences when explicitly configured via user.js without altering default Gecko behavior."
+      "rationale": "Applies optional profile-scoped screen width, height, availRect (including availLeft/availTop), and colorDepth via worker-safe StaticPrefs after RFP checks without altering default Gecko behavior."
     },
     {
       "id": "gecko-navigator-identity-prefs",
       "path": "engines/firefox/patches/0002-gecko-navigator-identity-prefs.patch",
-      "sha256": "1e68ea656db50eb52157fd21cb24a451b1ce7fbaf9f37a51f38a070a001ff73d",
+      "sha256": "bf799f145b7c6c31ff0dece139c13fc80e3b87445a6479fcb5d4cc7abc531cbb",
       "upstream_version": "161.0",
       "license": "MPL-2.0",
-      "rationale": "Applies optional profile-scoped hardwareConcurrency and maxTouchPoints preferences when explicitly configured via user.js without altering default Gecko behavior."
+      "rationale": "Applies optional profile-scoped maxTouchPoints via StaticPrefs for non-system callers while moving hardwareConcurrency to the shared window-and-worker RuntimeService seam."
     },
     {
       "id": "gecko-webgl-renderer-prefs",
       "path": "engines/firefox/patches/0003-gecko-webgl-renderer-prefs.patch",
-      "sha256": "af13d9a7960b669dee128500bd43481f705d53af935e0261a7af932eada956ba",
+      "sha256": "f93ebbb12da3ed2665e21309cfa38d531eb09ad20168371a436b5838d3202b8b",
       "upstream_version": "161.0",
       "license": "MPL-2.0",
-      "rationale": "Applies optional profile-scoped WebGL debug vendor and renderer string preferences while declaring numera.identity.* defaults in all.js for content-process propagation and bypassing renderer sanitization only when explicitly set."
+      "rationale": "Applies optional profile-scoped WebGL debug vendor, debug renderer, and MAX_TEXTURE_SIZE overrides via worker-safe StaticPrefs without duplicating declarations in all.js."
+    },
+    {
+      "id": "gecko-numera-static-prefs",
+      "path": "engines/firefox/patches/0004-gecko-numera-static-prefs.patch",
+      "sha256": "b9994b7305b66e45b6b841b995a18125b8199414d76c8f72b21e075a1bcbf53b",
+      "upstream_version": "161.0",
+      "license": "MPL-2.0",
+      "rationale": "Registers the worker-safe mirrored numera StaticPrefs group (22 RelaxedAtomicInt32 and DataMutexString preferences) in libpref moz.build and StaticPrefList.yaml."
+    },
+    {
+      "id": "gecko-timezone-locale-override",
+      "path": "engines/firefox/patches/0005-gecko-timezone-locale-override.patch",
+      "sha256": "52a0a75f614635e0266d8e5b6fcbd6fd5010595cc4232e6e6974d0897b8f9818",
+      "upstream_version": "161.0",
+      "license": "MPL-2.0",
+      "rationale": "Applies optional profile-scoped IANA timezone and locale overrides in nsXPConnect InitGlobalObjectOptions for both windows and workers across Windows and Linux."
+    },
+    {
+      "id": "gecko-canvas-audio-deterministic-seed",
+      "path": "engines/firefox/patches/0006-gecko-canvas-audio-deterministic-seed.patch",
+      "sha256": "3c002fd12aa86e7740e3b9d5c603d22be6e6a38be7894830f85d0447a04243aa",
+      "upstream_version": "161.0",
+      "license": "MPL-2.0",
+      "rationale": "Derives deterministic 32-byte Canvas/OffscreenCanvas randomization keys in nsRFPService and applies idempotent deterministic perturbations to non-silent AudioBuffer shared channel reads."
+    },
+    {
+      "id": "gecko-media-devices-speech-voices",
+      "path": "engines/firefox/patches/0007-gecko-media-devices-speech-voices.patch",
+      "sha256": "6c90515bd3369a70c702766f84a7a6c924351a5155155cf09792a1240cdd4cb2",
+      "upstream_version": "161.0",
+      "license": "MPL-2.0",
+      "rationale": "Applies optional profile-scoped MediaDevices privacy filtering (empty and minimal_labels) and ASCII case-insensitive SpeechSynthesis voice allowlist filtering."
+    },
+    {
+      "id": "gecko-worker-hardware-window-parity",
+      "path": "engines/firefox/patches/0008-gecko-worker-hardware-window-parity.patch",
+      "sha256": "10de57e9aa4cafd419ca1128b8def4c394dd5a27b32eecd5de06f0df2d24eb3b",
+      "upstream_version": "161.0",
+      "license": "MPL-2.0",
+      "rationale": "Applies worker-safe hardwareConcurrency in RuntimeService::ClampedHardwareConcurrency plus non-system outer window size and screenX/screenY overrides in nsGlobalWindowOuter."
     }
   ]
 }

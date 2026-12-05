@@ -1,0 +1,66 @@
+--- a/dom/workers/RuntimeService.cpp
++++ b/dom/workers/RuntimeService.cpp
+@@ -27,6 +27,7 @@
+ #include "mozilla/Preferences.h"
+ #include "mozilla/ScopeExit.h"
+ #include "mozilla/StaticPrefs_javascript.h"
++#include "mozilla/StaticPrefs_numera.h"
+ #include "mozilla/TimeStamp.h"
+ #include "mozilla/dom/AtomList.h"
+ #include "mozilla/dom/BindingUtils.h"
+@@ -2101,6 +2102,12 @@
+ 
+ uint32_t RuntimeService::ClampedHardwareConcurrency(bool aRFPHardcoded,
+                                                     bool aRFPTiered) const {
++  if (const int32_t numeraConcurrency =
++          StaticPrefs::numera_identity_hardwareConcurrency();
++      numeraConcurrency > 0) {
++    return static_cast<uint32_t>(numeraConcurrency);
++  }
++
+   // The Firefox Hardware Report says 34% of Firefox users have exactly 4 cores.
+   // When the resistFingerprinting pref is set, we want to blend into the crowd
+   // so spoof navigator.hardwareConcurrency = 4 to reduce user uniqueness. On
+--- a/dom/base/nsGlobalWindowOuter.cpp
++++ b/dom/base/nsGlobalWindowOuter.cpp
+@@ -111,6 +111,7 @@
+ #include "mozilla/StaticPrefs_dom.h"
+ #include "mozilla/StaticPrefs_fission.h"
+ #include "mozilla/StaticPrefs_full_screen_api.h"
++#include "mozilla/StaticPrefs_numera.h"
+ #include "mozilla/StaticPrefs_print.h"
+ #include "mozilla/ThrottledEventQueue.h"
+ #include "mozilla/dom/BarProps.h"
+@@ -3550,6 +3551,15 @@
+     return {};
+   }
+ 
++  if (aCallerType != CallerType::System) {
++    const int32_t outerWidth = StaticPrefs::numera_identity_window_outerWidth();
++    const int32_t outerHeight =
++        StaticPrefs::numera_identity_window_outerHeight();
++    if (outerWidth > 0 && outerHeight > 0) {
++      return {outerWidth, outerHeight};
++    }
++  }
++
+   // Windows showing documents in RDM panes and any subframes within them
+   // return the simulated device size.
+   if (mDoc) {
+@@ -3605,6 +3615,16 @@
+     return CSSIntPoint(0, 0);
+   }
+ 
++  if (aCallerType != CallerType::System) {
++    constexpr int32_t kNumeraUnsetScreenPosition = -1000000;
++    const int32_t screenX = StaticPrefs::numera_identity_window_screenX();
++    const int32_t screenY = StaticPrefs::numera_identity_window_screenY();
++    if (screenX != kNumeraUnsetScreenPosition &&
++        screenY != kNumeraUnsetScreenPosition) {
++      return {screenX, screenY};
++    }
++  }
++
+   nsCOMPtr<nsIBaseWindow> treeOwnerAsWin = GetTreeOwnerWindow();
+   if (!treeOwnerAsWin) {
+     aError.Throw(NS_ERROR_FAILURE);

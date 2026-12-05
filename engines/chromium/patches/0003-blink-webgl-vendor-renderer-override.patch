@@ -1,30 +1,45 @@
 --- a/third_party/blink/renderer/modules/webgl/webgl_rendering_context_base.cc
 +++ b/third_party/blink/renderer/modules/webgl/webgl_rendering_context_base.cc
-@@ -27,6 +27,7 @@
- 
- #include <inttypes.h>
- 
-+#include <cstdlib>
+@@ -30,6 +30,7 @@
  #include <memory>
  #include <utility>
  
-@@ -4295,6 +4296,10 @@
++#include "third_party/blink/renderer/platform/numera_identity.h"
+ #include "base/bit_cast.h"
+ #include "base/byte_size.h"
+ #include "base/compiler_specific.h"
+@@ -4175,6 +4176,12 @@
+     case GL_MAX_TEXTURE_IMAGE_UNITS:
+       return GetIntParameter(script_state, pname);
+     case GL_MAX_TEXTURE_SIZE:
++      if (const int max_tex = ReadNumeraPositiveInt(
++              "numera-webgl-max-texture-size",
++              "NUMERA_WEBGL_MAX_TEXTURE_SIZE");
++          max_tex > 0) {
++        return WebGLAny(script_state, max_tex);
++      }
+       return GetIntParameter(script_state, pname);
+     case GL_MAX_VARYING_VECTORS:
+       return GetIntParameter(script_state, pname);
+@@ -4295,6 +4302,11 @@
        return ScriptValue::CreateNull(script_state->GetIsolate());
      case WebGLDebugRendererInfo::kUnmaskedRendererWebgl:
        if (ExtensionEnabled(kWebGLDebugRendererInfoName)) {
-+        if (const char* override_value = std::getenv("NUMERA_WEBGL_RENDERER");
-+            override_value && *override_value) {
++        if (const std::string override_value = ReadNumeraSetting(
++                "numera-webgl-renderer", "NUMERA_WEBGL_RENDERER");
++            !override_value.empty()) {
 +          return WebGLAny(script_state, String::FromUtf8(override_value));
 +        }
          return WebGLAny(script_state,
                          String(ContextGL()->GetString(GL_RENDERER)));
        }
-@@ -4304,6 +4309,10 @@
+@@ -4304,6 +4316,11 @@
        return ScriptValue::CreateNull(script_state->GetIsolate());
      case WebGLDebugRendererInfo::kUnmaskedVendorWebgl:
        if (ExtensionEnabled(kWebGLDebugRendererInfoName)) {
-+        if (const char* override_value = std::getenv("NUMERA_WEBGL_VENDOR");
-+            override_value && *override_value) {
++        if (const std::string override_value = ReadNumeraSetting(
++                "numera-webgl-vendor", "NUMERA_WEBGL_VENDOR");
++            !override_value.empty()) {
 +          return WebGLAny(script_state, String::FromUtf8(override_value));
 +        }
          return WebGLAny(script_state,

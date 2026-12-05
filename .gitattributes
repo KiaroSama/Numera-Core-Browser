@@ -3,6 +3,7 @@
 
 contracts/ncb-2/fixtures/**/*.json -text
 contracts/ncb-2/schemas/*.json text eol=lf
+*.patch text eol=lf -whitespace
 
 *.png binary
 *.ico binary

@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_utc": "2026-12-02T18:30:00Z",
+  "generated_utc": "2026-12-05T00:00:00Z",
   "repository": "KiaroSama/Numera-Core-Browser",
   "records": [
     {
@@ -206,52 +206,52 @@
     {
       "requirement_id": "G11.native-chromium-binary-acceptance",
       "phase": "G11",
-      "commit_sha": "c85edb1",
+      "commit_sha": "6e744e9",
       "package_digest": "sha256:e6186204c8f41973ff70ed34b69a41f4409c8e2394f3a9fb375694d3c7d03957",
-      "host": "linux_x86_64",
+      "host": "windows_and_linux_x86_64",
       "engine": "chromium",
       "device_mode": "all",
       "transport": "cdp",
       "outcome": "PASS",
       "evidence": [
-        "Chromium Source Build Linux stage-build passed end-to-end on c85edb1 (46928809889 on runnersio-32vcpu-ubuntu-2404, 72 min), compiling and packaging patched Chromium 158.0.8127.88 with all 4 Blink/GPU C++ patches applied into chromium-dev-unsigned-package-linux_x86_64-1 (290,712,291 bytes; runtime/chrome 717,629,624 bytes, sha256:e6186204c8f41973ff70ed34b69a41f4409c8e2394f3a9fb375694d3c7d03957).",
-        "Browser E2E run 46938630338 (c85edb1) passed 11/11 against both source-compiled Chromium 158.0.8127.88 (46928809889) and source-compiled Firefox 161.0 (46772719717), including live blink_cpp_patches verification (screenWidth=1600, screenHeight=900, webglVendor='Numera Verified Vendor', webglRenderer='Numera Verified Renderer', canvasHash='b95068df'), Playwright CDP, Puppeteer CDP, Selenium ChromeDriver, HTTP proxy routing, and live NCB-2 session lifecycle.",
-        "Dual-OS acquire-and-verify passed on extracted Chromium 158.0.8127.88 (Linux 46695986944) and 159.0.8154.34 (Windows 46695995624); Windows full stage-build routing is configured on avrea-windows-2025-16-vcpu."
+        "Chromium Source Build Linux stage-build passed end-to-end on c85edb1 (46928809889 on runnersio-32vcpu-ubuntu-2404, 72 min), compiling and packaging patched Chromium 158.0.8127.88 into chromium-dev-unsigned-package-linux_x86_64-1 (290,712,291 bytes; runtime/chrome 717,629,624 bytes, sha256:e6186204c8f41973ff70ed34b69a41f4409c8e2394f3a9fb375694d3c7d03957).",
+        "Chromium Source Build Windows stage-build passed end-to-end on 6e744e9 (47112040558 on avrea-windows-2025-16-vcpu, 131 min), compiling and packaging patched Chromium 159.0.8154.34 into chromium-dev-unsigned-package-windows_x86_64-1 (287,014,710 bytes).",
+        "Browser E2E run 46938630338 (c85edb1) passed 11/11 against both Linux source-compiled engines, including live blink_cpp_patches verification, Playwright CDP, Puppeteer CDP, Selenium ChromeDriver, HTTP proxy routing, and live NCB-2 session lifecycle. Waves 1-3 Chromium patch series (0001-0011) verified sequentially at --fuzz=0 on both 158.0.8127.88 and 159.0.8154.34."
       ],
       "blocker_reason": null
     },
     {
       "requirement_id": "G11.native-firefox-binary-acceptance",
       "phase": "G11",
-      "commit_sha": "85e8a65",
+      "commit_sha": "d21d816",
       "package_digest": "sha256:7cc052f5582e76c2a98e2141c36f529798d715e7735f35b44a99b8ccff46e1ff",
-      "host": "linux_x86_64",
+      "host": "windows_and_linux_x86_64",
       "engine": "firefox",
       "device_mode": "all",
       "transport": "webdriver_bidi",
       "outcome": "PASS",
       "evidence": [
-        "Firefox Source Build Linux full_build passed on 85e8a65 (46772719717), compiling and packaging Firefox 161.0 (firefox-161.0.en-US.linux-x86_64.tar.xz, 83,123,966 bytes, artifact sha256:7cc052f5582e76c2a98e2141c36f529798d715e7735f35b44a99b8ccff46e1ff; firefox binary sha256:42d8218ddfc64ffee4776798d345c3720472a6b3cf1cb028649ea4028fc75c23) with all 3 Gecko C++ patches applied.",
-        "Browser E2E run 46790050759 (85e8a65) passed 10/10 against the compiled Firefox 161.0 package from 46772719717, including Puppeteer WebDriver BiDi, Selenium GeckoDriver, and live gecko_cpp_patches verification proving screenWidth=1600, screenHeight=900, hardwareConcurrency=8, maxTouchPoints=2, webglVendor='Numera Verified Vendor', and webglRenderer='Numera Verified Renderer' while preserving unmodified default behavior when prefs are unset.",
-        "Firefox Source Build dual-OS source_verify passed on both Windows and Linux with all 3 Gecko C++ patches verified and applied (46703731557); Windows full_build remains dependent on a runner with MozillaBuild installed."
+        "Firefox Source Build Linux full_build passed on 85e8a65 (46772719717), compiling and packaging Firefox 161.0 (firefox-161.0.en-US.linux-x86_64.tar.xz, 83,123,966 bytes, artifact sha256:7cc052f5582e76c2a98e2141c36f529798d715e7735f35b44a99b8ccff46e1ff).",
+        "Firefox Source Build Windows full_build passed on d21d816 (47046919254 on avrea-windows-2025-16-vcpu), compiling and packaging patched Firefox 161.0 into firefox-dev-unsigned-windows_x86_64 (122,267,722 bytes).",
+        "Browser E2E run 46790050759 (85e8a65) and 46938630338 (c85edb1) passed against compiled Linux Firefox 161.0, including Puppeteer WebDriver BiDi, Selenium GeckoDriver, and live gecko_cpp_patches verification. Waves 1-3 Firefox patch series (0001-0008) verified sequentially at --fuzz=0 and with Mozilla generate_static_pref_list.py on FIREFOX_161_0_RELEASE."
       ],
       "blocker_reason": null
     },
     {
       "requirement_id": "G11.windows-authenticode-and-tuf-signing",
       "phase": "G11",
-      "commit_sha": "30f1cf2",
-      "package_digest": "sha256:bec3c87fe311a7e626d47ff2cfba5e18bc0e48023fbb69837a866819adecd0ff",
+      "commit_sha": "ab5ef5d",
+      "package_digest": "sha256:e1fb7453c5e9e324b1f40ddd8cfbcd6820b406bf6938fb89a5b90f97e6f9b54a",
       "host": "windows_and_linux_x86_64_and_arm64",
       "engine": "control_plane",
       "device_mode": "not_applicable",
       "transport": "github_actions",
       "outcome": "PASS",
       "evidence": [
-        "Protected GitHub environment numera-signing Release Acceptance run 46695887077 (tag v0.2.0 at 30f1cf2) built all 4 native 64-bit targets (windows-x64, windows-arm64, linux-x86_64, linux-aarch64) and published 34 signed release assets.",
+        "Protected GitHub environment numera-signing Release Acceptance run 46957477822 (tag v0.3.0 at ab5ef5d; prior baseline v0.2.0 at 46695887077) built all 4 native 64-bit targets (windows-x64, windows-arm64, linux-x86_64, linux-aarch64) and published 34 signed release assets.",
         "Windows x64 (5 EXEs + MSI) and Windows arm64 (5 EXEs + MSI) passed SHA-256 Authenticode + DigiCert RFC 3161 timestamp verification (thumbprint D0D3BB48576544064D44E1175106027BCF29875A) plus PE code-section tamper rejection.",
-        "Live Ed25519 TUF v1.0.37 repository metadata (tuf-root.json, tuf-targets.json, tuf-snapshot.json, tuf-timestamp.json) signed via xtask tuf-release and verified keyless via xtask tuf-verify against docs/signing/tuf-root.json (8 signed targets plus signature, link, and v2-to-v1 rollback negative controls).",
-        "Verified sha256sums.txt (16 files), detached CMS .sig files, GitHub build provenance attestations (gh attestation verify), CI 46694051093, Gitleaks 46695887259, and CodeQL 46694045202."
+        "Live monotonic Ed25519 TUF v1.0.37 repository metadata (version 2: tuf-root.json, tuf-targets.json, tuf-snapshot.json, tuf-timestamp.json) signed via xtask tuf-release --metadata-version 2 and verified keyless via xtask tuf-verify against docs/signing/tuf-root.json (8 signed targets plus signature, link, and rollback negative controls).",
+        "Verified sha256sums.txt (16 files), detached CMS .sig files, GitHub build provenance attestations (gh attestation verify), and local installation of the 5 signed v0.3.0 Windows x64 binaries in canonical bin/ (zero local target/)."
       ],
       "blocker_reason": null
     },

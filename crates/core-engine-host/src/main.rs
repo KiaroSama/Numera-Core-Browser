@@ -146,6 +146,7 @@ fn launch_child(
             chromium_extra_args: Vec::new(),
             firefox_prefs: Default::default(),
             firefox_env: Default::default(),
+            chromium_env: Default::default(),
             proxy: None,
         }
     };
@@ -174,6 +175,7 @@ fn launch_child(
                         disk_cache_dir: cache_dir,
                         startup_urls: bootstrap.startup_urls,
                         extra_args,
+                        env_overrides: bootstrap.chromium_env.clone(),
                     },
                     relay,
                 );

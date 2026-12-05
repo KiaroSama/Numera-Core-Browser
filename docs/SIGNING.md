@@ -61,7 +61,7 @@ foreach ($line in Get-Content -LiteralPath $checksums -Encoding utf8) {
 
 # Match the published release version and Windows architecture (x64 or arm64).
 # For Linux, replace $assets with the exact DEB and tarball filenames.
-$version = '0.1.0'
+$version = '0.3.0'
 $arch = 'x64'
 $zipName = "numera-core-$version-windows-$arch.zip"
 $msiName = "numera-core-$version-windows-$arch.msi"
@@ -145,7 +145,7 @@ Run this PowerShell 7 block from the trusted checkout root in a GitHub Actions j
 
 ```powershell
 $ErrorActionPreference = 'Stop'
-$tag = 'v0.2.0'
+$tag = 'v0.3.0'
 $bundleDir = Join-Path ([IO.Path]::GetTempPath()) ('numera-tuf-' + [Guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $bundleDir | Out-Null
 gh release download $tag --repo KiaroSama/Numera-Core-Browser --dir $bundleDir
@@ -157,4 +157,4 @@ if ($LASTEXITCODE -ne 0) { throw "TUF verification failed: $tag" }
 
 `tuf-verify` needs no private keys. It uses canonical JSON to check the Ed25519 signatures in the trust chain, checks expiration dates for `tuf-targets.json`, `tuf-snapshot.json`, and `tuf-timestamp.json`, and verifies each listed artifact's exact byte length and SHA-256 digest. Its in-memory tests exercise rejection of bad signatures, digest mismatches, and metadata below the trusted version floor. They do not compare this download with a previously verified release. Stop if any check fails.
 
-The release metadata starts at version `1` for `v0.2.0`. Later releases must increase the metadata versions monotonically.
+The release metadata started at version `1` for `v0.2.0` and incremented monotonically to version `2` for `v0.3.0`. Later releases must continue increasing the metadata versions monotonically.

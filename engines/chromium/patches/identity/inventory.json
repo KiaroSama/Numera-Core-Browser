@@ -4,7 +4,7 @@
   "entries": [
     {
       "id": "blink-navigator-ua-worker-parity",
-      "rationale": "Allows the shared window and worker NavigatorUAData path to use optional profile platform, model, and mobile values. Does not change request headers.",
+      "rationale": "Applies optional profile-scoped NavigatorUAData client hints across windows and workers through the shared numera_identity helper without altering request headers.",
       "upstream_version": "158.0.8127.88,159.0.8154.34",
       "license": "BSD-3-Clause",
       "affected_surface": "third_party/blink/renderer/core/frame/navigator_ua.cc",
@@ -14,7 +14,7 @@
     },
     {
       "id": "blink-screen-viewport-coherence",
-      "rationale": "Allows positive integer screen width, height, and color-depth overrides in attached windows. Does not change layout viewport or devicePixelRatio.",
+      "rationale": "Applies optional profile-scoped screen width, height, color depth, and availRect geometry overrides through the shared numera_identity helper without altering layout viewport or devicePixelRatio.",
       "upstream_version": "158.0.8127.88,159.0.8154.34",
       "license": "BSD-3-Clause",
       "affected_surface": "third_party/blink/renderer/core/frame/screen.cc",
@@ -24,12 +24,12 @@
     },
     {
       "id": "blink-webgl-vendor-renderer-override",
-      "rationale": "Overrides debug renderer strings only when the extension is enabled. Context creation, rendering, and acceleration are unchanged.",
+      "rationale": "Applies optional profile-scoped WebGL debug vendor, debug renderer, and MAX_TEXTURE_SIZE overrides through the shared numera_identity helper while preserving extension gates, context creation, and acceleration.",
       "upstream_version": "158.0.8127.88,159.0.8154.34",
       "license": "BSD-3-Clause",
       "affected_surface": "third_party/blink/renderer/modules/webgl/webgl_rendering_context_base.cc",
       "regression_fixture": "tests/fixtures/identity/desktop-windows-coherent.json",
-      "rebase_condition": "Rebase on every Chromium milestone update or retire when upstream exposes coherent screen-metric policy hooks.",
+      "rebase_condition": "Rebase on every Chromium milestone update or retire when upstream exposes coherent WebGL debug metadata hooks.",
       "status": "applied"
     },
     {
@@ -40,6 +40,76 @@
       "affected_surface": "content/browser/gpu/gpu_data_manager_impl_private.cc",
       "regression_fixture": "tests/fixtures/identity/desktop-windows-coherent.json",
       "rebase_condition": "Rebase when Chromium GpuDataManager telemetry structs change.",
+      "status": "applied"
+    },
+    {
+      "id": "content-numera-switch-propagation",
+      "rationale": "Forwards the explicit allowlist of --numera-* switches across the Windows and Linux renderer sandbox boundary and adds the shared Blink platform numera_identity helper.",
+      "upstream_version": "158.0.8127.88,159.0.8154.34",
+      "license": "BSD-3-Clause",
+      "affected_surface": "content/browser/renderer_host/render_process_host_impl.cc,third_party/blink/renderer/platform/numera_identity.{h,cc}",
+      "regression_fixture": "tests/fixtures/identity/desktop-windows-coherent.json",
+      "rebase_condition": "Rebase on every Chromium milestone update when RenderProcessHostImpl switch lists or platform BUILD.gn change.",
+      "status": "applied"
+    },
+    {
+      "id": "blink-timezone-locale-override",
+      "rationale": "Applies optional profile-scoped IANA timezone across main thread, ICU, and workers plus navigator.languages allowlist overrides through numera_identity.",
+      "upstream_version": "158.0.8127.88,159.0.8154.34",
+      "license": "BSD-3-Clause",
+      "affected_surface": "third_party/blink/renderer/core/timezone/timezone_controller.cc,third_party/blink/renderer/core/frame/navigator_language.cc",
+      "regression_fixture": "tests/fixtures/identity/desktop-windows-coherent.json",
+      "rebase_condition": "Rebase on every Chromium milestone update when TimeZoneController or NavigatorLanguage changes.",
+      "status": "applied"
+    },
+    {
+      "id": "blink-geolocation-override",
+      "rationale": "Applies optional profile-scoped geolocation coordinates only after browser permission approval inside CreateGeoposition without bypassing permission prompts.",
+      "upstream_version": "158.0.8127.88,159.0.8154.34",
+      "license": "BSD-3-Clause",
+      "affected_surface": "third_party/blink/renderer/core/geolocation/geolocation.cc",
+      "regression_fixture": "tests/fixtures/identity/desktop-windows-coherent.json",
+      "rebase_condition": "Rebase on every Chromium milestone update when Blink Geolocation coordinate creation changes.",
+      "status": "applied"
+    },
+    {
+      "id": "blink-font-allowlist",
+      "rationale": "Filters non-generic system font family lookups against an optional profile-scoped font allowlist while preserving CSS generic families and default behavior when unset.",
+      "upstream_version": "158.0.8127.88,159.0.8154.34",
+      "license": "BSD-3-Clause",
+      "affected_surface": "third_party/blink/renderer/platform/fonts/font_cache.cc",
+      "regression_fixture": "tests/fixtures/identity/desktop-windows-coherent.json",
+      "rebase_condition": "Rebase on every Chromium milestone update when FontCache::GetFontPlatformData changes.",
+      "status": "applied"
+    },
+    {
+      "id": "blink-canvas-audio-deterministic-seed",
+      "rationale": "Applies optional deterministic per-profile seed perturbations to 2D Canvas readbacks and JS AudioBuffer reads while leaving unset profiles and silent audio unchanged.",
+      "upstream_version": "158.0.8127.88,159.0.8154.34",
+      "license": "BSD-3-Clause",
+      "affected_surface": "third_party/blink/renderer/modules/canvas/canvas2d/base_rendering_context_2d.cc,third_party/blink/renderer/core/html/canvas/html_canvas_element.cc,third_party/blink/renderer/modules/webaudio/audio_buffer.{h,cc}",
+      "regression_fixture": "tests/fixtures/identity/desktop-windows-coherent.json",
+      "rebase_condition": "Rebase on every Chromium milestone update when Canvas readback or AudioBuffer APIs change.",
+      "status": "applied"
+    },
+    {
+      "id": "blink-media-devices-speech-voices",
+      "rationale": "Applies optional profile-scoped MediaDevices enumeration privacy modes and SpeechSynthesis voice allowlist filtering while preserving upstream defaults when unset.",
+      "upstream_version": "158.0.8127.88,159.0.8154.34",
+      "license": "BSD-3-Clause",
+      "affected_surface": "third_party/blink/renderer/modules/mediastream/media_devices.cc,third_party/blink/renderer/modules/speech/speech_synthesis.cc",
+      "regression_fixture": "tests/fixtures/identity/desktop-windows-coherent.json",
+      "rebase_condition": "Rebase on every Chromium milestone update when MediaDevices or SpeechSynthesis enumeration changes.",
+      "status": "applied"
+    },
+    {
+      "id": "blink-navigator-hardware-window-parity",
+      "rationale": "Applies optional profile-scoped navigator platform, hardwareConcurrency, deviceMemory, maxTouchPoints, and outer window geometry/position across windows and workers.",
+      "upstream_version": "158.0.8127.88,159.0.8154.34",
+      "license": "BSD-3-Clause",
+      "affected_surface": "third_party/blink/renderer/core/execution_context/navigator_base.cc,third_party/blink/renderer/core/frame/navigator_device_memory.cc,third_party/blink/renderer/core/events/navigator_events.cc,third_party/blink/renderer/core/frame/local_dom_window.cc",
+      "regression_fixture": "tests/fixtures/identity/desktop-macos-on-linux.json",
+      "rebase_condition": "Rebase on every Chromium milestone update when NavigatorBase or LocalDOMWindow geometry accessors change.",
       "status": "applied"
     },
     {
