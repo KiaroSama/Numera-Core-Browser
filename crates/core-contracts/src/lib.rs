@@ -12,7 +12,7 @@ pub use event::*;
 pub use request::*;
 pub use response::*;
 pub use schema::export_schemas;
-pub use validation::{decode_request, decode_request_raw, negotiate};
+pub use validation::{decode_request, decode_request_raw, negotiate, validate_identity_request};
 
 pub const NCB_NAMESPACE: &str = "numera.core";
 pub const NCB_WIRE_MAJOR: u32 = 2;

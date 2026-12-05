@@ -1,0 +1,91 @@
+diff --git a/dom/media/MediaDevices.cpp b/dom/media/MediaDevices.cpp
+--- a/dom/media/MediaDevices.cpp
++++ b/dom/media/MediaDevices.cpp
+@@ -10,6 +10,7 @@
+ #include "MediaTrackConstraints.h"
+ #include "mozilla/MediaManager.h"
+ #include "mozilla/StaticPrefs_media.h"
++#include "mozilla/StaticPrefs_numera.h"
+ #include "mozilla/dom/BrowsingContext.h"
+ #include "mozilla/dom/Document.h"
+ #include "mozilla/dom/MediaDeviceInfo.h"
+@@ -267,6 +268,12 @@
+   Document* doc = window->GetExtantDoc();
+   if (!doc) {
+     return exposed;
++  }
++  {
++    const auto mode = StaticPrefs::numera_identity_mediaDevices_mode();
++    if (mode->EqualsLiteral("empty")) {
++      return exposed;
++    }
+   }
+   // Only expose devices which are allowed to use:
+   // https://w3c.github.io/mediacapture-main/#dom-mediadevices-enumeratedevices
+@@ -502,9 +509,13 @@
+       legacy &&
+       MediaManager::Get()->IsActivelyCapturingOrHasAPermission(windowId);
+ 
++  const bool hideLabels = [] {
++    const auto mode = StaticPrefs::numera_identity_mediaDevices_mode();
++    return mode->EqualsLiteral("minimal_labels");
++  }();
+   for (const RefPtr<LocalMediaDevice>& device : aDevices) {
+     bool exposeInfo = CanExposeInfo(device->Kind()) || legacy;
+-    bool exposeLabel = legacy ? capturePermitted : exposeInfo;
++    bool exposeLabel = !hideLabels && (legacy ? capturePermitted : exposeInfo);
+     infos.AppendElement(MakeRefPtr<MediaDeviceInfo>(
+         exposeInfo ? device->mID : u""_ns, device->Kind(),
+         exposeLabel ? device->mName : u""_ns,
+diff --git a/dom/media/webspeech/synth/SpeechSynthesis.cpp b/dom/media/webspeech/synth/SpeechSynthesis.cpp
+--- a/dom/media/webspeech/synth/SpeechSynthesis.cpp
++++ b/dom/media/webspeech/synth/SpeechSynthesis.cpp
+@@ -6,15 +6,18 @@
+ 
+ #include "AutoplayPolicy.h"
+ #include "mozilla/Logging.h"
++#include "mozilla/StaticPrefs_numera.h"
+ #include "mozilla/dom/Document.h"
+ #include "mozilla/dom/Element.h"
+ #include "mozilla/dom/SpeechSynthesisBinding.h"
+ #include "mozilla/dom/WindowGlobalChild.h"
++#include "nsCharSeparatedTokenizer.h"
+ #include "nsContentUtils.h"
+ #include "nsGlobalWindowInner.h"
+ #include "nsIDocShell.h"
+ #include "nsISupportsPrimitives.h"
+ #include "nsPIDOMWindowInlines.h"
++#include "nsReadableUtils.h"
+ #include "nsSpeechTask.h"
+ #include "nsSynthVoiceRegistry.h"
+ 
+@@ -276,6 +279,29 @@
+     SpeechSynthesisVoice* voice = aResult[i];
+     mVoiceCache.InsertOrUpdate(voice->mUri, RefPtr{voice});
+   }
++
++  nsAutoString allowlist;
++  {
++    const auto voices = StaticPrefs::numera_identity_speech_voices();
++    if (voices->IsEmpty()) {
++      return;
++    }
++    CopyUTF8toUTF16(*voices, allowlist);
++  }
++  aResult.RemoveElementsBy([&](const RefPtr<SpeechSynthesisVoice>& aVoice) {
++    nsAutoString name;
++    aVoice->GetName(name);
++    name.Trim(" \t");
++    nsCharSeparatedTokenizer tokens(allowlist, u',');
++    while (tokens.hasMoreTokens()) {
++      const auto token = tokens.nextToken();
++      if (!token.IsEmpty() &&
++          nsContentUtils::EqualsIgnoreASCIICase(name, token)) {
++        return false;
++      }
++    }
++    return true;
++  });
+ }
+ 
+ // For testing purposes, allows us to cancel the current task that is

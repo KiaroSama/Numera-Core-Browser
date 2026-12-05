@@ -64,6 +64,8 @@ pub struct WorkerBootstrap {
     pub firefox_prefs: BTreeMap<String, FirefoxPrefValue>,
     #[serde(default)]
     pub firefox_env: BTreeMap<String, String>,
+    #[serde(default)]
+    pub chromium_env: BTreeMap<String, String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub proxy: Option<BootstrapProxy>,
 }
@@ -90,6 +92,8 @@ pub fn validate_bootstrap(
                 return Err("Chromium bootstrap cannot carry Firefox settings.".into());
             }
             validate_chromium_extra_args(&bootstrap.chromium_extra_args)?;
+            engine_chromium::launch::validate_chromium_env(&bootstrap.chromium_env)
+                .map_err(|error| error.message)?;
             if bootstrap.chromium_extra_args.iter().any(|arg| {
                 [
                     "--proxy-server=",
@@ -103,7 +107,7 @@ pub fn validate_bootstrap(
             }
         }
         EngineFamily::Firefox => {
-            if !bootstrap.chromium_extra_args.is_empty() {
+            if !bootstrap.chromium_extra_args.is_empty() || !bootstrap.chromium_env.is_empty() {
                 return Err("Firefox bootstrap cannot carry Chromium switches.".into());
             }
             if bootstrap
@@ -328,6 +332,8 @@ mod tests {
             r#"{"engine_family":"chromium","chromium_extra_args":["--no-sandbox"]}"#,
             r#"{"engine_family":"firefox","firefox_prefs":{"security.sandbox.content.level":0}}"#,
             r#"{"engine_family":"firefox","firefox_env":{"MOZ_DISABLE_CONTENT_SANDBOX":"1"}}"#,
+            r#"{"engine_family":"firefox","chromium_env":{"TZ":"UTC"}}"#,
+            r#"{"engine_family":"chromium","chromium_env":{"LD_PRELOAD":"/tmp/x.so"}}"#,
             r#"{"engine_family":"chromium","startup_urls":["file:///tmp/local"]}"#,
             r#"{"engine_family":"chromium","unexpected":"do not echo"}"#,
         ] {

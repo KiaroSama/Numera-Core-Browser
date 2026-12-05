@@ -1,0 +1,67 @@
+--- a/third_party/blink/renderer/core/frame/navigator_language.cc
++++ b/third_party/blink/renderer/core/frame/navigator_language.cc
+@@ -7,4 +7,5 @@
+ #include "third_party/blink/renderer/core/probe/core_probes.h"
+ #include "third_party/blink/renderer/platform/language.h"
++#include "third_party/blink/renderer/platform/numera_identity.h"
+ #include "third_party/blink/renderer/platform/wtf/text/string_builder.h"
+ 
+@@ -12,5 +13,10 @@
+ 
+ Vector<String> ParseAndSanitize(const String& accept_languages) {
+-  Vector<String> languages = accept_languages.SplitSkippingEmpty(',');
++  const std::string override_langs =
++      ReadNumeraSetting("numera-languages", "NUMERA_LANGUAGES");
++  const String effective_languages = override_langs.empty()
++                                         ? accept_languages
++                                         : String::FromUtf8(override_langs);
++  Vector<String> languages = effective_languages.SplitSkippingEmpty(',');
+ 
+   // Sanitizing tokens. We could do that more extensively but we should assume
+--- a/third_party/blink/renderer/core/timezone/timezone_controller.cc
++++ b/third_party/blink/renderer/core/timezone/timezone_controller.cc
+@@ -23,4 +23,5 @@
+ #include "third_party/blink/renderer/core/workers/worker_or_worklet_global_scope.h"
+ #include "third_party/blink/renderer/core/workers/worker_thread.h"
++#include "third_party/blink/renderer/platform/numera_identity.h"
+ #include "third_party/blink/renderer/platform/runtime_enabled_features.h"
+ #include "third_party/blink/renderer/platform/scheduler/public/main_thread.h"
+@@ -41,4 +42,11 @@
+ BASE_FEATURE(kLazyBlinkTimezoneInit, base::FEATURE_DISABLED_BY_DEFAULT);
+ 
++// Returns the Numera timezone override when set, otherwise `fallback`.
++String NumeraTimezoneOrDefault(const String& fallback) {
++  const std::string override_tz =
++      ReadNumeraSetting("numera-timezone", "NUMERA_TIMEZONE");
++  return override_tz.empty() ? fallback : String::FromUtf8(override_tz);
++}
++
+ // Notify V8 that the date/time configuration of the system might have changed.
+ void NotifyTimezoneChangeToV8(v8::Isolate* isolate) {
+@@ -66,5 +74,5 @@
+   std::unique_ptr<icu::TimeZone> timezone(icu::TimeZone::createDefault());
+   CHECK(timezone);
+-  return GetTimezoneId(*timezone.get());
++  return NumeraTimezoneOrDefault(GetTimezoneId(*timezone.get()));
+ }
+ 
+@@ -111,4 +119,9 @@
+     return;
+   }
++  // Apply the Numera timezone to ICU and V8 right away, so the host timezone
++  // never leaks before the first OnTimeZoneChange() arrives.
++  if (!NumeraTimezoneOrDefault(String()).empty()) {
++    instance().OnTimeZoneChange(String());
++  }
+   // monitor must not use HeapMojoRemote. TimeZoneController is not managed by
+   // Oilpan. monitor is only used to bind receiver_ here and never used
+@@ -249,6 +262,8 @@
+ }
+ 
+-void TimeZoneController::OnTimeZoneChange(const String& timezone_id) {
++void TimeZoneController::OnTimeZoneChange(
++    const String& host_reported_timezone_id) {
+   DCHECK(IsMainThread());
++  const String timezone_id = NumeraTimezoneOrDefault(host_reported_timezone_id);
+ 
+   base::AutoLock locker(instance().lock_);

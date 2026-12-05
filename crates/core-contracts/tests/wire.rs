@@ -112,3 +112,84 @@ fn desktop_os_profile_round_trips_in_launch_requests() -> Result<(), Box<dyn std
     assert_eq!(error.error.code, ErrorCode::InvalidConfiguration);
     Ok(())
 }
+
+fn launch_frame(extra: Value) -> Result<Value, Box<dyn std::error::Error>> {
+    let mut frame: Value = serde_json::from_str(include_str!(
+        "../../../contracts/ncb-2/fixtures/positive/04-launch-plan.json"
+    ))?;
+    if let (Some(identity), Some(extra)) = (
+        frame["payload"]["identity"].as_object_mut(),
+        extra.as_object(),
+    ) {
+        identity.extend(extra.clone());
+    }
+    Ok(frame)
+}
+
+#[test]
+fn identity_parity_fields_round_trip() -> Result<(), Box<dyn std::error::Error>> {
+    let extra = serde_json::json!({
+        "geolocation": {"latitude": 35.7, "longitude": 51.4, "accuracy_meters": 25.0},
+        "webrtc_policy": "disable_non_proxied_udp",
+        "font_allowlist": ["Arial", "Vazirmatn"],
+        "canvas_noise": true,
+        "audio_noise": false,
+        "webgl_vendor": "Google Inc.",
+        "webgl_renderer": "ANGLE",
+        "webgl_max_texture_size": 16384,
+        "media_devices_mode": "minimal_labels",
+        "speech_voices": ["Microsoft David"],
+        "color_depth": 24,
+        "screen_avail_offset": {"x": 0, "y": 40},
+        "window_outer": {"width": 1280, "height": 760},
+        "window_position": {"x": -8, "y": 0},
+        "hardware_concurrency": 8,
+        "device_memory_gib": 8,
+        "max_touch_points": 0,
+        "ua_client_hints": {"platform": "Windows", "bitness": "64", "wow64": false}
+    });
+    let frame = launch_frame(extra.clone())?;
+    let request = decode_request(&serde_json::to_vec(&frame)?).map_err(|error| error.error)?;
+    let encoded = serde_json::to_value(request)?;
+    assert_eq!(
+        encoded["payload"]["identity"]["geolocation"],
+        extra["geolocation"]
+    );
+    assert_eq!(
+        encoded["payload"]["identity"]["ua_client_hints"],
+        extra["ua_client_hints"]
+    );
+    assert_eq!(
+        encoded["payload"]["identity"]["webrtc_policy"],
+        extra["webrtc_policy"]
+    );
+    Ok(())
+}
+
+#[test]
+fn identity_parity_fields_reject_invalid_values() -> Result<(), Box<dyn std::error::Error>> {
+    let cases = [
+        serde_json::json!({"geolocation": {"latitude": 91.0, "longitude": 0.0, "accuracy_meters": 1.0}}),
+        serde_json::json!({"geolocation": {"latitude": 0.0, "longitude": 0.0, "accuracy_meters": 0.0}}),
+        serde_json::json!({"geolocation": {"latitude": 0.0, "longitude": 0.0}}),
+        serde_json::json!({"font_allowlist": ["Arial,Bold"]}),
+        serde_json::json!({"webgl_vendor": ""}),
+        serde_json::json!({"webgl_max_texture_size": 128}),
+        serde_json::json!({"speech_voices": ["a,b"]}),
+        serde_json::json!({"color_depth": 4}),
+        serde_json::json!({"window_outer": {"width": 100, "height": 700}}),
+        serde_json::json!({"window_position": {"x": 20000, "y": 0}}),
+        serde_json::json!({"hardware_concurrency": 0}),
+        serde_json::json!({"device_memory_gib": 3}),
+        serde_json::json!({"max_touch_points": 33}),
+        serde_json::json!({"ua_client_hints": {"bitness": "16"}}),
+        serde_json::json!({"ua_client_hints": {"unknown": true}}),
+        serde_json::json!({"webrtc_policy": "invalid"}),
+    ];
+    for extra in cases {
+        let frame = launch_frame(extra)?;
+        let error = rejected(&serde_json::to_vec(&frame)?)?;
+        assert_eq!(error.error.code, ErrorCode::InvalidConfiguration);
+    }
+    Ok(())
+}

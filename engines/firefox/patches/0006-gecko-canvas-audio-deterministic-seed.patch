@@ -1,0 +1,216 @@
+diff --git a/toolkit/components/resistfingerprinting/nsRFPService.cpp b/toolkit/components/resistfingerprinting/nsRFPService.cpp
+--- a/toolkit/components/resistfingerprinting/nsRFPService.cpp
++++ b/toolkit/components/resistfingerprinting/nsRFPService.cpp
+@@ -37,6 +37,7 @@
+ #include "mozilla/Services.h"
+ #include "mozilla/Sprintf.h"
+ #include "mozilla/StaticPrefs_javascript.h"
++#include "mozilla/StaticPrefs_numera.h"
+ #include "mozilla/StaticPrefs_privacy.h"
+ #include "mozilla/StaticPtr.h"
+ #include "mozilla/SSE.h"
+@@ -1667,6 +1668,40 @@
+   return NS_OK;
+ }
+ 
++namespace {
++
++void NumeraDeriveCanvasKey(const nsACString& aSeed,
++                           nsTArray<uint8_t>& aOutKey) {
++  uint64_t state = 0xcbf29ce484222325ULL;
++  for (uint32_t i = 0; i < aSeed.Length(); ++i) {
++    state ^= static_cast<uint8_t>(aSeed[i]);
++    state *= 0x100000001b3ULL;
++  }
++
++  aOutKey.SetLength(32);
++  for (size_t i = 0; i < aOutKey.Length(); i += 8) {
++    state += 0x9e3779b97f4a7c15ULL;
++    uint64_t word = state;
++    word = (word ^ (word >> 30)) * 0xbf58476d1ce4e5b9ULL;
++    word = (word ^ (word >> 27)) * 0x94d049bb133111ebULL;
++    word ^= word >> 31;
++    for (size_t j = 0; j < 8; ++j) {
++      aOutKey[i + j] = static_cast<uint8_t>(word >> (8 * j));
++    }
++  }
++}
++
++bool NumeraGetCanvasKey(nsTArray<uint8_t>& aOutKey) {
++  const auto seed = StaticPrefs::numera_identity_canvas_seed();
++  if (seed->IsEmpty()) {
++    return false;
++  }
++  NumeraDeriveCanvasKey(*seed, aOutKey);
++  return true;
++}
++
++}  // namespace
++
+ // static
+ nsresult nsRFPService::GenerateCanvasKeyFromImageData(
+     nsICookieJarSettings* aCookieJarSettings, uint8_t* aImageData,
+@@ -1676,14 +1711,13 @@
+                             "nsRFPService::GenerateCanvasKeyFromImageData"_ns);
+ 
+   nsTArray<uint8_t> randomKey;
+-  nsresult rv =
+-      aCookieJarSettings->GetFingerprintingRandomizationKey(randomKey);
+-
+-  // There is no random key for this cookieJarSettings. This means that the
+-  // randomization is disabled. So, we can bail out from here without doing
+-  // anything.
+-  if (NS_FAILED(rv)) {
+-    return NS_ERROR_FAILURE;
++  if (!NumeraGetCanvasKey(randomKey)) {
++    nsresult rv =
++        aCookieJarSettings->GetFingerprintingRandomizationKey(randomKey);
++    // No key means randomization is disabled for these cookie jar settings.
++    if (NS_FAILED(rv)) {
++      return NS_ERROR_FAILURE;
++    }
+   }
+ 
+   if ((aSize < 2500 || !mozilla::supports_sha()) ||
+@@ -1722,7 +1756,7 @@
+     // different canvas would have different keys.
+     HMAC hmac;
+ 
+-    rv = hmac.Begin(SEC_OID_SHA256, Span(randomKey));
++    nsresult rv = hmac.Begin(SEC_OID_SHA256, Span(randomKey));
+     NS_ENSURE_SUCCESS(rv, rv);
+ 
+     rv = hmac.Update(aImageData, aSize);
+@@ -3308,9 +3342,11 @@
+   NS_ENSURE_TRUE_VOID(aCookieJarSettings);
+ 
+   nsTArray<uint8_t> randomizationKey(32);
+-  nsresult rv =
+-      aCookieJarSettings->GetFingerprintingRandomizationKey(randomizationKey);
+-  NS_ENSURE_SUCCESS_VOID(rv);
++  if (!NumeraGetCanvasKey(randomizationKey)) {
++    nsresult rv =
++        aCookieJarSettings->GetFingerprintingRandomizationKey(randomizationKey);
++    NS_ENSURE_SUCCESS_VOID(rv);
++  }
+ 
+   aRandomizationKeyStr.Assign(
+       reinterpret_cast<const char*>(randomizationKey.Elements()),
+diff --git a/dom/media/webaudio/AudioBuffer.h b/dom/media/webaudio/AudioBuffer.h
+--- a/dom/media/webaudio/AudioBuffer.h
++++ b/dom/media/webaudio/AudioBuffer.h
+@@ -127,6 +127,7 @@
+ 
+   nsWeakPtr mOwnerWindow;
+   float mSampleRate;
++  bool mNumeraAudioPerturbed = false;
+ };
+ 
+ }  // namespace dom
+diff --git a/dom/media/webaudio/AudioBuffer.cpp b/dom/media/webaudio/AudioBuffer.cpp
+--- a/dom/media/webaudio/AudioBuffer.cpp
++++ b/dom/media/webaudio/AudioBuffer.cpp
+@@ -16,6 +16,7 @@
+ #include "mozilla/HoldDropJSObjects.h"
+ #include "mozilla/MemoryReporting.h"
+ #include "mozilla/PodOperations.h"
++#include "mozilla/StaticPrefs_numera.h"
+ #include "mozilla/dom/AudioBufferBinding.h"
+ #include "nsPrintfCString.h"
+ #include "nsTHashSet.h"
+@@ -270,6 +271,40 @@
+   }
+ }
+ 
++namespace {
++
++// Use full-channel sample indices so partial and full reads agree.
++void NumeraNudgeAudioChannel(const nsACString& aSeed, uint32_t aChannel,
++                             Span<float> aData, uint32_t aLength,
++                             uint32_t aOffset) {
++  MOZ_ASSERT(aOffset <= aLength && aData.Length() <= aLength - aOffset);
++  if (aData.IsEmpty()) {
++    return;
++  }
++
++  uint64_t hash = 0xcbf29ce484222325ULL;
++  for (uint32_t i = 0; i < aSeed.Length(); ++i) {
++    hash ^= static_cast<uint8_t>(aSeed[i]);
++    hash *= 0x100000001b3ULL;
++  }
++  for (uint64_t k = 0; k < 8; ++k) {
++    uint64_t mix = hash ^ (aChannel * 1000003ULL + k);
++    mix += 0x9e3779b97f4a7c15ULL;
++    mix = (mix ^ (mix >> 30)) * 0xbf58476d1ce4e5b9ULL;
++    mix = (mix ^ (mix >> 27)) * 0x94d049bb133111ebULL;
++    mix ^= mix >> 31;
++    const auto index = static_cast<uint32_t>(mix % aLength);
++    if (index >= aOffset && index - aOffset < aData.Length()) {
++      float& sample = aData[index - aOffset];
++      if (sample != 0.0f) {
++        sample += ((mix >> 32) & 1u) ? 1e-6f : -1e-6f;
++      }
++    }
++  }
++}
++
++}  // namespace
++
+ bool AudioBuffer::RestoreJSChannelData(JSContext* aJSContext) {
+   nsPIDOMWindowInner* global = GetParentObject();
+   if (!global || !global->AsGlobal()->HasJSGlobal()) {
+@@ -277,6 +312,12 @@
+   }
+ 
+   JSAutoRealm ar(aJSContext, global->AsGlobal()->GetGlobalJSObject());
++
++  nsCString numeraSeed;
++  if (!mNumeraAudioPerturbed && !mSharedChannels.IsNull()) {
++    const auto seed = StaticPrefs::numera_identity_audio_seed();
++    numeraSeed.Assign(*seed);
++  }
+ 
+   for (uint32_t i = 0; i < mJSChannels.Length(); ++i) {
+     if (mJSChannels[i]) {
+@@ -300,10 +341,18 @@
+       float* jsData = JS_GetFloat32ArrayData(array, &isShared, nogc);
+       MOZ_ASSERT(!isShared);  // Was created as unshared above
+       CopyChannelDataToFloat(mSharedChannels, i, 0, jsData, Length());
++      if (!numeraSeed.IsEmpty()) {
++        NumeraNudgeAudioChannel(numeraSeed, i, Span<float>(jsData, Length()),
++                                Length(), 0);
++      }
+     }
+     mJSChannels[i] = array;
+   }
+ 
++  // Mark the whole buffer only once all channels have been restored.
++  if (!numeraSeed.IsEmpty()) {
++    mNumeraAudioPerturbed = true;
++  }
+   mSharedChannels.SetNull(Length());
+ 
+   return true;
+@@ -348,10 +397,21 @@
+   }
+ 
+   if (!mSharedChannels.IsNull()) {
++    nsCString numeraSeed;
++    if (!mNumeraAudioPerturbed) {
++      const auto seed = StaticPrefs::numera_identity_audio_seed();
++      numeraSeed.Assign(*seed);
++    }
+     aDestination.ProcessData([&](const Span<float>& aData,
+                                  JS::AutoCheckCannotGC&&) {
++      const uint32_t count = calculateCount(aData.Length());
+       CopyChannelDataToFloat(mSharedChannels, aChannelNumber, aBufferOffset,
+-                             aData.Elements(), calculateCount(aData.Length()));
++                             aData.Elements(), count);
++      if (!numeraSeed.IsEmpty()) {
++        NumeraNudgeAudioChannel(numeraSeed, aChannelNumber,
++                                aData.First(count), length,
++                                aBufferOffset);
++      }
+     });
+     return;
+   }

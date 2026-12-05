@@ -375,17 +375,24 @@ impl DaemonService {
             chromium_extra_args: Vec::new(),
             firefox_prefs: BTreeMap::new(),
             firefox_env: BTreeMap::new(),
+            chromium_env: BTreeMap::new(),
             proxy: None,
         };
         match snapshot.engine {
             EngineFamily::Chromium => {
-                bootstrap.chromium_extra_args =
-                    engine_chromium::build_chromium_identity_policy(identity)?.cli_args;
+                let policy = engine_chromium::build_chromium_identity_policy(identity)?;
+                bootstrap.chromium_extra_args = policy.cli_args;
+                bootstrap.chromium_env = policy.env_overrides;
                 if let Some(device) = device {
                     let policy = engine_chromium::build_chromium_mobile_policy(device)?;
                     bootstrap.chromium_extra_args.retain(|arg| {
                         !arg.starts_with("--window-size=")
                             && !arg.starts_with("--force-device-scale-factor=")
+                            && !(arg.starts_with("--numera-max-touch-points=")
+                                && policy
+                                    .args
+                                    .iter()
+                                    .any(|new| new.starts_with("--numera-max-touch-points=")))
                     });
                     bootstrap.chromium_extra_args.extend(policy.args);
                 }

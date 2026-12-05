@@ -172,6 +172,92 @@ pub struct IdentityRequest {
     pub hover: Option<bool>,
     pub orientation: Option<String>,
     pub strict: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub geolocation: Option<GeolocationRequest>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub webrtc_policy: Option<WebRtcIpPolicy>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub font_allowlist: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub canvas_noise: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub audio_noise: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub webgl_vendor: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub webgl_renderer: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub webgl_max_texture_size: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub media_devices_mode: Option<MediaDevicesMode>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub speech_voices: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color_depth: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub screen_avail_offset: Option<ScreenPositionRequest>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub window_outer: Option<ScreenRequest>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub window_position: Option<ScreenPositionRequest>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hardware_concurrency: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device_memory_gib: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_touch_points: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ua_client_hints: Option<UserAgentClientHintsRequest>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct GeolocationRequest {
+    pub latitude: f64,
+    pub longitude: f64,
+    pub accuracy_meters: f64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum WebRtcIpPolicy {
+    Default,
+    DefaultPublicInterfaceOnly,
+    DisableNonProxiedUdp,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum MediaDevicesMode {
+    Default,
+    MinimalLabels,
+    Empty,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ScreenPositionRequest {
+    pub x: i32,
+    pub y: i32,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct UserAgentClientHintsRequest {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub platform: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub platform_version: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub architecture: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bitness: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wow64: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mobile: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]

@@ -4,37 +4,48 @@
  #include "nsScreen.h"
  
  #include "mozilla/GeckoBindings.h"
-+#include "mozilla/Preferences.h"
++#include "mozilla/StaticPrefs_numera.h"
  #include "mozilla/dom/BrowsingContextBinding.h"
  #include "mozilla/dom/Document.h"
  #include "mozilla/dom/DocumentInlines.h"
-@@ -73,6 +74,14 @@
+@@ -49,6 +50,12 @@
+   if (ShouldResistFingerprinting(RFPTarget::ScreenPixelDepth)) {
+     return 24;
+   }
++
++  if (const int32_t depth = StaticPrefs::numera_identity_screen_colorDepth();
++      depth > 0) {
++    return depth;
++  }
++
+   nsDeviceContext* context = GetDeviceContext();
+   if (NS_WARN_IF(!context)) {
+     return 24;
+@@ -73,6 +80,12 @@
      return GetTopWindowInnerRectForRFP();
    }
  
-+  const int32_t numeraWidth =
-+      mozilla::Preferences::GetInt("numera.identity.screen.width", 0);
-+  const int32_t numeraHeight =
-+      mozilla::Preferences::GetInt("numera.identity.screen.height", 0);
-+  if (numeraWidth > 0 && numeraHeight > 0) {
-+    return {0, 0, numeraWidth, numeraHeight};
++  const int32_t width = StaticPrefs::numera_identity_screen_width();
++  const int32_t height = StaticPrefs::numera_identity_screen_height();
++  if (width > 0 && height > 0) {
++    return {0, 0, width, height};
 +  }
 +
    // Here we manipulate the value of aRect to represent the screen size,
    // if there is an override set with WebDriver BiDi or in RDM.
    if (nsPIDOMWindowInner* owner = GetOwnerWindow()) {
-@@ -103,6 +112,14 @@
-   // Return window inner rect to prevent fingerprinting.
-   if (ShouldResistFingerprinting(RFPTarget::ScreenAvailRect)) {
+@@ -105,6 +118,14 @@
      return GetTopWindowInnerRectForRFP();
-+  }
-+
-+  const int32_t numeraAvailWidth =
-+      mozilla::Preferences::GetInt("numera.identity.screen.availWidth", 0);
-+  const int32_t numeraAvailHeight =
-+      mozilla::Preferences::GetInt("numera.identity.screen.availHeight", 0);
-+  if (numeraAvailWidth > 0 && numeraAvailHeight > 0) {
-+    return {0, 0, numeraAvailWidth, numeraAvailHeight};
    }
  
++  const int32_t availWidth = StaticPrefs::numera_identity_screen_availWidth();
++  const int32_t availHeight = StaticPrefs::numera_identity_screen_availHeight();
++  const int32_t availLeft = StaticPrefs::numera_identity_screen_availLeft();
++  const int32_t availTop = StaticPrefs::numera_identity_screen_availTop();
++  if (availWidth > 0 && availHeight > 0) {
++    return {availLeft, availTop, availWidth, availHeight};
++  }
++
    // Check for overrides set by WebDriver BiDi or RDM before applying
+   // fingerprinting protection. This allows developer tools to simulate
+   // specific device dimensions for testing purposes.

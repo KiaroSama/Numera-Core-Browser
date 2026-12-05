@@ -1,28 +1,44 @@
 --- a/third_party/blink/renderer/core/frame/navigator_ua.cc
 +++ b/third_party/blink/renderer/core/frame/navigator_ua.cc
-@@ -3,6 +3,8 @@
- // found in the LICENSE file.
- 
- #include "third_party/blink/renderer/core/frame/navigator_ua.h"
-+
-+#include <cstdlib>
+@@ -6,6 +6,7 @@
  
  #include "third_party/blink/public/common/user_agent/user_agent_metadata.h"
  #include "third_party/blink/renderer/core/frame/navigator_ua_data.h"
-@@ -15,6 +17,17 @@
++#include "third_party/blink/renderer/platform/numera_identity.h"
+ #include "third_party/blink/renderer/platform/wtf/text/wtf_string.h"
+ 
+ namespace blink {
+@@ -15,6 +16,34 @@ NavigatorUAData* NavigatorUA::userAgentData() {
        MakeGarbageCollected<NavigatorUAData>(GetUAExecutionContext());
  
    UserAgentMetadata metadata = GetUserAgentMetadata();
-+  if (const char* platform = std::getenv("NUMERA_UA_PLATFORM");
-+      platform && *platform) {
-+    metadata.platform = platform;
++  if (std::string value = ReadNumeraSetting("numera-ua-platform", "NUMERA_UA_PLATFORM");
++      !value.empty()) {
++    metadata.platform = std::move(value);
 +  }
-+  if (const char* model = std::getenv("NUMERA_UA_MODEL"); model && *model) {
-+    metadata.model = model;
++  if (std::string value = ReadNumeraSetting("numera-ua-platform-version", "NUMERA_UA_PLATFORM_VERSION");
++      !value.empty()) {
++    metadata.platform_version = std::move(value);
 +  }
-+  if (const char* mobile = std::getenv("NUMERA_UA_MOBILE");
-+      mobile && (mobile[0] == '0' || mobile[0] == '1') && !mobile[1]) {
-+    metadata.mobile = mobile[0] == '1';
++  if (std::string value = ReadNumeraSetting("numera-ua-architecture", "NUMERA_UA_ARCHITECTURE");
++      !value.empty()) {
++    metadata.architecture = std::move(value);
++  }
++  if (std::string value = ReadNumeraSetting("numera-ua-model", "NUMERA_UA_MODEL");
++      !value.empty()) {
++    metadata.model = std::move(value);
++  }
++  if (std::string value = ReadNumeraSetting("numera-ua-bitness", "NUMERA_UA_BITNESS");
++      !value.empty()) {
++    metadata.bitness = std::move(value);
++  }
++  if (std::optional<bool> value = ReadNumeraBool("numera-ua-wow64", "NUMERA_UA_WOW64");
++      value.has_value()) {
++    metadata.wow64 = *value;
++  }
++  if (std::optional<bool> value = ReadNumeraBool("numera-ua-mobile", "NUMERA_UA_MOBILE");
++      value.has_value()) {
++    metadata.mobile = *value;
 +  }
    ua_data->SetBrandVersionList(metadata.brand_version_list);
    ua_data->SetMobile(metadata.mobile);

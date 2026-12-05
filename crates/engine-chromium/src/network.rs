@@ -45,6 +45,8 @@ pub fn build_chromium_network_policy(
             bypass.push_str(entry);
         }
         cli_args.push(bypass);
+        // A proxied session must never leak non-proxied WebRTC UDP.
+        cli_args.push("--force-webrtc-ip-handling-policy=disable_non_proxied_udp".to_owned());
     }
     Ok(ChromiumNetworkPolicy {
         cli_args,
@@ -103,6 +105,7 @@ mod tests {
                 "--proxy-server=http://127.0.0.1:4321",
                 "--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1",
                 "--proxy-bypass-list=<-loopback>",
+                "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
             ]
         );
         Ok(())
@@ -174,6 +177,7 @@ mod tests {
             [
                 "--proxy-server=http://127.0.0.1:4321",
                 "--proxy-bypass-list=<-loopback>;one.example.invalid;two.example.invalid",
+                "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
             ]
         );
         Ok(())

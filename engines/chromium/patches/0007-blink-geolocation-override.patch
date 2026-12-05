@@ -1,0 +1,41 @@
+--- a/third_party/blink/renderer/core/geolocation/geolocation.cc
++++ b/third_party/blink/renderer/core/geolocation/geolocation.cc
+@@ -52,4 +52,5 @@
+ #include "third_party/blink/renderer/core/timing/epoch_time_stamp.h"
+ #include "third_party/blink/renderer/platform/bindings/source_location.h"
++#include "third_party/blink/renderer/platform/numera_identity.h"
+ #include "third_party/blink/renderer/platform/runtime_enabled_features.h"
+ 
+@@ -68,10 +69,30 @@
+ Geoposition* CreateGeoposition(
+     const device::mojom::blink::Geoposition& position) {
++  // Runs only after the browser granted permission; never bypasses it.
++  const std::optional<double> numera_lat =
++      ReadNumeraDouble("numera-geo-lat", "NUMERA_GEO_LAT");
++  const std::optional<double> numera_lon =
++      ReadNumeraDouble("numera-geo-lon", "NUMERA_GEO_LON");
++  const std::optional<double> numera_acc =
++      ReadNumeraDouble("numera-geo-accuracy", "NUMERA_GEO_ACCURACY");
++  const bool use_numera_position = numera_lat.has_value() &&
++                                   numera_lon.has_value() &&
++                                   *numera_lat >= -90.0 &&
++                                   *numera_lat <= 90.0 &&
++                                   *numera_lon >= -180.0 &&
++                                   *numera_lon <= 180.0;
++  const double latitude = use_numera_position ? *numera_lat : position.latitude;
++  const double longitude =
++      use_numera_position ? *numera_lon : position.longitude;
++  const double accuracy =
++      (use_numera_position && numera_acc.has_value() && *numera_acc > 0.0)
++          ? *numera_acc
++          : position.accuracy;
+   auto* coordinates = MakeGarbageCollected<GeolocationCoordinates>(
+-      position.latitude, position.longitude,
++      latitude, longitude,
+       // Lowest point on land is at approximately -400 meters.
+       position.altitude > -10000. ? std::make_optional(position.altitude)
+                                   : std::nullopt,
+-      position.accuracy,
++      accuracy,
+       position.altitude_accuracy >= 0.
+           ? std::make_optional(position.altitude_accuracy)

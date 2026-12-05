@@ -1,0 +1,39 @@
+diff --git a/js/xpconnect/src/nsXPConnect.cpp b/js/xpconnect/src/nsXPConnect.cpp
+--- a/js/xpconnect/src/nsXPConnect.cpp
++++ b/js/xpconnect/src/nsXPConnect.cpp
+@@ -17,6 +17,7 @@
+ #include "mozilla/Likely.h"
+ #include "mozilla/ScriptPreloader.h"
+ #include "mozilla/StaticPrefs_javascript.h"
++#include "mozilla/StaticPrefs_numera.h"
+ 
+ #include "AccessCheck.h"
+ #include "GeckoProfiler.h"
+@@ -545,15 +546,27 @@ void InitGlobalObjectOptions(JS::RealmOptions& aOptions,
+   } else if (!aTimezoneOverride.IsEmpty()) {
+     aOptions.behaviors().setTimeZoneOverride(
+         NS_ConvertUTF16toUTF8(aTimezoneOverride).get());
++  } else {
++    const auto prefLock = StaticPrefs::numera_identity_timezone();
++    if (!prefLock->IsEmpty()) {
++      nsAutoCString numeraTz(*prefLock);
++      aOptions.behaviors().setTimeZoneOverride(numeraTz.get());
++    }
+   }
+   aOptions.creationOptions().setAlwaysUseFdlibm(aAlwaysUseFdlibm);
+   if (aLocaleEnUS) {
+     nsCString locale = nsRFPService::GetSpoofedJSLocale();
+     aOptions.behaviors().setLocaleOverride(locale.get());
+   } else if (!aLanguageOverride.IsEmpty()) {
+     aOptions.behaviors().setLocaleOverride(
+         PromiseFlatCString(aLanguageOverride).get());
++  } else {
++    const auto prefLock = StaticPrefs::numera_identity_locale();
++    if (!prefLock->IsEmpty()) {
++      nsAutoCString numeraLocale(*prefLock);
++      aOptions.behaviors().setLocaleOverride(numeraLocale.get());
++    }
+   }
+ }
+ 
+ bool InitGlobalObject(JSContext* aJSContext, JS::Handle<JSObject*> aGlobal,

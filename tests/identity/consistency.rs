@@ -224,3 +224,128 @@ fn screen_viewport_dpr_are_coherent() -> Result<(), Box<dyn std::error::Error>> 
     );
     Ok(())
 }
+
+fn waves_request() -> Result<IdentityRequest, Box<dyn std::error::Error>> {
+    Ok(serde_json::from_value(serde_json::json!({
+        "seed": "cd".repeat(32), "schema_revision": 1, "strict": false,
+        "desktop_os_profile": "windows", "language": "de-DE", "timezone": "Europe/Berlin",
+        "screen": {"width": 1920, "height": 1080}, "viewport": {"width": 1280, "height": 720},
+        "device_pixel_ratio": 1.25,
+        "geolocation": {"latitude": 52.52, "longitude": 13.405, "accuracy_meters": 25.0},
+        "webrtc_policy": "disable_non_proxied_udp",
+        "font_allowlist": ["Arial", "Segoe UI"],
+        "canvas_noise": true, "audio_noise": true,
+        "webgl_vendor": "Google Inc. (Intel)", "webgl_renderer": "ANGLE (Intel, UHD Graphics)",
+        "webgl_max_texture_size": 16384,
+        "media_devices_mode": "minimal_labels",
+        "speech_voices": ["Microsoft David", "Microsoft Zira"],
+        "color_depth": 24,
+        "screen_avail_offset": {"x": 0, "y": 40},
+        "window_outer": {"width": 1280, "height": 800},
+        "window_position": {"x": 10, "y": 20},
+        "hardware_concurrency": 8, "device_memory_gib": 8, "max_touch_points": 0,
+        "ua_client_hints": {"platform": "Windows", "platform_version": "15.0.0",
+            "architecture": "x86", "bitness": "64", "wow64": false, "mobile": false}
+    }))?)
+}
+
+#[test]
+fn waves_1_to_3_resolve_and_map_symmetrically_across_chromium_and_firefox()
+-> Result<(), Box<dyn std::error::Error>> {
+    let request = waves_request()?;
+    let host = HostFacts {
+        host_platform: HostPlatform::WindowsX8664,
+        default_language: "en-GB".into(),
+        default_timezone: "UTC".into(),
+        graphics: graphics(GraphicsBackend::Direct3d11, true, None),
+    };
+    let chromium_caps = EngineCapabilities::chromium_default();
+    let firefox_caps = EngineCapabilities {
+        engine_family: core_domain::EngineFamily::Firefox,
+        ..chromium_caps.clone()
+    };
+    let chromium = resolve_identity(&request, &chromium_caps, &host, &[])?;
+    let firefox = resolve_identity(&request, &firefox_caps, &host, &[])?;
+
+    // Wave 1-3 identity values resolve identically for both engines.
+    assert_eq!(chromium.timezone, "Europe/Berlin");
+    assert_eq!(chromium.language, "de-DE");
+    assert_eq!(chromium.geolocation, firefox.geolocation);
+    assert!(chromium.geolocation.is_some());
+    assert_eq!(chromium.webrtc_policy, firefox.webrtc_policy);
+    assert_eq!(chromium.font_allowlist, firefox.font_allowlist);
+    assert_eq!(chromium.canvas_seed, firefox.canvas_seed);
+    assert_eq!(chromium.audio_seed, firefox.audio_seed);
+    assert!(
+        chromium
+            .canvas_seed
+            .as_deref()
+            .is_some_and(|s| s.len() == 64)
+    );
+    assert!(
+        chromium
+            .audio_seed
+            .as_deref()
+            .is_some_and(|s| s.len() == 64)
+    );
+    assert_ne!(chromium.canvas_seed, chromium.audio_seed);
+    assert_eq!(chromium.webgl_vendor, firefox.webgl_vendor);
+    assert_eq!(chromium.webgl_renderer, firefox.webgl_renderer);
+    assert_eq!(chromium.webgl_max_texture_size, Some(16384));
+    assert_eq!(
+        chromium.webgl_max_texture_size,
+        firefox.webgl_max_texture_size
+    );
+    assert_eq!(chromium.media_devices_mode, firefox.media_devices_mode);
+    assert_eq!(chromium.speech_voices, firefox.speech_voices);
+    assert_eq!(chromium.color_depth, Some(24));
+    assert_eq!(chromium.color_depth, firefox.color_depth);
+    assert_eq!(chromium.screen_avail_offset, firefox.screen_avail_offset);
+    assert_eq!(chromium.window_outer, firefox.window_outer);
+    assert_eq!(chromium.window_position, firefox.window_position);
+    assert_eq!(chromium.hardware_concurrency, 8);
+    assert_eq!(chromium.hardware_concurrency, firefox.hardware_concurrency);
+    assert_eq!(chromium.device_memory_gib, firefox.device_memory_gib);
+    assert_eq!(chromium.max_touch_points, firefox.max_touch_points);
+    assert_eq!(chromium.ua_client_hints, firefox.ua_client_hints);
+    assert!(chromium.ua_client_hints.is_some());
+
+    // Both engines map the same identity to a launch policy with the timezone in the environment.
+    let chromium_policy = build_chromium_identity_policy(&chromium)?;
+    let firefox_prefs = engine_firefox::build_firefox_identity_prefs(&firefox)?;
+    assert_eq!(
+        chromium_policy.env_overrides.get("TZ"),
+        firefox_prefs.env_overrides.get("TZ")
+    );
+    assert!(
+        chromium_policy
+            .cli_args
+            .contains(&"--lang=de-DE".to_owned())
+    );
+    assert!(
+        chromium_policy
+            .cli_args
+            .iter()
+            .any(|a| a.starts_with("--numera-"))
+    );
+    assert!(!firefox_prefs.prefs.is_empty());
+    assert!(
+        firefox_prefs
+            .prefs
+            .keys()
+            .any(|key| key.starts_with("numera.identity.")
+                || key.starts_with("media.peerconnection."))
+    );
+    Ok(())
+}
+
+#[test]
+fn legacy_request_leaves_waves_1_to_3_unset_for_both_engines()
+-> Result<(), Box<dyn std::error::Error>> {
+    let effective = resolve(&request()?, HostPlatform::LinuxX8664, software())?;
+    assert!(effective.geolocation.is_none() && effective.webrtc_policy.is_none());
+    assert!(effective.canvas_seed.is_none() && effective.audio_seed.is_none());
+    let json = serde_json::to_string(&effective)?;
+    assert!(!json.contains("geolocation") && !json.contains("canvas_seed"));
+    Ok(())
+}

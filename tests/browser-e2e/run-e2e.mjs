@@ -16,6 +16,7 @@ import { attachment, startFixtures } from './fixture-server.mjs';
 
 const exec = promisify(execFile);
 const timeout = 25_000;
+const probeReady = '#probe-json:not(:empty)';
 const keys = ['chromium', 'firefox', 'output', 'chromium-origin', 'firefox-origin', 'daemon-bin', 'cli-bin'];
 const origins = new Set(['runner_baseline', 'source_compiled_numera', 'provided_binary']);
 
@@ -58,36 +59,82 @@ function fingerprint(text) {
   }
   for (const key of ['webglVendor', 'webglRenderer']) assert(data[key] === null || typeof data[key] === 'string');
   assert.match(data.canvasHash, /^[0-9a-f]{8}$/);
+  for (const key of ['timezone', 'locale', 'workerTimezone']) {
+    assert(data[key] == null || typeof data[key] === 'string', `Invalid fingerprint field: ${key}`);
+  }
+  for (const key of [
+    'screenColorDepth', 'screenAvailWidth', 'screenAvailHeight', 'screenAvailLeft', 'screenAvailTop',
+    'outerWidth', 'outerHeight', 'screenX', 'screenY', 'webglMaxTextureSize', 'workerHardwareConcurrency',
+    'mediaDevicesCount', 'speechVoicesCount',
+  ]) {
+    assert(data[key] == null || Number.isInteger(data[key]), `Invalid fingerprint field: ${key}`);
+  }
+  assert(data.deviceMemory == null || Number.isFinite(data.deviceMemory), 'Invalid fingerprint field: deviceMemory');
+  assert(data.languages == null || (Array.isArray(data.languages) && data.languages.every((language) => typeof language === 'string')),
+    'Invalid fingerprint field: languages');
   return data;
 }
 
-const patchDisplay = {
+const patchIdentity = {
+  timezone: 'Asia/Tokyo',
   screenWidth: 1600,
   screenHeight: 900,
+  screenAvailWidth: 1500,
+  screenAvailHeight: 860,
+  screenColorDepth: 30,
+  outerWidth: 1427,
+  outerHeight: 807,
+  hardwareConcurrency: 8,
+  maxTouchPoints: 2,
   webglVendor: 'Numera Verified Vendor',
   webglRenderer: 'Numera Verified Renderer',
+  webglMaxTextureSize: 2048,
 };
 
 function assertPatchValues(probe, expected) {
   for (const [key, value] of Object.entries(expected)) assert.equal(probe[key], value, key);
+  if (probe.workerHardwareConcurrency != null) {
+    assert.equal(probe.workerHardwareConcurrency, expected.hardwareConcurrency, 'workerHardwareConcurrency');
+  }
+  if (probe.workerTimezone != null) assert.equal(probe.workerTimezone, expected.timezone, 'workerTimezone');
 }
 
 async function blinkPatchProbe(executablePath, fixtures) {
+  const expected = { ...patchIdentity, deviceMemory: 2 };
+  const languages = ['fr-CA', 'en-US'];
+  const switches = Object.entries({
+    'screen-width': expected.screenWidth,
+    'screen-height': expected.screenHeight,
+    'screen-avail-width': expected.screenAvailWidth,
+    'screen-avail-height': expected.screenAvailHeight,
+    'screen-color-depth': expected.screenColorDepth,
+    'webgl-vendor': expected.webglVendor,
+    'webgl-renderer': expected.webglRenderer,
+    'webgl-max-texture-size': expected.webglMaxTextureSize,
+    timezone: expected.timezone,
+    languages: languages.join(','),
+    'hardware-concurrency': expected.hardwareConcurrency,
+    'device-memory': expected.deviceMemory,
+    'max-touch-points': expected.maxTouchPoints,
+    'window-outer-width': expected.outerWidth,
+    'window-outer-height': expected.outerHeight,
+  });
+  // The Windows renderer sandbox filters custom environment variables.
   const browser = await chromium.launch({
     executablePath, chromiumSandbox: true, timeout,
-    env: { ...process.env,
-      NUMERA_SCREEN_WIDTH: String(patchDisplay.screenWidth),
-      NUMERA_SCREEN_HEIGHT: String(patchDisplay.screenHeight),
-      NUMERA_WEBGL_VENDOR: patchDisplay.webglVendor,
-      NUMERA_WEBGL_RENDERER: patchDisplay.webglRenderer,
+    args: switches.map(([key, value]) => `--numera-${key}=${value}`),
+    env: {
+      ...process.env,
+      ...Object.fromEntries(switches.map(([key, value]) => [`NUMERA_${key.replaceAll('-', '_').toUpperCase()}`, String(value)])),
     },
   });
   try {
     const page = await browser.newPage({ viewport: null });
     page.setDefaultTimeout(timeout);
     assert.equal((await page.goto(`${fixtures.origin}/fingerprint`)).status(), 200);
-    const probe = fingerprint(await page.locator('#probe-json').innerText());
-    assertPatchValues(probe, patchDisplay);
+    const probe = fingerprint(await page.locator(probeReady).innerText());
+    assertPatchValues(probe, expected);
+    assert.deepEqual(probe.languages, languages, 'languages');
     return { fingerprint: probe };
   } finally {
     await browser.close();
@@ -111,7 +158,7 @@ async function playwright(executablePath, fixtures) {
     assert.equal(download.suggestedFilename(), 'numera-fixture.txt');
     assert.equal(await readFile(await download.path(), 'utf8'), attachment);
     await page.goto(`${fixtures.origin}/fingerprint`);
-    return { fingerprint: fingerprint(await page.locator('#probe-json').innerText()) };
+    return { fingerprint: fingerprint(await page.locator(probeReady).innerText()) };
   } finally {
     await browser.close();
   }
@@ -129,7 +176,8 @@ async function puppeteerProbe(engine, executablePath, fixtures) {
     assert.equal((await page.goto(fixtures.origin)).status(), 200);
     assert.equal(await page.$eval('h1', (heading) => heading.textContent), 'Numera E2E fixture');
     await page.goto(`${fixtures.origin}/fingerprint`);
-    return { fingerprint: fingerprint(await page.$eval('#probe-json', (data) => data.textContent)) };
+    await page.waitForSelector(probeReady);
+    return { fingerprint: fingerprint(await page.$eval(probeReady, (data) => data.textContent)) };
   } finally {
     await browser.close();
   }
@@ -198,7 +246,7 @@ async function seleniumProbe(engine, executablePath, fixtures, firefoxPreference
     await driver.get(fixtures.origin);
     assert.equal(await driver.findElement(By.css('h1')).getText(), 'Numera E2E fixture');
     await driver.get(`${fixtures.origin}/fingerprint`);
-    const probe = await driver.wait(until.elementLocated(By.id('probe-json')), timeout);
+    const probe = await driver.wait(until.elementLocated(By.css(probeReady)), timeout);
     return { driver_path: path, driver_version: driverVersion, fingerprint: fingerprint(await probe.getText()) };
   } finally {
     await driver.quit();
@@ -206,16 +254,24 @@ async function seleniumProbe(engine, executablePath, fixtures, firefoxPreference
 }
 
 async function geckoPatchProbe(executablePath, fixtures) {
-  const expected = { ...patchDisplay, hardwareConcurrency: 8, maxTouchPoints: 2 };
+  const expected = { ...patchIdentity, locale: 'fr-CA', screenAvailLeft: 21, screenAvailTop: 32 };
   const result = await seleniumProbe('firefox', executablePath, fixtures, {
+    'numera.identity.timezone': expected.timezone,
+    'numera.identity.locale': expected.locale,
     'numera.identity.screen.width': expected.screenWidth,
     'numera.identity.screen.height': expected.screenHeight,
-    'numera.identity.screen.availWidth': 1600,
-    'numera.identity.screen.availHeight': 860,
+    'numera.identity.screen.availWidth': expected.screenAvailWidth,
+    'numera.identity.screen.availHeight': expected.screenAvailHeight,
+    'numera.identity.screen.colorDepth': expected.screenColorDepth,
+    'numera.identity.screen.availLeft': expected.screenAvailLeft,
+    'numera.identity.screen.availTop': expected.screenAvailTop,
+    'numera.identity.window.outerWidth': expected.outerWidth,
+    'numera.identity.window.outerHeight': expected.outerHeight,
     'numera.identity.hardwareConcurrency': expected.hardwareConcurrency,
     'numera.identity.maxTouchPoints': expected.maxTouchPoints,
     'numera.identity.webgl.vendor': expected.webglVendor,
     'numera.identity.webgl.renderer': expected.webglRenderer,
+    'numera.identity.webgl.maxTextureSize': expected.webglMaxTextureSize,
   });
   assert(result.fingerprint, result.reason ?? 'Firefox patch probe did not produce a fingerprint.');
   assertPatchValues(result.fingerprint, expected);

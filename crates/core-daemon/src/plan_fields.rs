@@ -185,6 +185,50 @@ pub(crate) fn effective_identity_fields(
         origin_for("graphics_backend"),
         identity.graphics.fallback_reason.as_deref(),
     );
+    // Waves 1-3 fields are recorded only when present, so older plans stay byte-stable.
+    fn json_text<T: serde::Serialize>(value: &T) -> Result<String, CoreError> {
+        Ok(serde_json::to_string(value)
+            .map_err(|_| journal_error())?
+            .trim_matches('"')
+            .to_owned())
+    }
+    if let Some(geo) = &identity.geolocation {
+        put(
+            "geolocation",
+            format!(
+                "{},{} accuracy_m={}",
+                geo.latitude, geo.longitude, geo.accuracy_meters
+            ),
+            origin_for("geolocation"),
+            None,
+        );
+    }
+    if let Some(policy) = &identity.webrtc_policy {
+        put(
+            "webrtc_policy",
+            json_text(policy)?,
+            origin_for("webrtc_policy"),
+            None,
+        );
+    }
+    if let Some(mode) = &identity.media_devices_mode {
+        put(
+            "media_devices_mode",
+            json_text(mode)?,
+            origin_for("media_devices_mode"),
+            None,
+        );
+    }
+    for (key, value) in [
+        ("canvas_seed", &identity.canvas_seed),
+        ("audio_seed", &identity.audio_seed),
+        ("webgl_vendor", &identity.webgl_vendor),
+        ("webgl_renderer", &identity.webgl_renderer),
+    ] {
+        if let Some(value) = value {
+            put(key, value.clone(), origin_for(key), None);
+        }
+    }
     for (domain, digest) in &identity.derived_fingerprints {
         put(
             &format!("derived.{domain}"),

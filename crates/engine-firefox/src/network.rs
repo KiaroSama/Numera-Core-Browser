@@ -64,6 +64,15 @@ pub fn build_firefox_network_prefs(
                 "media.peerconnection.ice.proxy_only_if_behind_proxy".into(),
                 Bool(true),
             ),
+            ("media.peerconnection.ice.no_host".into(), Bool(true)),
+            (
+                "media.peerconnection.ice.default_address_only".into(),
+                Bool(true),
+            ),
+            (
+                "media.peerconnection.ice.obfuscate_host_addresses".into(),
+                Bool(true),
+            ),
         ]);
     } else {
         prefs.insert("network.proxy.type".into(), Int(0));
@@ -145,6 +154,15 @@ mod tests {
                 ("network.dns.disablePrefetch".into(), Bool(true)),
                 (
                     "media.peerconnection.ice.proxy_only_if_behind_proxy".into(),
+                    Bool(true)
+                ),
+                ("media.peerconnection.ice.no_host".into(), Bool(true)),
+                (
+                    "media.peerconnection.ice.default_address_only".into(),
+                    Bool(true)
+                ),
+                (
+                    "media.peerconnection.ice.obfuscate_host_addresses".into(),
                     Bool(true)
                 ),
             ])

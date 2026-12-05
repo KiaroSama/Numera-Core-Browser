@@ -158,6 +158,29 @@
       ],
       "type": "object"
     },
+    "GeolocationRequest": {
+      "additionalProperties": false,
+      "properties": {
+        "accuracy_meters": {
+          "format": "double",
+          "type": "number"
+        },
+        "latitude": {
+          "format": "double",
+          "type": "number"
+        },
+        "longitude": {
+          "format": "double",
+          "type": "number"
+        }
+      },
+      "required": [
+        "latitude",
+        "longitude",
+        "accuracy_meters"
+      ],
+      "type": "object"
+    },
     "HelloRequest": {
       "additionalProperties": false,
       "properties": {
@@ -216,6 +239,27 @@
     "IdentityRequest": {
       "additionalProperties": false,
       "properties": {
+        "audio_noise": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "canvas_noise": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "color_depth": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
         "desktop_os_profile": {
           "anyOf": [
             {
@@ -227,10 +271,47 @@
           ],
           "description": "Optional desktop identity from `specs/001-g01-core-foundation/data-model.md`."
         },
+        "device_memory_gib": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
         "device_pixel_ratio": {
           "format": "double",
           "type": [
             "number",
+            "null"
+          ]
+        },
+        "font_allowlist": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "geolocation": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/GeolocationRequest"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "hardware_concurrency": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": [
+            "integer",
             "null"
           ]
         },
@@ -244,6 +325,25 @@
           "type": [
             "string",
             "null"
+          ]
+        },
+        "max_touch_points": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "media_devices_mode": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MediaDevicesMode"
+            },
+            {
+              "type": "null"
+            }
           ]
         },
         "orientation": {
@@ -273,8 +373,27 @@
             }
           ]
         },
+        "screen_avail_offset": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ScreenPositionRequest"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "seed": {
           "$ref": "#/$defs/IdentitySeed"
+        },
+        "speech_voices": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
         },
         "strict": {
           "type": "boolean"
@@ -291,10 +410,70 @@
             "null"
           ]
         },
+        "ua_client_hints": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UserAgentClientHintsRequest"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "viewport": {
           "anyOf": [
             {
               "$ref": "#/$defs/ScreenRequest"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "webgl_max_texture_size": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "webgl_renderer": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "webgl_vendor": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "webrtc_policy": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WebRtcIpPolicy"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "window_outer": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ScreenRequest"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "window_position": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ScreenPositionRequest"
             },
             {
               "type": "null"
@@ -421,6 +600,14 @@
       "enum": [
         "retain_until_explicit_stop",
         "stop_on_explicit_owner_release"
+      ],
+      "type": "string"
+    },
+    "MediaDevicesMode": {
+      "enum": [
+        "default",
+        "minimal_labels",
+        "empty"
       ],
       "type": "string"
     },
@@ -731,6 +918,24 @@
       "description": "Opaque principal-scoped storage and profile root grant reference.",
       "type": "string"
     },
+    "ScreenPositionRequest": {
+      "additionalProperties": false,
+      "properties": {
+        "x": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "y": {
+          "format": "int32",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "x",
+        "y"
+      ],
+      "type": "object"
+    },
     "ScreenRequest": {
       "additionalProperties": false,
       "properties": {
@@ -894,6 +1099,62 @@
         "engine_family"
       ],
       "type": "object"
+    },
+    "UserAgentClientHintsRequest": {
+      "additionalProperties": false,
+      "properties": {
+        "architecture": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "bitness": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "mobile": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "model": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "platform": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "platform_version": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "wow64": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "WebRtcIpPolicy": {
+      "enum": [
+        "default",
+        "default_public_interface_only",
+        "disable_non_proxied_udp"
+      ],
+      "type": "string"
     },
     "WebsiteAppearance": {
       "description": "Independent website-visible color scheme preference (`prefers-color-scheme`).",

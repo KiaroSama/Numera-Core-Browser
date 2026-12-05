@@ -1,0 +1,212 @@
+--- a/third_party/blink/renderer/modules/canvas/canvas2d/base_rendering_context_2d.cc
++++ b/third_party/blink/renderer/modules/canvas/canvas2d/base_rendering_context_2d.cc
+@@ -17,4 +17,5 @@
+ 
+ #include "base/byte_size.h"
++#include "third_party/blink/renderer/platform/numera_identity.h"
+ #include "base/check.h"
+ #include "base/check_op.h"
+@@ -167,4 +168,22 @@
+ }
+ 
++// Numera: flips the lowest bit of the first channel of up to 8 visible pixels
++// chosen from the profile seed. Expects 4 bytes per pixel with alpha last.
++void NumeraPerturbRgba8(base::span<uint8_t> bytes, const std::string& seed) {
++  const size_t pixel_count = bytes.size() / 4;
++  if (!pixel_count) {
++    return;
++  }
++  int flipped = 0;
++  for (uint64_t k = 0; k < 32 && flipped < 8; ++k) {
++    const size_t offset =
++        static_cast<size_t>(NumeraMixSeed(seed, k) % pixel_count) * 4;
++    if (bytes[offset + 3] > 0) {
++      bytes[offset] = static_cast<uint8_t>(bytes[offset] ^ 1u);
++      ++flipped;
++    }
++  }
++}
++
+ }  // namespace
+ 
+@@ -1520,4 +1539,14 @@
+   }
+ 
++  // Numera: stable per-seed pixel jitter for 8-bit RGBA readback. Covers both
++  // CanvasRenderingContext2D and OffscreenCanvasRenderingContext2D.
++  const std::string numera_seed =
++      ReadNumeraSetting("numera-canvas-seed", "NUMERA_CANVAS_SEED");
++  if (!numera_seed.empty() &&
++      image_data->GetSkColorType() == kRGBA_8888_SkColorType &&
++      !image_data->IsBufferBaseDetached()) {
++    NumeraPerturbRgba8(image_data->RawByteSpan(), numera_seed);
++  }
++
+   return image_data;
+ }
+--- a/third_party/blink/renderer/core/html/canvas/html_canvas_element.cc
++++ b/third_party/blink/renderer/core/html/canvas/html_canvas_element.cc
+@@ -133,6 +133,7 @@
+ #include "third_party/blink/renderer/platform/heap/thread_state.h"
+ #include "third_party/blink/renderer/platform/image-encoders/image_encoder_utils.h"
+ #include "third_party/blink/renderer/platform/instrumentation/use_counter.h"
++#include "third_party/blink/renderer/platform/numera_identity.h"
+ #include "third_party/blink/renderer/platform/runtime_enabled_features.h"
+ #include "third_party/blink/renderer/platform/wtf/functional.h"
+ #include "ui/accessibility/accessibility_features.h"
+@@ -141,12 +142,31 @@
+ #include "ui/gfx/geometry/rect_f.h"
+ #include "ui/gfx/geometry/size_conversions.h"
+ #include "ui/gfx/geometry/skia_conversions.h"
++#include "ui/gfx/skia_span_util.h"
+ #include "v8/include/v8.h"
+ 
+ namespace blink {
+ 
+ namespace {
+ 
++// Numera: flips the lowest bit of the first channel of up to 8 visible pixels
++// chosen from the profile seed. Expects 4 bytes per pixel with alpha last.
++void NumeraPerturbRgba8(base::span<uint8_t> bytes, const std::string& seed) {
++  const size_t pixel_count = bytes.size() / 4;
++  if (!pixel_count) {
++    return;
++  }
++  int flipped = 0;
++  for (uint64_t k = 0; k < 32 && flipped < 8; ++k) {
++    const size_t offset =
++        static_cast<size_t>(NumeraMixSeed(seed, k) % pixel_count) * 4;
++    if (bytes[offset + 3] > 0) {
++      bytes[offset] = static_cast<uint8_t>(bytes[offset] ^ 1u);
++      ++flipped;
++    }
++  }
++}
++
+ constexpr unsigned kMaxCanvasAnimationBacklog = 2;
+ 
+ // These two constants determine if a newly created canvas starts with
+@@ -1479,8 +1499,42 @@
+ 
+   scoped_refptr<StaticBitmapImage> image_bitmap = Snapshot(source_buffer);
+   if (image_bitmap) {
++    sk_sp<SkData> numera_pixels;  // Backs the jittered buffer; outlives it.
+     std::unique_ptr<ImageDataBuffer> data_buffer =
+         ImageDataBuffer::Create(image_bitmap);
++    // Numera: encode a seeded copy instead of the live snapshot (the
++    // ImageDataBuffer pixel view is read-only).
++    const std::string numera_seed =
++        ReadNumeraSetting("numera-canvas-seed", "NUMERA_CANVAS_SEED");
++    PaintImage numera_paint = image_bitmap->PaintImageForCurrentFrame();
++    if (data_buffer && !numera_seed.empty() && numera_paint &&
++        !numera_paint.IsPaintWorklet()) {
++      const SkImageInfo numera_source_info = numera_paint.GetSkImageInfo();
++      const SkImageInfo numera_info = SkImageInfo::Make(
++          numera_source_info.dimensions(),
++          ImageEncoderUtils::GetColorInfoForEncoder(
++              numera_source_info.colorInfo(), image_bitmap->GetHdrMetadata()));
++      const size_t numera_row_bytes = numera_info.minRowBytes();
++      const size_t numera_size = numera_info.computeByteSize(numera_row_bytes);
++      if (!numera_info.isEmpty() &&
++          !SkImageInfo::ByteSizeOverflowed(numera_size) &&
++          (numera_info.colorType() == kRGBA_8888_SkColorType ||
++           numera_info.colorType() == kBGRA_8888_SkColorType)) {
++        numera_pixels = SkData::MakeUninitialized(numera_size);
++        const SkPixmap numera_pixmap(numera_info,
++                                     numera_pixels->writable_data(),
++                                     numera_row_bytes);
++        if (numera_paint.readPixels(numera_info, numera_pixmap.writable_addr(),
++                                    numera_row_bytes, 0, 0)) {
++          NumeraPerturbRgba8(gfx::SkPixmapToWritableSpan(numera_pixmap),
++                             numera_seed);
++          if (std::unique_ptr<ImageDataBuffer> numera_buffer =
++                  ImageDataBuffer::Create(numera_pixmap)) {
++            data_buffer = std::move(numera_buffer);
++          }
++        }
++      }
++    }
+     if (!data_buffer)
+       return String("data:,");
+ 
+--- a/third_party/blink/renderer/modules/webaudio/audio_buffer.h
++++ b/third_party/blink/renderer/modules/webaudio/audio_buffer.h
+@@ -123,6 +123,7 @@
+   uint32_t length_;
+ 
+   HeapVector<Member<DOMFloat32Array>> channels_;
++  bool numera_audio_perturbed_ = false;
+ };
+ 
+ // Shared data that audio threads can hold onto.
+--- a/third_party/blink/renderer/modules/webaudio/audio_buffer.cc
++++ b/third_party/blink/renderer/modules/webaudio/audio_buffer.cc
+@@ -39,12 +39,33 @@
+ #include "third_party/blink/renderer/platform/audio/audio_utilities.h"
+ #include "third_party/blink/renderer/platform/bindings/exception_messages.h"
+ #include "third_party/blink/renderer/platform/bindings/exception_state.h"
++#include "third_party/blink/renderer/platform/numera_identity.h"
+ #include "third_party/blink/renderer/platform/wtf/text/strcat.h"
+ 
+ namespace blink {
+ 
+ namespace {
+ 
++// Numera: adds the seeded +/-1e-6 nudges (up to 8 per channel) that land in
++// [begin, begin + out.size()) of channel `ch`; out[0] is sample `begin`.
++// getChannelData() and copyFromChannel() share it so both views agree.
++void NumeraNudgeAudio(const std::string& seed,
++                      uint64_t ch,
++                      size_t channel_length,
++                      size_t begin,
++                      base::span<float> out) {
++  if (!channel_length) {
++    return;
++  }
++  for (uint64_t k = 0; k < 8; ++k) {
++    const uint64_t mix = NumeraMixSeed(seed, ch * 1000003ULL + k);
++    const size_t index = static_cast<size_t>(mix % channel_length);
++    if (index >= begin && index - begin < out.size()) {
++      out[index - begin] += ((mix >> 32) & 1u) ? 1e-6f : -1e-6f;
++    }
++  }
++}
++
+ DOMFloat32Array* CreateFloat32ArrayOrNull(
+     uint32_t length,
+     AudioBuffer::InitializationPolicy policy) {
+@@ -212,6 +233,18 @@
+     return NotShared<DOMFloat32Array>(nullptr);
+   }
+ 
++  if (!numera_audio_perturbed_) {
++    const std::string numera_seed =
++        ReadNumeraSetting("numera-audio-seed", "NUMERA_AUDIO_SEED");
++    if (!numera_seed.empty()) {
++      numera_audio_perturbed_ = true;
++      for (uint64_t ch = 0; ch < channels_.size(); ++ch) {
++        base::span<float> samples = channels_[ch].Get()->AsSpan();
++        NumeraNudgeAudio(numera_seed, ch, samples.size(), 0, samples);
++      }
++    }
++  }
++
+   return getChannelData(channel_index);
+ }
+ 
+@@ -266,6 +299,15 @@
+   DCHECK(dst.data());
+ 
+   dst.first(count).copy_from(src.subspan(buffer_offset, count));
++
++  if (!numera_audio_perturbed_) {
++    const std::string numera_seed =
++        ReadNumeraSetting("numera-audio-seed", "NUMERA_AUDIO_SEED");
++    if (!numera_seed.empty()) {
++      NumeraNudgeAudio(numera_seed, static_cast<uint64_t>(channel_number),
++                       src.size(), buffer_offset, dst.first(count));
++    }
++  }
+ }
+ 
+ void AudioBuffer::copyToChannel(NotShared<DOMFloat32Array> source,

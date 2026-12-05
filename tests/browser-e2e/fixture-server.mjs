@@ -14,7 +14,42 @@ const main = `<!doctype html><meta charset="utf-8"><title>Numera E2E fixture</ti
   document.querySelector('#submitted').textContent = new FormData(event.target).get('message');
 };</script>`;
 const fingerprint = `<!doctype html><meta charset="utf-8"><title>Fixture fingerprint</title>
-<pre id="probe-json"></pre><script>
+<pre id="probe-json"></pre><script type="module">
+async function optionalProbe(read) {
+  let timer;
+  try {
+    return await Promise.race([
+      read(),
+      new Promise((resolve) => { timer = setTimeout(resolve, 1500, null); }),
+    ]);
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function workerFingerprint() {
+  let url;
+  let worker;
+  try {
+    url = URL.createObjectURL(new Blob([
+      'postMessage({ hardwareConcurrency: navigator.hardwareConcurrency,',
+      'timezone: globalThis.Intl?.DateTimeFormat?.().resolvedOptions().timeZone });',
+    ], { type: 'text/javascript' }));
+    worker = new Worker(url);
+    return await optionalProbe(() => new Promise((resolve) => {
+      worker.onmessage = ({ data }) => resolve(data);
+      worker.onerror = (event) => { event.preventDefault(); resolve(null); };
+    }));
+  } catch {
+    return null;
+  } finally {
+    worker?.terminate();
+    if (url) URL.revokeObjectURL(url);
+  }
+}
+
 const canvas = document.createElement('canvas');
 const context = canvas.getContext('2d');
 context.fillStyle = '#13579b';
@@ -24,6 +59,12 @@ let hash = 2166136261;
 for (const byte of context.getImageData(0, 0, 48, 32).data) hash = Math.imul(hash ^ byte, 16777619);
 const webgl = document.createElement('canvas').getContext('webgl');
 const debug = webgl?.getExtension('WEBGL_debug_renderer_info');
+const intl = globalThis.Intl?.DateTimeFormat?.().resolvedOptions();
+const [worker, mediaDevicesCount, speechVoicesCount] = await Promise.all([
+  workerFingerprint(),
+  optionalProbe(async () => (await navigator.mediaDevices?.enumerateDevices?.())?.length ?? null),
+  optionalProbe(() => window.speechSynthesis?.getVoices?.().length ?? null),
+]);
 document.querySelector('#probe-json').textContent = JSON.stringify({
   userAgent: navigator.userAgent, platform: navigator.platform,
   hardwareConcurrency: navigator.hardwareConcurrency, maxTouchPoints: navigator.maxTouchPoints,
@@ -31,6 +72,18 @@ document.querySelector('#probe-json').textContent = JSON.stringify({
   webglVendor: webgl?.getParameter(debug?.UNMASKED_VENDOR_WEBGL ?? webgl.VENDOR) ?? null,
   webglRenderer: webgl?.getParameter(debug?.UNMASKED_RENDERER_WEBGL ?? webgl.RENDERER) ?? null,
   canvasHash: (hash >>> 0).toString(16).padStart(8, '0'),
+  timezone: intl?.timeZone ?? null, locale: intl?.locale ?? null,
+  languages: Array.from(navigator.languages || []),
+  screenColorDepth: screen.colorDepth,
+  screenAvailWidth: screen.availWidth, screenAvailHeight: screen.availHeight,
+  screenAvailLeft: screen.availLeft ?? 0, screenAvailTop: screen.availTop ?? 0,
+  outerWidth: window.outerWidth, outerHeight: window.outerHeight,
+  screenX: window.screenX, screenY: window.screenY,
+  deviceMemory: typeof navigator.deviceMemory === 'number' ? navigator.deviceMemory : null,
+  webglMaxTextureSize: webgl?.getParameter(webgl.MAX_TEXTURE_SIZE) ?? null,
+  workerHardwareConcurrency: worker?.hardwareConcurrency ?? null,
+  workerTimezone: worker?.timezone ?? null,
+  mediaDevicesCount, speechVoicesCount,
 });</script>`;
 
 async function listen(server) {
