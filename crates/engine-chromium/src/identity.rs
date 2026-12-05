@@ -2,10 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use core_contracts::{
-    CoreError, GeolocationRequest, MediaDevicesMode, ScreenPositionRequest, ScreenRequest,
-    UserAgentClientHintsRequest, WebRtcIpPolicy,
-};
+use core_contracts::{CoreError, MediaDevicesMode, WebRtcIpPolicy};
 use core_domain::{ErrorCode, RetryHint};
 use core_identity::{EffectiveIdentity, GraphicsBackendReport};
 use serde::{Deserialize, Serialize};
@@ -328,6 +325,9 @@ pub fn build_chromium_identity_policy(
 
 #[cfg(test)]
 mod tests {
+    use core_contracts::{
+        GeolocationRequest, ScreenPositionRequest, ScreenRequest, UserAgentClientHintsRequest,
+    };
     use core_domain::DesktopOsProfile;
     use core_identity::{GraphicsBackend, ScreenGeometry};
 
