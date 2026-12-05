@@ -661,36 +661,38 @@ mod wave_tests {
 
     #[test]
     fn invalid_wave_fields_are_rejected() {
-        let geo = |latitude, longitude, accuracy_meters| GeolocationRequest {
-            latitude,
-            longitude,
-            accuracy_meters,
-        };
-        let cases: Vec<Box<dyn Fn(&mut IdentityRequest)>> = vec![
-            Box::new(move |r| r.geolocation = Some(geo(f64::NAN, 0.0, 1.0))),
-            Box::new(move |r| r.geolocation = Some(geo(91.0, 0.0, 1.0))),
-            Box::new(move |r| r.geolocation = Some(geo(0.0, 181.0, 1.0))),
-            Box::new(move |r| r.geolocation = Some(geo(0.0, 0.0, 0.0))),
-            Box::new(move |r| r.geolocation = Some(geo(0.0, 0.0, f64::INFINITY))),
-            Box::new(|r| r.font_allowlist = Some(vec!["Arial,Bold".into()])),
-            Box::new(|r| r.font_allowlist = Some(vec!["Ar\nial".into()])),
-            Box::new(|r| r.font_allowlist = Some(vec![String::new()])),
-            Box::new(|r| r.speech_voices = Some(vec!["a,b".into()])),
-            Box::new(|r| r.device_memory_gib = Some(3)),
-            Box::new(|r| r.hardware_concurrency = Some(0)),
-            Box::new(|r| r.hardware_concurrency = Some(129)),
-            Box::new(|r| r.webgl_max_texture_size = Some(255)),
-            Box::new(|r| r.webgl_vendor = Some("v\u{7}".into())),
-            Box::new(|r| r.color_depth = Some(7)),
-            Box::new(|r| r.max_touch_points = Some(33)),
-            Box::new(|r| {
+        fn geo(latitude: f64, longitude: f64, accuracy_meters: f64) -> GeolocationRequest {
+            GeolocationRequest {
+                latitude,
+                longitude,
+                accuracy_meters,
+            }
+        }
+        let cases: [fn(&mut IdentityRequest); 19] = [
+            |r| r.geolocation = Some(geo(f64::NAN, 0.0, 1.0)),
+            |r| r.geolocation = Some(geo(91.0, 0.0, 1.0)),
+            |r| r.geolocation = Some(geo(0.0, 181.0, 1.0)),
+            |r| r.geolocation = Some(geo(0.0, 0.0, 0.0)),
+            |r| r.geolocation = Some(geo(0.0, 0.0, f64::INFINITY)),
+            |r| r.font_allowlist = Some(vec!["Arial,Bold".into()]),
+            |r| r.font_allowlist = Some(vec!["Ar\nial".into()]),
+            |r| r.font_allowlist = Some(vec![String::new()]),
+            |r| r.speech_voices = Some(vec!["a,b".into()]),
+            |r| r.device_memory_gib = Some(3),
+            |r| r.hardware_concurrency = Some(0),
+            |r| r.hardware_concurrency = Some(129),
+            |r| r.webgl_max_texture_size = Some(255),
+            |r| r.webgl_vendor = Some("v\u{7}".into()),
+            |r| r.color_depth = Some(7),
+            |r| r.max_touch_points = Some(33),
+            |r| {
                 r.window_outer = Some(ScreenRequest {
                     width: 100,
                     height: 400,
                 })
-            }),
-            Box::new(|r| r.window_position = Some(ScreenPositionRequest { x: 16385, y: 0 })),
-            Box::new(|r| {
+            },
+            |r| r.window_position = Some(ScreenPositionRequest { x: 16385, y: 0 }),
+            |r| {
                 r.ua_client_hints = Some(UserAgentClientHintsRequest {
                     platform: None,
                     platform_version: None,
@@ -700,7 +702,7 @@ mod wave_tests {
                     wow64: None,
                     mobile: None,
                 });
-            }),
+            },
         ];
         for (index, mutate) in cases.iter().enumerate() {
             let mut r = request(1);
