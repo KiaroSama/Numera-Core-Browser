@@ -1,11 +1,13 @@
 # Dual-Engine Identity and Environment Parity (Waves 1-3)
 
-Last updated: 2026-12-05 UTC
+Last updated: 2026-12-23 UTC
 
 Numera Core Browser keeps all profile identity derivation, validation, and policy mapping in pure Rust (`core-contracts`, `core-identity`, `core-daemon`, `core-engine-host`, `engine-chromium`, `engine-firefox`) and forwards validated profile settings into thin clean-room C++ hooks in both Chromium (`158.0.8127.88` Linux / `159.0.8154.34` Windows) and Firefox (`161.0` Linux and Windows).
 
+- **v0.4.0 clean-room control-plane coherence (`daijro/camoucat v159.0-beta.52`, `CloakBrowser`, `GoLogin/Orbita`, `Ungoogled-Chromium` research):** `crates/core-identity/src/resolve/` now enforces fail-closed IANA timezone validation (`validate_timezone`), trims and deduplicates `font_allowlist` while preserving CSS generic families (`normalize_font_allowlist`), checks software-renderer WebGL mismatches (`is_software_renderer_name` / `webgl_coherence_warnings`), and flags desktop `touch == true` pointer/hover mismatches (`desktop_touch_pointer_warnings`). Both `device_catalog.rs` and `resolve.rs` were split into modular submodules under 320 lines each.
+
 - **Patch verification status:** All 11 Chromium patches (`0001`-`0011`) apply sequentially at `--fuzz=0` on both Chromium `158.0.8127.88` and `159.0.8154.34`. All 8 Firefox patches (`0001`-`0008`) apply sequentially at `--fuzz=0` on `FIREFOX_161_0_RELEASE`, and Mozilla's `generate_static_pref_list.py` validates the patched `StaticPrefList.yaml` (`numera` group, 22 mirrored worker-safe preferences).
-- **Honest capability reporting:** `EngineCapabilities::chromium_default()` and `firefox_default()` advertise only surfaces already verified in live compiled browser binaries. The 11 new Waves 1-3 capability names stay out of the default advertised set until compiled Waves 1-3 Chromium and Firefox binaries pass live `tests/browser-e2e/run-e2e.mjs` verification.
+- **Honest capability reporting:** `EngineCapabilities::chromium_default()` and `firefox_default()` advertise only surfaces already verified in live compiled browser binaries. The 11 new Waves 1-3 capability names stay out of the default advertised set until compiled Waves 1-3 Chromium and Firefox binaries pass live `tests/browser-e2e/src/run-e2e.ts` (`pnpm run build && node dist/run-e2e.js`) verification.
 
 ## Implemented Waves 1-3 Parity Matrix
 
@@ -28,7 +30,7 @@ Numera Core Browser keeps all profile identity derivation, validation, and polic
 
 ## Known Technical Limits (Pending Future Waves or Live Binary Builds)
 
-- **Live compiled binary E2E for Waves 1-3:** The Rust workspace tests, contract schemas, and `--fuzz=0` patch series are verified in CI; compiling fresh Chromium `158`/`159` and Firefox `161.0` binaries with all 19 patches and running live `tests/browser-e2e/run-e2e.mjs` against them is a manual heavy engine build step.
+- **Live compiled binary E2E for Waves 1-3:** The Rust workspace tests, contract schemas, and `--fuzz=0` patch series are verified in CI; compiling fresh Chromium `158`/`159` and Firefox `161.0` binaries with all 19 patches and running live `tests/browser-e2e/src/run-e2e.ts` (`pnpm run build && node dist/run-e2e.js`) against them is a manual heavy engine build step.
 - **Canvas readback edges:** Chromium `0009` covers 8-bit RGBA/BGRA `getImageData` and `toDataURL` (including `OffscreenCanvasRenderingContext2D.getImageData`); `toBlob`, `OffscreenCanvas.convertToBlob`, and float/F16 canvases pass through unmodified.
 - **AudioBuffer scope:** Firefox `0006` perturbs non-silent shared-channel reads (rendered `OfflineAudioContext` buffers); JS-only silent buffers stay untouched.
 - **HTTP Client Hints & per-context UA headers:** Chromium `0001` sets JS `NavigatorUAData` parity across windows and workers without rewriting per-request HTTP `Sec-CH-UA-*` or per-context HTTP `User-Agent` headers.

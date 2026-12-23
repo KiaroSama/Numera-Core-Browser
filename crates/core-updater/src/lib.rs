@@ -1,12 +1,14 @@
 #![forbid(unsafe_code)]
 
 pub mod activate;
+pub mod cache;
 pub mod metadata;
 pub mod policy;
 pub mod recovery;
 pub mod stage;
 
 pub use activate::*;
+pub use cache::{inspect_cache, purge_cache};
 pub use metadata::*;
 pub use policy::*;
 pub use recovery::*;

@@ -59,24 +59,55 @@ pub fn acquire_sources(
     })
 }
 
-fn resolve_tar_binary() -> PathBuf {
+fn resolve_tar_binary() -> Result<PathBuf, String> {
     #[cfg(windows)]
     {
         if let Some(path) = std::env::var_os("NUMERA_CORE_TAR_EXE").filter(|path| !path.is_empty())
         {
-            return PathBuf::from(path);
+            return validate_tar_override(PathBuf::from(path));
         }
         // Git's GNU tar handles source fixture names that Windows bsdtar cannot read.
         let git_tar = PathBuf::from(r"C:\Program Files\Git\usr\bin\tar.exe");
         if git_tar.is_file() {
-            return git_tar;
+            return Ok(git_tar);
         }
     }
-    PathBuf::from("tar")
+    Ok(PathBuf::from("tar"))
+}
+
+#[cfg(windows)]
+fn validate_tar_override(path: PathBuf) -> Result<PathBuf, String> {
+    use std::os::windows::fs::MetadataExt as _;
+
+    const ALLOWED: [&str; 4] = ["tar", "tar.exe", "bsdtar.exe", "gtar"];
+    if !path.is_absolute() {
+        return Err("NUMERA_CORE_TAR_EXE must be an absolute path.".into());
+    }
+    let Some(name) = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .map(str::to_ascii_lowercase)
+    else {
+        return Err("NUMERA_CORE_TAR_EXE must name an allowlisted tar executable.".into());
+    };
+    if !ALLOWED.contains(&name.as_str()) {
+        return Err(format!(
+            "NUMERA_CORE_TAR_EXE filename '{name}' is not allowlisted."
+        ));
+    }
+    let metadata = fs::symlink_metadata(&path)
+        .map_err(|error| format!("Cannot inspect NUMERA_CORE_TAR_EXE: {error}"))?;
+    if !metadata.is_file()
+        || metadata.file_type().is_symlink()
+        || metadata.file_attributes() & 0x400 != 0
+    {
+        return Err("NUMERA_CORE_TAR_EXE must point to a regular non-symlink file.".into());
+    }
+    Ok(path)
 }
 
 fn extract_archive(pin: &TargetSourcePin, archive: File, dest: &Path) -> Result<(), String> {
-    let mut command = Command::new(resolve_tar_binary());
+    let mut command = Command::new(resolve_tar_binary()?);
     #[cfg(windows)]
     command
         .args(["--no-same-owner", "--no-same-permissions"])
@@ -291,7 +322,7 @@ mod tests {
             fs::write(temp.path().join(top).join(file), file)?;
         }
         fs::write(temp.path().join("unrelated"), "outside the Chromium tree")?;
-        let status = Command::new(resolve_tar_binary())
+        let status = Command::new(resolve_tar_binary()?)
             .args(["-cJf", "-"])
             .args([top, "unrelated"])
             .current_dir(temp.path())
@@ -333,6 +364,20 @@ mod tests {
         assert_eq!(digests.sha512, SHA512);
         assert_eq!(digests.bytes, 3);
         assert!(archive.is_file());
+        Ok(())
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn rejects_invalid_tar_override_paths() -> Result<(), Box<dyn std::error::Error>> {
+        assert!(validate_tar_override(PathBuf::from("tar.exe")).is_err());
+        let temp = tempfile::tempdir()?;
+        let bad_name = temp.path().join("cmd.exe");
+        fs::write(&bad_name, b"fixture")?;
+        assert!(validate_tar_override(bad_name).is_err());
+        let good = temp.path().join("tar.exe");
+        fs::write(&good, b"fixture")?;
+        assert_eq!(validate_tar_override(good.clone())?, good);
         Ok(())
     }
 

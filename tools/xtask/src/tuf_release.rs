@@ -345,7 +345,7 @@ fn package_files(dir: &Path) -> Result<Vec<PathBuf>, String> {
         let entry = entry.map_err(|err| err.to_string())?;
         let name = entry.file_name();
         let name = name.to_string_lossy();
-        if ![".zip", ".msi", ".tar.gz", ".deb", ".AppImage"]
+        if ![".zip", ".msi", ".exe", ".tar.gz", ".deb", ".AppImage"]
             .into_iter()
             .any(|ext| name.ends_with(ext))
         {
@@ -487,7 +487,7 @@ mod tests {
         let root = canonical(&root)?;
         let provenance = ("fixture-workflow".into(), "a".repeat(40));
         let generate_v = |meta_ver: u64, keys: &Keys| {
-            generate("0.3.0", meta_ver, path, path, &root, keys, &provenance, now)
+            generate("0.4.0", meta_ver, path, path, &root, keys, &provenance, now)
         };
         assert!(generate_v(1, &keys).is_err());
         for (name, bytes) in [

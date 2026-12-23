@@ -13,41 +13,61 @@ if (-not $IsWindows) { throw 'Windows packaging must run on Windows.' }
 $bin = (Get-Item -LiteralPath $BinDir).FullName
 $repo = (Get-Item -LiteralPath (Join-Path $PSScriptRoot '..\..')).FullName
 $branding = Join-Path $repo 'assets\branding'
-$files = @('numera-core.exe', 'numera-core-daemon.exe', 'numera-core-engine-host.exe', 'numera-core-gui.exe', 'uninstall.exe')
-foreach ($name in $files) {
-    if (-not (Test-Path -LiteralPath (Join-Path $bin $name) -PathType Leaf)) {
-        throw "Missing Windows binary: $name"
+
+$guiStagedName = 'Numera core Browser.exe'
+$cliName = 'Numera-Browser-core-cli.exe'
+$guiSourceName = if (Test-Path -LiteralPath (Join-Path $bin 'numera-core-gui.exe') -PathType Leaf) {
+    'numera-core-gui.exe'
+} elseif (Test-Path -LiteralPath (Join-Path $bin $guiStagedName) -PathType Leaf) {
+    $guiStagedName
+} else {
+    throw "Missing Windows binary: numera-core-gui.exe (or $guiStagedName)"
+}
+
+$copyMap = @(
+    @{ Source = $guiSourceName; Dest = $guiStagedName },
+    @{ Source = $cliName; Dest = $cliName },
+    @{ Source = 'numera-core-daemon.exe'; Dest = 'numera-core-daemon.exe' },
+    @{ Source = 'numera-core-engine-host.exe'; Dest = 'numera-core-engine-host.exe' },
+    @{ Source = 'uninstall.exe'; Dest = 'uninstall.exe' }
+)
+foreach ($entry in $copyMap) {
+    if (-not (Test-Path -LiteralPath (Join-Path $bin $entry.Source) -PathType Leaf)) {
+        throw "Missing Windows binary: $($entry.Source)"
     }
 }
+
 $output = [IO.Path]::GetFullPath($OutputDir)
 if ($output -eq $bin) { throw 'OutputDir must differ from BinDir.' }
 $null = [IO.Directory]::CreateDirectory($output)
 $base = "numera-core-$Version-windows-$Arch"
-$zip = "$base.zip"
+$zip = "$base-portable.zip"
 $msi = "$base.msi"
-foreach ($name in @($zip, $msi, 'sha256sums.txt', 'package-manifest.json')) {
+$cliStandalone = "Numera-Browser-core-cli-$Version-windows-$Arch.exe"
+foreach ($name in @($zip, $msi, $cliStandalone, 'sha256sums.txt', 'package-manifest.json')) {
     if (Test-Path -LiteralPath (Join-Path $output $name)) { throw "Output already exists: $name" }
 }
+
+$wix = Get-Command wix -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+if ($null -eq $wix) {
+    throw 'WiX is not installed. Cannot build Windows MSI installer.'
+}
+
 $work = Join-Path $output ('.numera-package-' + [Guid]::NewGuid().ToString('N'))
 $stage = Join-Path $work 'stage'
 $null = [IO.Directory]::CreateDirectory($stage)
 try {
-    foreach ($name in $files) {
-        Copy-Item -LiteralPath (Join-Path $bin $name) -Destination (Join-Path $stage $name)
+    foreach ($entry in $copyMap) {
+        Copy-Item -LiteralPath (Join-Path $bin $entry.Source) -Destination (Join-Path $stage $entry.Dest)
     }
     [IO.Compression.ZipFile]::CreateFromDirectory($stage, (Join-Path $work $zip))
-    $artifacts = @($zip)
-    $wix = Get-Command wix -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
-    if ($null -ne $wix) {
-        & $wix.Source build (Join-Path $PSScriptRoot 'numera-core.wxs') -arch $Arch `
-            -d "StageDir=$stage" -d "BrandingDir=$branding" -d "PackageVersion=$Version" -o (Join-Path $work $msi)
-        if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath (Join-Path $work $msi) -PathType Leaf)) {
-            throw 'WiX did not produce a Windows installer.'
-        }
-        $artifacts += $msi
-    } else {
-        Write-Warning 'WiX is not installed. Only the portable ZIP will be packaged.'
+    & $wix.Source build (Join-Path $PSScriptRoot 'numera-core.wxs') -arch $Arch `
+        -d "StageDir=$stage" -d "BrandingDir=$branding" -d "PackageVersion=$Version" -o (Join-Path $work $msi)
+    if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath (Join-Path $work $msi) -PathType Leaf)) {
+        throw 'WiX did not produce a Windows installer.'
     }
+    Copy-Item -LiteralPath (Join-Path $stage $cliName) -Destination (Join-Path $work $cliStandalone)
+    $artifacts = @($zip, $msi, $cliStandalone)
     $entries = foreach ($name in $artifacts) {
         $file = Get-Item -LiteralPath (Join-Path $work $name)
         [ordered]@{ name = $name; length = $file.Length; sha256 = (Get-FileHash -Algorithm SHA256 -LiteralPath $file.FullName).Hash.ToLowerInvariant() }

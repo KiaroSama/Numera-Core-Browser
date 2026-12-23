@@ -21,7 +21,9 @@ pub use report::{
 };
 pub use resolve::{
     EffectiveIdentity, EngineCapabilities, FieldProvenance, GraphicsBackend, GraphicsBackendReport,
-    HostFacts, ScreenGeometry, resolve_identity,
+    HostFacts, ScreenGeometry, desktop_touch_pointer_warnings, identity_coherence_warnings,
+    is_software_renderer_name, normalize_font_allowlist, resolve_identity, validate_timezone,
+    webgl_coherence_warnings,
 };
 
 use core_contracts::CoreError;

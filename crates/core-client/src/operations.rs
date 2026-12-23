@@ -1,9 +1,9 @@
 //! Request construction and typed profile, operation, theme, and engine calls.
 
 use core_contracts::{
-    CapabilityQuery, EmptyRequest, ErrorEnvelope, NCB_NAMESPACE, NCB_SCHEMA_REVISION,
-    NCB_WIRE_MAJOR, OperationPayload, OperationRequest, PackageRequest, ProfileRegistration,
-    ProfileRequest, RequestEnvelope, SuccessEnvelope, ThemeSetRequest,
+    CachePurgeRequest, CapabilityQuery, EmptyRequest, ErrorEnvelope, NCB_NAMESPACE,
+    NCB_SCHEMA_REVISION, NCB_WIRE_MAJOR, OperationPayload, OperationRequest, PackageRequest,
+    ProfileRegistration, ProfileRequest, RequestEnvelope, SuccessEnvelope, ThemeSetRequest,
 };
 use core_domain::{OperationId, ProfileId, RequestId};
 
@@ -98,5 +98,17 @@ impl CoreClient {
         req: PackageRequest,
     ) -> Result<SuccessEnvelope, ErrorEnvelope> {
         self.call_fresh(OperationPayload::EnginesInstall(req)).await
+    }
+
+    pub async fn inspect_cache(&mut self) -> Result<SuccessEnvelope, ErrorEnvelope> {
+        self.call_fresh(OperationPayload::CacheInspect(EmptyRequest {}))
+            .await
+    }
+
+    pub async fn purge_cache(
+        &mut self,
+        req: CachePurgeRequest,
+    ) -> Result<SuccessEnvelope, ErrorEnvelope> {
+        self.call_fresh(OperationPayload::CachePurge(req)).await
     }
 }

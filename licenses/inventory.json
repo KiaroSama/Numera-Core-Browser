@@ -10,11 +10,9 @@
       "license_paths": [
         "LICENSE"
       ],
-      "notice_paths": [
-        "THIRD_PARTY_NOTICES"
-      ],
+      "notice_paths": [],
       "ships_in": [
-        "numera-core"
+        "Numera-Browser-core-cli"
       ],
       "license_git_blob": "373e1b5b82fb98ca689731c206faa0661153941a"
     },
@@ -25,14 +23,12 @@
       "purpose": "SQLite journal access for the daemon.",
       "license_expression": "MIT",
       "license_paths": [],
-      "notice_paths": [
-        "THIRD_PARTY_NOTICES"
-      ],
+      "notice_paths": [],
       "ships_in": [
         "numera-core-daemon"
       ],
       "source_url": "https://crates.io/crates/rusqlite",
-      "revision": "0.43.0"
+      "revision": "0.44.0"
     },
     {
       "id": "dep-tokio",
@@ -41,15 +37,13 @@
       "purpose": "Asynchronous local IPC and daemon runtime.",
       "license_expression": "MIT",
       "license_paths": [],
-      "notice_paths": [
-        "THIRD_PARTY_NOTICES"
-      ],
+      "notice_paths": [],
       "ships_in": [
-        "numera-core",
+        "Numera-Browser-core-cli",
         "numera-core-daemon"
       ],
       "source_url": "https://crates.io/crates/tokio",
-      "revision": "1.54.1"
+      "revision": "1.55.0"
     },
     {
       "id": "dep-toml",
@@ -58,9 +52,7 @@
       "purpose": "Build configuration parsing in xtask only.",
       "license_expression": "MIT OR Apache-2.0",
       "license_paths": [],
-      "notice_paths": [
-        "THIRD_PARTY_NOTICES"
-      ],
+      "notice_paths": [],
       "ships_in": [],
       "source_url": "https://crates.io/crates/toml",
       "revision": "1.2.3+spec-1.1.0"
@@ -72,11 +64,9 @@
       "purpose": "CLI and workspace tool argument parsing.",
       "license_expression": "MIT OR Apache-2.0",
       "license_paths": [],
-      "notice_paths": [
-        "THIRD_PARTY_NOTICES"
-      ],
+      "notice_paths": [],
       "ships_in": [
-        "numera-core"
+        "Numera-Browser-core-cli"
       ],
       "source_url": "https://crates.io/crates/clap/4.6.10",
       "revision": "4.6.10"
@@ -88,11 +78,9 @@
       "purpose": "Hex encoding and validation for digests and seeds.",
       "license_expression": "MIT OR Apache-2.0",
       "license_paths": [],
-      "notice_paths": [
-        "THIRD_PARTY_NOTICES"
-      ],
+      "notice_paths": [],
       "ships_in": [
-        "numera-core"
+        "Numera-Browser-core-cli"
       ],
       "source_url": "https://crates.io/crates/hex/0.4.3",
       "revision": "0.4.3"
@@ -104,14 +92,12 @@
       "purpose": "UTC timestamps in CLI diagnostics.",
       "license_expression": "Unlicense OR MIT",
       "license_paths": [],
-      "notice_paths": [
-        "THIRD_PARTY_NOTICES"
-      ],
+      "notice_paths": [],
       "ships_in": [
-        "numera-core"
+        "Numera-Browser-core-cli"
       ],
-      "source_url": "https://crates.io/crates/jiff/1.0.3",
-      "revision": "1.0.3"
+      "source_url": "https://crates.io/crates/jiff/1.1.1",
+      "revision": "1.1.1"
     },
     {
       "id": "proptest",
@@ -120,9 +106,7 @@
       "purpose": "Development-only property tests for domain and wire invariants.",
       "license_expression": "MIT OR Apache-2.0",
       "license_paths": [],
-      "notice_paths": [
-        "THIRD_PARTY_NOTICES"
-      ],
+      "notice_paths": [],
       "ships_in": [],
       "source_url": "https://crates.io/crates/proptest/1.12.0",
       "revision": "1.12.0"
@@ -134,9 +118,7 @@
       "purpose": "JSON Schema generation from Rust contract types.",
       "license_expression": "MIT",
       "license_paths": [],
-      "notice_paths": [
-        "THIRD_PARTY_NOTICES"
-      ],
+      "notice_paths": [],
       "ships_in": [],
       "source_url": "https://crates.io/crates/schemars/1.2.3",
       "revision": "1.2.3"
@@ -148,14 +130,12 @@
       "purpose": "Typed NCB-2 serialization.",
       "license_expression": "MIT OR Apache-2.0",
       "license_paths": [],
-      "notice_paths": [
-        "THIRD_PARTY_NOTICES"
-      ],
+      "notice_paths": [],
       "ships_in": [
-        "numera-core"
+        "Numera-Browser-core-cli"
       ],
-      "source_url": "https://crates.io/crates/serde/1.0.229",
-      "revision": "1.0.229"
+      "source_url": "https://crates.io/crates/serde/1.0.230",
+      "revision": "1.0.230"
     },
     {
       "id": "serde-json",
@@ -164,14 +144,12 @@
       "purpose": "JSON encoding and decoding for NCB-2 and CLI reports.",
       "license_expression": "MIT OR Apache-2.0",
       "license_paths": [],
-      "notice_paths": [
-        "THIRD_PARTY_NOTICES"
-      ],
+      "notice_paths": [],
       "ships_in": [
-        "numera-core"
+        "Numera-Browser-core-cli"
       ],
-      "source_url": "https://crates.io/crates/serde_json/1.0.154",
-      "revision": "1.0.154"
+      "source_url": "https://crates.io/crates/serde_json/1.0.157",
+      "revision": "1.0.157"
     },
     {
       "id": "sha2",
@@ -180,14 +158,12 @@
       "purpose": "SHA-256 package and configuration digests.",
       "license_expression": "MIT OR Apache-2.0",
       "license_paths": [],
-      "notice_paths": [
-        "THIRD_PARTY_NOTICES"
-      ],
+      "notice_paths": [],
       "ships_in": [
-        "numera-core"
+        "Numera-Browser-core-cli"
       ],
-      "source_url": "https://crates.io/crates/sha2/0.11.2",
-      "revision": "0.11.2"
+      "source_url": "https://crates.io/crates/sha2/0.11.3",
+      "revision": "0.11.3"
     },
     {
       "id": "tempfile",
@@ -196,9 +172,7 @@
       "purpose": "Development-only temporary directories for isolated tests.",
       "license_expression": "MIT OR Apache-2.0",
       "license_paths": [],
-      "notice_paths": [
-        "THIRD_PARTY_NOTICES"
-      ],
+      "notice_paths": [],
       "ships_in": [],
       "source_url": "https://crates.io/crates/tempfile/3.27.0",
       "revision": "3.27.0"
@@ -210,11 +184,9 @@
       "purpose": "Typed errors for the domain and wire codec.",
       "license_expression": "MIT OR Apache-2.0",
       "license_paths": [],
-      "notice_paths": [
-        "THIRD_PARTY_NOTICES"
-      ],
+      "notice_paths": [],
       "ships_in": [
-        "numera-core"
+        "Numera-Browser-core-cli"
       ],
       "source_url": "https://crates.io/crates/thiserror/2.0.21",
       "revision": "2.0.21"
@@ -226,14 +198,12 @@
       "purpose": "Canonical UUIDs in the domain model.",
       "license_expression": "Apache-2.0 OR MIT",
       "license_paths": [],
-      "notice_paths": [
-        "THIRD_PARTY_NOTICES"
-      ],
+      "notice_paths": [],
       "ships_in": [
-        "numera-core"
+        "Numera-Browser-core-cli"
       ],
-      "source_url": "https://crates.io/crates/uuid/1.29.3",
-      "revision": "1.29.3"
+      "source_url": "https://crates.io/crates/uuid/1.30.0",
+      "revision": "1.30.0"
     },
     {
       "id": "upstream-chromium",
@@ -242,9 +212,7 @@
       "purpose": "Pinned upstream source for the Chromium development runtime.",
       "license_expression": "BSD-3-Clause",
       "license_paths": [],
-      "notice_paths": [
-        "THIRD_PARTY_NOTICES"
-      ],
+      "notice_paths": [],
       "ships_in": [
         "dev-unsigned-chromium"
       ],
@@ -258,9 +226,7 @@
       "purpose": "Pinned official Mozilla Firefox source tarball built from source for Windows x64 and Linux x64.",
       "license_expression": "MPL-2.0",
       "license_paths": [],
-      "notice_paths": [
-        "THIRD_PARTY_NOTICES"
-      ],
+      "notice_paths": [],
       "ships_in": [
         "dev-unsigned-firefox"
       ],
@@ -274,9 +240,7 @@
       "purpose": "RFC 7617 Basic proxy authentication encoding inside the Core-owned relay.",
       "license_expression": "MIT OR Apache-2.0",
       "license_paths": [],
-      "notice_paths": [
-        "THIRD_PARTY_NOTICES"
-      ],
+      "notice_paths": [],
       "ships_in": [
         "numera-core-daemon"
       ],
@@ -290,14 +254,12 @@
       "purpose": "Strict independent TLS certificate and hostname validation for HTTPS proxy connections.",
       "license_expression": "Apache-2.0 OR ISC OR MIT",
       "license_paths": [],
-      "notice_paths": [
-        "THIRD_PARTY_NOTICES"
-      ],
+      "notice_paths": [],
       "ships_in": [
         "numera-core-daemon"
       ],
-      "source_url": "https://crates.io/crates/rustls/0.23.46",
-      "revision": "0.23.46"
+      "source_url": "https://crates.io/crates/rustls/0.23.47",
+      "revision": "0.23.47"
     },
     {
       "id": "tokio-rustls",
@@ -306,9 +268,7 @@
       "purpose": "Async TLS adapter for the Core-owned Tokio proxy relay.",
       "license_expression": "MIT OR Apache-2.0",
       "license_paths": [],
-      "notice_paths": [
-        "THIRD_PARTY_NOTICES"
-      ],
+      "notice_paths": [],
       "ships_in": [
         "numera-core-daemon"
       ],
@@ -322,9 +282,7 @@
       "purpose": "Typed X.509 certificate and server-name primitives for proxy TLS checks.",
       "license_expression": "MIT OR Apache-2.0",
       "license_paths": [],
-      "notice_paths": [
-        "THIRD_PARTY_NOTICES"
-      ],
+      "notice_paths": [],
       "ships_in": [
         "numera-core-daemon"
       ],
@@ -338,9 +296,7 @@
       "purpose": "Mozilla root certificate set for HTTPS proxy validation.",
       "license_expression": "CDLA-Permissive-2.0",
       "license_paths": [],
-      "notice_paths": [
-        "THIRD_PARTY_NOTICES"
-      ],
+      "notice_paths": [],
       "ships_in": [
         "numera-core-daemon"
       ],
@@ -354,9 +310,7 @@
       "purpose": "Zeroizing in-memory proxy credentials on drop without unsafe first-party code.",
       "license_expression": "Apache-2.0 OR MIT",
       "license_paths": [],
-      "notice_paths": [
-        "THIRD_PARTY_NOTICES"
-      ],
+      "notice_paths": [],
       "ships_in": [
         "numera-core-daemon"
       ],
@@ -370,12 +324,10 @@
       "purpose": "Development-only ephemeral TLS test certificate generation for proxy failure injection.",
       "license_expression": "MIT OR Apache-2.0",
       "license_paths": [],
-      "notice_paths": [
-        "THIRD_PARTY_NOTICES"
-      ],
+      "notice_paths": [],
       "ships_in": [],
-      "source_url": "https://crates.io/crates/rcgen/0.14.10",
-      "revision": "0.14.10"
+      "source_url": "https://crates.io/crates/rcgen/0.14.12",
+      "revision": "0.14.12"
     },
     {
       "id": "ed25519-dalek",
@@ -384,11 +336,9 @@
       "purpose": "Strict Ed25519 signature verification for TUF v1.0.37 update metadata.",
       "license_expression": "BSD-3-Clause",
       "license_paths": [],
-      "notice_paths": [
-        "THIRD_PARTY_NOTICES"
-      ],
+      "notice_paths": [],
       "ships_in": [
-        "numera-core",
+        "Numera-Browser-core-cli",
         "numera-core-daemon"
       ],
       "source_url": "https://crates.io/crates/ed25519-dalek/3.0.0",
@@ -401,11 +351,9 @@
       "purpose": "Pure-Rust native GUI launcher and settings interface (tiny-skia + advanced-shaping RTL, zero WebView).",
       "license_expression": "MIT",
       "license_paths": [],
-      "notice_paths": [
-        "THIRD_PARTY_NOTICES"
-      ],
+      "notice_paths": [],
       "ships_in": [
-        "numera-core-gui"
+        "Numera core Browser"
       ],
       "source_url": "https://crates.io/crates/iced/0.14.0",
       "revision": "0.14.0"
@@ -417,14 +365,12 @@
       "purpose": "Build-time Windows PE icon resource embedding for compiled executables.",
       "license_expression": "MIT",
       "license_paths": [],
-      "notice_paths": [
-        "THIRD_PARTY_NOTICES"
-      ],
+      "notice_paths": [],
       "ships_in": [
-        "numera-core",
+        "Numera-Browser-core-cli",
         "numera-core-daemon",
         "numera-core-engine-host",
-        "numera-core-gui",
+        "Numera core Browser",
         "uninstall"
       ],
       "source_url": "https://crates.io/crates/embed-resource/3.0.12",
@@ -439,9 +385,7 @@
       "license_paths": [
         "LICENSE"
       ],
-      "notice_paths": [
-        "THIRD_PARTY_NOTICES"
-      ],
+      "notice_paths": [],
       "ships_in": [
         "core-cli",
         "core-gui",

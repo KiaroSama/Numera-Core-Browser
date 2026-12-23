@@ -53,6 +53,8 @@ operations! {
     UpdatesPolicySet, "updates.policy.set", UpdatePolicyRequest;
     ThemeSet, "theme.set", ThemeSetRequest;
     DiagnosticsCollect, "diagnostics.collect", EmptyRequest;
+    CacheInspect, "cache.inspect", EmptyRequest;
+    CachePurge, "cache.purge", CachePurgeRequest;
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
@@ -396,4 +398,46 @@ pub enum NetworkPolicy {
 pub enum ProxyBypassPolicy {
     None,
     Allowlisted(Vec<String>),
+}
+
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum CacheCategory {
+    StagedOldPackages,
+    StaleDownloads,
+    TempScratch,
+    OldLogs,
+    OrphanedSnapshots,
+}
+
+impl CacheCategory {
+    pub const ALL: [Self; 5] = [
+        Self::StagedOldPackages,
+        Self::StaleDownloads,
+        Self::TempScratch,
+        Self::OldLogs,
+        Self::OrphanedSnapshots,
+    ];
+
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::StagedOldPackages => "staged_old_packages",
+            Self::StaleDownloads => "stale_downloads",
+            Self::TempScratch => "temp_scratch",
+            Self::OldLogs => "old_logs",
+            Self::OrphanedSnapshots => "orphaned_snapshots",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CachePurgeRequest {
+    #[serde(default)]
+    pub categories: Option<Vec<CacheCategory>>,
+    #[serde(default)]
+    pub dry_run: bool,
 }

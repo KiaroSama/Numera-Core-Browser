@@ -58,7 +58,7 @@ jobs:
         run: cargo run --locked -p xtask -- contracts-check
       - name: Check doctor exit status and JSON stdout
         run: |
-          $doctor = cargo run --locked -p core-cli -- --json doctor
+          $doctor = cargo run --locked -p core-cli --bin Numera-Browser-core-cli -- --json doctor
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $json = [System.Text.Json.JsonDocument]::Parse(($doctor -join "`n"))
           try {
@@ -68,3 +68,151 @@ jobs:
           } finally {
             $json.Dispose()
           }
+
+  coverage:
+    name: Workspace coverage (>85%)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    outputs:
+      uploaded: ${{ steps.upload.outcome }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Read the pinned Rust channel
+        id: rust
+        run: |
+          channel="$(sed -nE 's/^[[:space:]]*channel[[:space:]]*=[[:space:]]*"([0-9]+\.[0-9]+\.[0-9]+)"[[:space:]]*(#.*)?$/\1/p' rust-toolchain.toml)"
+          if [[ "$(printf '%s\n' "$channel" | grep -c .)" -ne 1 ]]; then
+            printf 'rust-toolchain.toml must pin one exact Rust version.\n' >&2
+            exit 1
+          fi
+          printf 'channel=%s\n' "$channel" >> "$GITHUB_OUTPUT"
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        with:
+          toolchain: ${{ steps.rust.outputs.channel }}
+          components: llvm-tools-preview
+      - name: Install Linux GUI build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libxkbcommon-dev
+      - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
+        with:
+          tool: cargo-llvm-cov
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Build engine-host worker binary for lifecycle tests
+        run: cargo build --locked -p core-engine-host --bin numera-core-engine-host
+      - name: Measure coverage and generate badge assets
+        id: measure
+        run: |
+          set -euo pipefail
+          export CARGO_BIN_EXE_numera-core-engine-host="$PWD/target/debug/numera-core-engine-host"
+          cargo llvm-cov --workspace --locked --json --output-path coverage.json
+          pct="$(jq -er '.data[0].totals.lines.percent | tonumber' coverage.json)"
+          pct_fmt="$(printf '%.2f' "$pct")"
+          passed="$(awk -v p="$pct_fmt" 'BEGIN { print (p > 85.00) ? "true" : "false" }')"
+          if [[ "$passed" == "true" ]]; then
+            json_color="brightgreen"
+            svg_color="#16a34a"
+          else
+            json_color="red"
+            svg_color="#dc2626"
+          fi
+          mkdir -p pages/badges
+          jq -n \
+            --arg message "${pct_fmt}%" \
+            --arg color "$json_color" \
+            '{schemaVersion: 1, label: "coverage", message: $message, color: $color}' \
+            > pages/badges/coverage.json
+          cat <<EOF > pages/badges/coverage.svg
+          <svg xmlns="http://www.w3.org/2000/svg" width="118" height="20" role="img" aria-label="coverage: ${pct_fmt}%">
+            <title>coverage: ${pct_fmt}%</title>
+            <g shape-rendering="crispEdges">
+              <rect width="63" height="20" fill="#555"/>
+              <rect x="63" width="55" height="20" fill="${svg_color}"/>
+            </g>
+            <g fill="#fff" text-anchor="middle" font-family="Verdana,Geneva,DejaVu Sans,sans-serif" text-rendering="geometricPrecision" font-size="11">
+              <text x="32.5" y="14">coverage</text>
+              <text x="90.5" y="14">${pct_fmt}%</text>
+            </g>
+          </svg>
+          EOF
+          cat <<EOF > pages/index.html
+          <!doctype html>
+          <html lang="en">
+          <head><meta charset="utf-8"><title>Numera Core Browser Badges</title></head>
+          <body>
+            <h1>Numera Core Browser</h1>
+            <p>Coverage: ${pct_fmt}%</p>
+            <ul>
+              <li><a href="badges/coverage.json">badges/coverage.json</a></li>
+              <li><a href="badges/coverage.svg">badges/coverage.svg</a></li>
+              <li><a href="https://github.com/KiaroSama/Numera-Core-Browser">Repository</a></li>
+            </ul>
+          </body>
+          </html>
+          EOF
+          printf 'percent=%s\npassed=%s\n' "$pct_fmt" "$passed" >> "$GITHUB_OUTPUT"
+      - id: upload
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        if: ${{ !cancelled() && steps.measure.outcome == 'success' }}
+        with:
+          path: pages
+      - name: Enforce >85% line coverage threshold
+        env:
+          COVERAGE_PCT: ${{ steps.measure.outputs.percent }}
+          COVERAGE_PASSED: ${{ steps.measure.outputs.passed }}
+        run: |
+          if [[ "$COVERAGE_PASSED" != "true" ]]; then
+            printf 'Workspace line coverage %s%% is not above 85.00%%.\n' "$COVERAGE_PCT" >&2
+            exit 1
+          fi
+          printf 'Workspace line coverage %s%% passed (>85.00%%).\n' "$COVERAGE_PCT"
+
+  publish-coverage-badge:
+    name: Publish coverage badge to Pages
+    needs: coverage
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && needs.coverage.outputs.uploaded == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy coverage badge to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+
+  ts-e2e-lint:
+    name: Browser E2E TypeScript lint and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: tests/browser-e2e
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: '12.30.1'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+      - name: Install dependencies
+        run: pnpm install --ignore-scripts
+      - name: Run Oxlint
+        run: pnpm run lint
+      - name: Check Oxfmt formatting
+        run: pnpm run format:check
+      - name: Run TypeScript type check
+        run: pnpm run typecheck
+      - name: Build Browser E2E harness
+        run: pnpm run build

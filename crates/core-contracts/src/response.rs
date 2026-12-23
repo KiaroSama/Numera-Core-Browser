@@ -1,4 +1,4 @@
-use crate::{NCB_NAMESPACE, NCB_WIRE_MAJOR};
+use crate::{CacheCategory, NCB_NAMESPACE, NCB_WIRE_MAJOR};
 use core_domain::{
     ErrorCode, OperationId, OperationState, PackageDigest, ProfileId, RequestId, RetryHint,
     SessionId, SessionLifecycle,
@@ -98,6 +98,34 @@ pub struct SessionView {
 pub struct UpdateReport {
     pub available: Vec<PackageDigest>,
     pub blocked: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CacheCategorySummary {
+    pub category: CacheCategory,
+    pub bytes: u64,
+    pub file_count: u64,
+    pub skipped_locked_count: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CacheInspectionReport {
+    pub total_bytes: u64,
+    pub file_count: u64,
+    pub skipped_locked_count: u64,
+    pub categories: Vec<CacheCategorySummary>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CachePurgeReport {
+    pub deleted_files: u64,
+    pub reclaimed_bytes: u64,
+    pub skipped_locked_count: u64,
+    pub dry_run: bool,
+    pub categories: Vec<CacheCategorySummary>,
 }
 
 fn bounded_details<'de, D: serde::Deserializer<'de>>(

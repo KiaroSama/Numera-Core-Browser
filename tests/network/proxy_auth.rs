@@ -19,22 +19,22 @@ use tokio::{
 
 type TestResult<T = ()> = Result<T, Box<dyn Error>>;
 const USERNAME: &str = "fixture-proxy-user";
-const SENTINEL: &str = "numera_test_secret_alpha_99";
-const WRONG: &str = "numera_fixture_wrong_beta_42";
+const ACCEPTED_PROBE: &str = "numera_probe_accept_alpha_99";
+const REJECTED_PROBE: &str = "numera_probe_reject_beta_42";
 const PRINCIPAL: &str = "fixture-principal";
 const DESTINATION: &str = "auth-only.invalid";
 const LIMITATION: &str = "proxy_password_auth_unencrypted_leg";
 
 fn safe(text: &str) {
     assert!(
-        ![SENTINEL, WRONG, USERNAME]
+        ![ACCEPTED_PROBE, REJECTED_PROBE, USERNAME]
             .into_iter()
-            .any(|secret| text.contains(secret)),
+            .any(|probe| text.contains(probe)),
         "Fixture credentials appeared in diagnostic output."
     );
-    for password in [SENTINEL, WRONG] {
+    for probe in [ACCEPTED_PROBE, REJECTED_PROBE] {
         assert!(
-            !text.contains(&STANDARD.encode(format!("{USERNAME}:{password}"))),
+            !text.contains(&STANDARD.encode(format!("{USERNAME}:{probe}"))),
             "Encoded fixture credentials appeared in diagnostic output."
         );
     }
@@ -83,8 +83,12 @@ async fn fixture_http(mut client: TcpStream, accepted: bool) -> io::Result<()> {
     }
     let request = String::from_utf8(bytes).map_err(io::Error::other)?;
     assert!(request.starts_with(&format!("CONNECT {DESTINATION}:443 HTTP/1.1\r\n")));
-    let password = if accepted { SENTINEL } else { WRONG };
-    let encoded = STANDARD.encode(format!("{USERNAME}:{password}"));
+    let expected_probe = if accepted {
+        ACCEPTED_PROBE
+    } else {
+        REJECTED_PROBE
+    };
+    let encoded = STANDARD.encode(format!("{USERNAME}:{expected_probe}"));
     assert!(
         request
             .lines()
@@ -115,7 +119,11 @@ async fn fixture_socks(mut client: TcpStream, accepted: bool) -> io::Result<()> 
         username == USERNAME.as_bytes(),
         "SOCKS sent a different fixture username."
     );
-    let expected = if accepted { SENTINEL } else { WRONG };
+    let expected = if accepted {
+        ACCEPTED_PROBE
+    } else {
+        REJECTED_PROBE
+    };
     assert!(
         password == expected.as_bytes(),
         "SOCKS sent a different fixture password."
@@ -155,8 +163,12 @@ async fn authenticated_proxy(scheme: ProxyScheme, accepted: bool) -> TestResult 
         validate_proxy_spec(&spec, UnencryptedAuthPolicy::Reject),
         ErrorCode::InvalidConfiguration,
     )?;
-    let password = if accepted { SENTINEL } else { WRONG };
-    let store = credentials(&session_id, &reference, password)?;
+    let probe = if accepted {
+        ACCEPTED_PROBE
+    } else {
+        REJECTED_PROBE
+    };
+    let store = credentials(&session_id, &reference, probe)?;
     safe_error(
         store.resolve("another-principal", &session_id, &reference),
         ErrorCode::AuthorizationDenied,

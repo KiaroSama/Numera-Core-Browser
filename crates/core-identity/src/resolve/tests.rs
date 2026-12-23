@@ -1,0 +1,265 @@
+use core_contracts::{
+    CoreError, GeolocationRequest, IdentityRequest, ScreenPositionRequest, ScreenRequest,
+    UserAgentClientHintsRequest,
+};
+use core_domain::{HostPlatform, IdentitySeed};
+
+use super::resolve_identity;
+use super::types::{
+    EffectiveIdentity, EngineCapabilities, GraphicsBackend, GraphicsBackendReport, HostFacts,
+};
+use super::validation::{
+    desktop_touch_pointer_warnings, identity_coherence_warnings, is_software_renderer_name,
+    normalize_font_allowlist, validate_timezone, webgl_coherence_warnings,
+};
+
+fn request(seed: u8) -> IdentityRequest {
+    IdentityRequest {
+        schema_revision: 1,
+        seed: IdentitySeed::from_raw_bytes([seed; 32]),
+        desktop_os_profile: None,
+        language: Some("en-US".into()),
+        timezone: Some("UTC".into()),
+        screen: None,
+        viewport: None,
+        device_pixel_ratio: None,
+        touch: None,
+        pointer: None,
+        hover: None,
+        orientation: None,
+        strict: true,
+        geolocation: None,
+        webrtc_policy: None,
+        font_allowlist: None,
+        canvas_noise: None,
+        audio_noise: None,
+        webgl_vendor: None,
+        webgl_renderer: None,
+        webgl_max_texture_size: None,
+        media_devices_mode: None,
+        speech_voices: None,
+        color_depth: None,
+        screen_avail_offset: None,
+        window_outer: None,
+        window_position: None,
+        hardware_concurrency: None,
+        device_memory_gib: None,
+        max_touch_points: None,
+        ua_client_hints: None,
+    }
+}
+
+fn resolve(request: &IdentityRequest) -> Result<EffectiveIdentity, CoreError> {
+    resolve_identity(
+        request,
+        &EngineCapabilities::chromium_default(),
+        &HostFacts::for_current_host(),
+        &[],
+    )
+}
+
+#[test]
+fn default_engines_do_not_promise_unverified_surfaces() {
+    for caps in [
+        EngineCapabilities::chromium_default(),
+        EngineCapabilities::firefox_default(),
+    ] {
+        for surface in [
+            "geolocation",
+            "webrtc_policy",
+            "font_allowlist",
+            "canvas_noise",
+            "audio_noise",
+            "webgl_override",
+            "media_devices",
+            "speech_voices",
+            "window_geometry",
+            "hardware_override",
+            "ua_client_hints",
+        ] {
+            assert!(!caps.supported_surfaces.contains(surface), "{surface}");
+        }
+    }
+}
+
+#[test]
+fn unset_wave_fields_add_no_json_keys() -> Result<(), Box<dyn std::error::Error>> {
+    let value = serde_json::to_value(resolve(&request(1))?)?;
+    let object = value.as_object().ok_or("not an object")?;
+    for key in [
+        "geolocation",
+        "webrtc_policy",
+        "font_allowlist",
+        "canvas_seed",
+        "audio_seed",
+        "webgl_vendor",
+        "webgl_renderer",
+        "webgl_max_texture_size",
+        "media_devices_mode",
+        "speech_voices",
+        "color_depth",
+        "screen_avail_offset",
+        "window_outer",
+        "window_position",
+        "max_touch_points",
+        "ua_client_hints",
+    ] {
+        assert!(!object.contains_key(key), "{key} leaked");
+    }
+    assert_eq!(object["provenance"].as_object().map(|p| p.len()), Some(11));
+    Ok(())
+}
+
+#[test]
+fn noise_seeds_are_deterministic_and_seed_specific() -> Result<(), CoreError> {
+    let mut a = request(1);
+    a.canvas_noise = Some(true);
+    a.audio_noise = Some(true);
+    let first = resolve(&a)?;
+    assert_eq!(first, resolve(&a)?);
+    assert!(first.canvas_seed.is_some() && first.audio_seed.is_some());
+    let mut b = request(2);
+    b.canvas_noise = Some(true);
+    b.audio_noise = Some(true);
+    let second = resolve(&b)?;
+    assert_ne!(first.canvas_seed, second.canvas_seed);
+    assert_ne!(first.audio_seed, second.audio_seed);
+    a.canvas_noise = Some(false);
+    assert!(resolve(&a)?.canvas_seed.is_none());
+    Ok(())
+}
+
+#[test]
+fn explicit_hardware_overrides_are_honored() -> Result<(), CoreError> {
+    let mut r = request(1);
+    r.hardware_concurrency = Some(6);
+    r.device_memory_gib = Some(2);
+    let identity = resolve(&r)?;
+    assert_eq!(
+        (identity.hardware_concurrency, identity.device_memory_gib),
+        (6, 2)
+    );
+    Ok(())
+}
+
+#[test]
+fn invalid_wave_fields_are_rejected() {
+    fn geo(latitude: f64, longitude: f64, accuracy_meters: f64) -> GeolocationRequest {
+        GeolocationRequest {
+            latitude,
+            longitude,
+            accuracy_meters,
+        }
+    }
+    let cases: [fn(&mut IdentityRequest); 19] = [
+        |r| r.geolocation = Some(geo(f64::NAN, 0.0, 1.0)),
+        |r| r.geolocation = Some(geo(91.0, 0.0, 1.0)),
+        |r| r.geolocation = Some(geo(0.0, 181.0, 1.0)),
+        |r| r.geolocation = Some(geo(0.0, 0.0, 0.0)),
+        |r| r.geolocation = Some(geo(0.0, 0.0, f64::INFINITY)),
+        |r| r.font_allowlist = Some(vec!["Arial,Bold".into()]),
+        |r| r.font_allowlist = Some(vec!["Ar\nial".into()]),
+        |r| r.font_allowlist = Some(vec![String::new()]),
+        |r| r.speech_voices = Some(vec!["a,b".into()]),
+        |r| r.device_memory_gib = Some(3),
+        |r| r.hardware_concurrency = Some(0),
+        |r| r.hardware_concurrency = Some(129),
+        |r| r.webgl_max_texture_size = Some(255),
+        |r| r.webgl_vendor = Some("v\u{7}".into()),
+        |r| r.color_depth = Some(7),
+        |r| r.max_touch_points = Some(33),
+        |r| {
+            r.window_outer = Some(ScreenRequest {
+                width: 100,
+                height: 400,
+            })
+        },
+        |r| r.window_position = Some(ScreenPositionRequest { x: 16385, y: 0 }),
+        |r| {
+            r.ua_client_hints = Some(UserAgentClientHintsRequest {
+                platform: None,
+                platform_version: None,
+                architecture: None,
+                model: None,
+                bitness: Some("16".into()),
+                wow64: None,
+                mobile: None,
+            });
+        },
+    ];
+    for (index, mutate) in cases.iter().enumerate() {
+        let mut r = request(1);
+        mutate(&mut r);
+        assert!(resolve(&r).is_err(), "case {index} was accepted");
+    }
+}
+
+#[test]
+fn timezone_validation_fails_closed() {
+    for valid in ["UTC", "America/New_York", "Etc/GMT+5", "Asia/Tehran"] {
+        assert_eq!(validate_timezone(valid).ok().as_deref(), Some(valid));
+    }
+    for invalid in [
+        "",
+        " UTC",
+        "UTC ",
+        "America/New York",
+        "/UTC",
+        "UTC/",
+        "America//New_York",
+        "utc",
+        "UTC\n",
+        "America/Sao$Paulo",
+    ] {
+        assert!(validate_timezone(invalid).is_err(), "accepted {invalid:?}");
+    }
+    let long_tz = "A".repeat(65);
+    assert!(validate_timezone(&long_tz).is_err());
+}
+
+#[test]
+fn font_allowlist_deduplicates_trims_and_preserves_generics() -> Result<(), CoreError> {
+    let input = vec![
+        " Arial ".to_owned(),
+        "Vazirmatn".to_owned(),
+        "Arial".to_owned(),
+        "sans-serif".to_owned(),
+        " system-ui ".to_owned(),
+    ];
+    let normalized = normalize_font_allowlist(&input)?;
+    assert_eq!(
+        normalized,
+        vec!["Arial", "Vazirmatn", "sans-serif", "system-ui"]
+    );
+    assert!(normalize_font_allowlist(&["   ".to_owned()]).is_err());
+    Ok(())
+}
+
+#[test]
+fn coherence_warnings_flag_software_webgl_and_touch_conflicts() {
+    assert!(is_software_renderer_name("Google SwiftShader"));
+    assert!(is_software_renderer_name("llvmpipe (LLVM 19)"));
+    assert!(!is_software_renderer_name("NVIDIA GeForce RTX 4080"));
+
+    let sw_host = HostFacts {
+        host_platform: HostPlatform::LinuxX8664,
+        default_language: "en-US".into(),
+        default_timezone: "UTC".into(),
+        graphics: GraphicsBackendReport {
+            backend: GraphicsBackend::SwiftShader,
+            vendor: "Google Inc.".into(),
+            renderer: "SwiftShader".into(),
+            hardware_accelerated: false,
+            fallback_reason: Some("no_gpu".into()),
+        },
+    };
+    let mut r = request(1);
+    r.webgl_renderer = Some("ANGLE (NVIDIA GeForce RTX 4080)".into());
+    r.webgl_max_texture_size = Some(32_768);
+    r.touch = Some(true);
+    r.pointer = Some("coarse".into());
+    r.hover = Some(false);
+    assert_eq!(webgl_coherence_warnings(&r, &sw_host).len(), 2);
+    assert_eq!(desktop_touch_pointer_warnings(&r).len(), 1);
+    assert_eq!(identity_coherence_warnings(&r, &sw_host).len(), 3);
+}

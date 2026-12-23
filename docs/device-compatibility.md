@@ -1,6 +1,6 @@
 # Device compatibility
 
-[`devices/catalog-v1.json`](../devices/catalog-v1.json) defines `device-catalog-v1`. Its version tracks presets independently of Chromium releases, Firefox releases, and profile seeds. `numera-core doctor` reports the embedded catalog version and preset count without launching a browser. A listed preset is not evidence that an installed engine supports every feature.
+[`devices/catalog-v1.json`](../devices/catalog-v1.json) defines `device-catalog-v1`. Its version tracks presets independently of Chromium releases, Firefox releases, and profile seeds. `Numera-Browser-core-cli doctor` reports the embedded catalog version and preset count without launching a browser. A listed preset is not evidence that an installed engine supports every feature.
 
 | Mode | Chromium (Blink/V8) | Firefox (Gecko/SpiderMonkey) |
 | --- | --- | --- |

@@ -1,10 +1,12 @@
 # Release acceptance report
 
-Generated: 2026-12-05T00:00:00Z
+Generated: 2026-12-23T00:00:00Z
 Repository: `KiaroSama/Numera-Core-Browser`
 Source matrix: [matrix.json](matrix.json)
 
-The [acceptance matrix](matrix.json) records 16 PASS, 0 BLOCKED, 0 NOT_RUN, and 0 FAIL across 16 requirements for Numera Core Browser. These runs verify the pure-Rust control plane, all 26 NCB-2 daemon operations, dual-engine Chromium and Firefox worker launch with private stdin bootstrap and loopback proxy relay, mobile device simulation, live daemon-wired Ink-Violet GUI and offline CLI Support & Donate surfaces, 4-target 64-bit packaging, adversarial security boundaries, protected Windows Authenticode signing for x64 and arm64, live monotonic Ed25519 TUF v1.0.37 release signing (version 2) on Release v0.3.0, full Linux and Windows source builds of both patched Chromium (158.0.8127.88 Linux, 159.0.8154.34 Windows) and patched Firefox 161.0, 11/11 live dual-engine E2E tests (including `blink_cpp_patches` and `gecko_cpp_patches`), and matched unmodified-versus-Numera benchmarks for both engines.
+The [acceptance matrix](matrix.json) records 16 PASS, 0 BLOCKED, 0 NOT_RUN, and 0 FAIL across 16 requirements for Numera Core Browser. The v0.3.0 baseline verified the pure-Rust control plane, dual-engine Chromium and Firefox worker launch with private stdin bootstrap and loopback proxy relay, mobile device simulation, live daemon-wired Ink-Violet GUI and offline CLI Support & Donate surfaces, 4-target 64-bit packaging, adversarial security boundaries, protected Windows Authenticode signing for x64 and arm64, live monotonic Ed25519 TUF v1.0.37 release signing (version 2) on Release v0.3.0, full Linux and Windows source builds of both patched Chromium (158.0.8127.88 Linux, 159.0.8154.34 Windows) and patched Firefox 161.0, 11/11 live dual-engine E2E tests (including `blink_cpp_patches` and `gecko_cpp_patches`), and matched unmodified-versus-Numera benchmarks for both engines.
+
+For `v0.4.0` (pending signed tag release and exact-SHA CI evidence), the control plane expands NCB-2 from 26 to 28 operations (`cache.inspect` and `cache.purge`), renames the headless CLI binary to `Numera-Browser-core-cli`, adds a synced 33-tool stdio MCP server (`Numera-Browser-core-cli mcp`), redesigns `Numera core Browser` into modular Ink-Violet WCAG 2.2 AA views with Storage & Cache scanning and cleanup, adds lease-safe update activation (`apply_guarded_update`) and WiX `MajorUpgrade`, removes the legacy notices file, and migrates `tests/browser-e2e/` to strict TypeScript checked by `Oxlint` (`@cloudflare/oxlint-config`) and `Oxfmt`.
 
 ## Outcome summary
 

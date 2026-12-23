@@ -56,6 +56,7 @@ pub struct DaemonService {
     pub(crate) firefox_digest: Option<PackageDigest>,
     pub(crate) firefox_bin: Option<PathBuf>,
     pub(crate) proxy_credentials: Arc<core_network::MemoryCredentialStore>,
+    pub(crate) updater_leases: core_updater::PackageLeaseRegistry,
 }
 
 impl DaemonService {
@@ -72,6 +73,7 @@ impl DaemonService {
             firefox_digest: None,
             firefox_bin: None,
             proxy_credentials: Arc::default(),
+            updater_leases: core_updater::PackageLeaseRegistry::default(),
         }
     }
 
@@ -142,6 +144,8 @@ impl DaemonService {
             P::UpdatesRollback(req) => self.handle_updates_rollback(req),
             P::UpdatesPolicySet(req) => self.handle_updates_policy_set(req),
             P::DiagnosticsCollect(_) => self.handle_diagnostics_collect(principal),
+            P::CacheInspect(_) => self.handle_cache_inspect(),
+            P::CachePurge(req) => self.handle_cache_purge(role, req),
             P::ProfileRegister(reg) => {
                 let engine = registration_engine(request.extensions.as_ref())?;
                 let grant = reg.resource_grant.as_str();

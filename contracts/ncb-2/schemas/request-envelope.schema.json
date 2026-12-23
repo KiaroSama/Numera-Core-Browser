@@ -32,6 +32,36 @@
       ],
       "type": "string"
     },
+    "CacheCategory": {
+      "enum": [
+        "staged_old_packages",
+        "stale_downloads",
+        "temp_scratch",
+        "old_logs",
+        "orphaned_snapshots"
+      ],
+      "type": "string"
+    },
+    "CachePurgeRequest": {
+      "additionalProperties": false,
+      "properties": {
+        "categories": {
+          "default": null,
+          "items": {
+            "$ref": "#/$defs/CacheCategory"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "dry_run": {
+          "default": false,
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
     "CapabilityQuery": {
       "additionalProperties": false,
       "properties": {
@@ -664,7 +694,9 @@
         "updates.rollback",
         "updates.policy.set",
         "theme.set",
-        "diagnostics.collect"
+        "diagnostics.collect",
+        "cache.inspect",
+        "cache.purge"
       ],
       "type": "string"
     },
@@ -747,6 +779,12 @@
         },
         {
           "$ref": "#/$defs/EmptyRequest"
+        },
+        {
+          "$ref": "#/$defs/EmptyRequest"
+        },
+        {
+          "$ref": "#/$defs/CachePurgeRequest"
         }
       ]
     },

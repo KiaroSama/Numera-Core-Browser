@@ -5,7 +5,7 @@ use serde::{
     de::{self, DeserializeSeed, EnumAccess, MapAccess, SeqAccess, VariantAccess, Visitor},
 };
 use serde_json::Value;
-use std::{collections::HashSet, fmt};
+use std::{borrow::Cow, collections::HashSet, fmt};
 
 pub(crate) fn invalid(message: &'static str) -> CoreError {
     CoreError::new(ErrorCode::InvalidConfiguration, message)
@@ -23,6 +23,30 @@ pub(crate) fn frame_text(bytes: &[u8]) -> Result<&str, CoreError> {
         ));
     }
     Ok(text)
+}
+
+struct Key<'de>(Cow<'de, str>);
+impl<'de> DeserializeSeed<'de> for KeySeed {
+    type Value = Cow<'de, str>;
+    fn deserialize<D: Deserializer<'de>>(self, d: D) -> Result<Self::Value, D::Error> {
+        d.deserialize_str(self).map(|k| k.0)
+    }
+}
+struct KeySeed;
+impl<'de> Visitor<'de> for KeySeed {
+    type Value = Key<'de>;
+    fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("JSON object key")
+    }
+    fn visit_borrowed_str<E: de::Error>(self, v: &'de str) -> Result<Self::Value, E> {
+        Ok(Key(Cow::Borrowed(v)))
+    }
+    fn visit_str<E: de::Error>(self, v: &str) -> Result<Self::Value, E> {
+        Ok(Key(Cow::Owned(v.to_owned())))
+    }
+    fn visit_string<E: de::Error>(self, v: String) -> Result<Self::Value, E> {
+        Ok(Key(Cow::Owned(v)))
+    }
 }
 
 struct Scan;
@@ -60,8 +84,11 @@ impl<'de> Visitor<'de> for Scan {
         Ok(())
     }
     fn visit_map<A: MapAccess<'de>>(self, mut a: A) -> Result<(), A::Error> {
-        let mut seen = HashSet::new();
-        while let Some(key) = a.next_key::<String>()? {
+        let mut seen: HashSet<Cow<'de, str>> = match a.size_hint() {
+            Some(n) => HashSet::with_capacity(n),
+            None => HashSet::new(),
+        };
+        while let Some(key) = a.next_key_seed(KeySeed)? {
             if !seen.insert(key) {
                 return Err(de::Error::custom("duplicate object key"));
             }

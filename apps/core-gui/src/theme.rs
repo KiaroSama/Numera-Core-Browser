@@ -1,8 +1,13 @@
+//! Ink-Violet theme tokens, WCAG contrast helpers, and iced 0.14 style builders.
+
 use std::collections::BTreeMap;
 
 use core_contracts::CoreError;
 use core_domain::{ChromeThemeMode, ErrorCode};
-use iced::{Color, Theme};
+use iced::{
+    Border, Color, Shadow, Theme,
+    widget::{button, container, rule},
+};
 use serde::Deserialize;
 
 use crate::error;
@@ -36,6 +41,27 @@ pub struct InkVioletPalette {
     pub focus_ring_hex: String,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ButtonVariant {
+    Primary,
+    Secondary,
+    Danger,
+    Ghost,
+    NavActive,
+    NavIdle,
+    PillActive,
+    PillIdle,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BadgeTone {
+    Ok,
+    Warn,
+    Error,
+    Accent,
+    Neutral,
+}
+
 #[derive(Deserialize)]
 struct Tokens {
     schema_version: u32,
@@ -66,11 +92,11 @@ pub fn load_palette(mode: ChromeThemeMode, host_dark: bool) -> Result<InkVioletP
     };
     let color = |name: &str| -> Result<String, CoreError> {
         let key = tokens.semantic.get(name).map_or(name, String::as_str);
-        let color = colors
+        let value = colors
             .get(key)
             .ok_or_else(|| invalid("A required theme color is missing."))?;
-        parse_hex_color(color)?;
-        Ok(color.clone())
+        parse_hex_color(value)?;
+        Ok(value.clone())
     };
     let focus_ring_hex = color("focus-ring")?;
     if tokens.schema_version != 1
@@ -118,6 +144,28 @@ pub fn parse_hex_color(hex: &str) -> Result<Color, CoreError> {
     Ok(Color::from_rgb8(r, g, b))
 }
 
+pub fn color_or(hex: &str, fallback: Color) -> Color {
+    parse_hex_color(hex).unwrap_or(fallback)
+}
+
+pub fn with_alpha(color: Color, alpha: f32) -> Color {
+    Color { a: alpha, ..color }
+}
+
+pub fn primary_button_fg_hex(palette: &InkVioletPalette) -> &'static str {
+    match palette.resolved_mode {
+        ResolvedChromeMode::Dark => "#171826",
+        ResolvedChromeMode::Light => "#FFFFFF",
+    }
+}
+
+pub fn primary_button_bg_hex(palette: &InkVioletPalette) -> &str {
+    match palette.resolved_mode {
+        ResolvedChromeMode::Dark => &palette.accent,
+        ResolvedChromeMode::Light => &palette.accent_strong,
+    }
+}
+
 pub fn contrast_ratio(fg_hex: &str, bg_hex: &str) -> Result<f64, CoreError> {
     let luminance = |[r, g, b]: [u8; 3]| {
         let linear = |channel| {
@@ -151,6 +199,194 @@ pub fn to_iced_theme(palette: &InkVioletPalette) -> Result<Theme, CoreError> {
             danger: parse_hex_color(&palette.state_error)?,
         },
     ))
+}
+
+pub fn button_style(
+    palette: &InkVioletPalette,
+    variant: ButtonVariant,
+    focused: bool,
+) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
+    let page = color_or(&palette.surface_page, Color::BLACK);
+    let panel = color_or(&palette.surface_panel, Color::BLACK);
+    let raised = color_or(&palette.surface_raised, panel);
+    let rail = color_or(&palette.bg_rail, page);
+    let tx1 = color_or(&palette.text_primary, Color::WHITE);
+    let border_subtle = color_or(&palette.border_subtle, tx1);
+    let border_strong = color_or(&palette.border_strong, tx1);
+    let accent = color_or(&palette.accent, tx1);
+    let primary_bg = color_or(primary_button_bg_hex(palette), accent);
+    let primary_fg = color_or(primary_button_fg_hex(palette), Color::WHITE);
+    let danger = color_or(&palette.state_error, Color::from_rgb8(229, 72, 77));
+    let ring = color_or(&palette.focus_ring_hex, accent);
+    let dark = palette.resolved_mode == ResolvedChromeMode::Dark;
+
+    move |_, status| {
+        let hovered = matches!(status, button::Status::Hovered | button::Status::Pressed);
+        let (bg, fg, border_color, border_w, radius) = match variant {
+            ButtonVariant::Primary => {
+                let hover_bg = if dark {
+                    ring
+                } else {
+                    color_or("#4A3AC2", primary_bg)
+                };
+                (
+                    Some(if hovered { hover_bg } else { primary_bg }),
+                    primary_fg,
+                    if focused { ring } else { primary_bg },
+                    if focused { 2.0 } else { 1.0 },
+                    8.0,
+                )
+            }
+            ButtonVariant::Secondary => (
+                Some(if hovered { raised } else { panel }),
+                tx1,
+                if focused { ring } else { border_strong },
+                if focused { 2.0 } else { 1.0 },
+                8.0,
+            ),
+            ButtonVariant::Danger => (
+                Some(if hovered {
+                    with_alpha(danger, 0.22)
+                } else {
+                    with_alpha(danger, 0.12)
+                }),
+                tx1,
+                if focused { ring } else { danger },
+                if focused { 2.0 } else { 1.0 },
+                8.0,
+            ),
+            ButtonVariant::Ghost => (
+                if hovered { Some(raised) } else { None },
+                tx1,
+                if focused { ring } else { Color::TRANSPARENT },
+                if focused { 2.0 } else { 0.0 },
+                6.0,
+            ),
+            ButtonVariant::NavActive => (
+                Some(with_alpha(accent, if dark { 0.20 } else { 0.14 })),
+                tx1,
+                if focused { ring } else { accent },
+                if focused { 2.0 } else { 1.0 },
+                8.0,
+            ),
+            ButtonVariant::NavIdle => (
+                Some(if hovered { raised } else { rail }),
+                tx1,
+                if focused { ring } else { Color::TRANSPARENT },
+                if focused { 2.0 } else { 0.0 },
+                8.0,
+            ),
+            ButtonVariant::PillActive => (
+                Some(primary_bg),
+                primary_fg,
+                if focused { ring } else { primary_bg },
+                if focused { 2.0 } else { 1.0 },
+                18.0,
+            ),
+            ButtonVariant::PillIdle => (
+                Some(if hovered { raised } else { panel }),
+                tx1,
+                if focused { ring } else { border_subtle },
+                if focused { 2.0 } else { 1.0 },
+                18.0,
+            ),
+        };
+        button::Style {
+            background: bg.map(Into::into),
+            text_color: fg,
+            border: Border {
+                color: border_color,
+                width: border_w,
+                radius: radius.into(),
+            },
+            shadow: Shadow::default(),
+            snap: true,
+        }
+    }
+}
+
+pub fn page_style(palette: &InkVioletPalette) -> container::Style {
+    container::Style {
+        background: Some(color_or(&palette.surface_page, Color::BLACK).into()),
+        text_color: Some(color_or(&palette.text_primary, Color::WHITE)),
+        border: Border::default(),
+        shadow: Shadow::default(),
+        snap: true,
+    }
+}
+
+pub fn rail_style(palette: &InkVioletPalette) -> container::Style {
+    container::Style {
+        background: Some(color_or(&palette.bg_rail, Color::BLACK).into()),
+        text_color: Some(color_or(&palette.text_primary, Color::WHITE)),
+        border: Border {
+            color: color_or(&palette.border_subtle, Color::TRANSPARENT),
+            width: 1.0,
+            radius: 0.0.into(),
+        },
+        shadow: Shadow::default(),
+        snap: true,
+    }
+}
+
+pub fn card_style(palette: &InkVioletPalette) -> container::Style {
+    container::Style {
+        background: Some(color_or(&palette.surface_panel, Color::BLACK).into()),
+        text_color: Some(color_or(&palette.text_primary, Color::WHITE)),
+        border: Border {
+            color: color_or(&palette.border_subtle, Color::TRANSPARENT),
+            width: 1.0,
+            radius: 12.0.into(),
+        },
+        shadow: Shadow::default(),
+        snap: true,
+    }
+}
+
+pub fn raised_style(palette: &InkVioletPalette) -> container::Style {
+    container::Style {
+        background: Some(color_or(&palette.surface_raised, Color::BLACK).into()),
+        text_color: Some(color_or(&palette.text_primary, Color::WHITE)),
+        border: Border {
+            color: color_or(&palette.border_strong, Color::TRANSPARENT),
+            width: 1.0,
+            radius: 8.0.into(),
+        },
+        shadow: Shadow::default(),
+        snap: true,
+    }
+}
+
+pub fn badge_style(palette: &InkVioletPalette, tone: BadgeTone) -> container::Style {
+    let dark = palette.resolved_mode == ResolvedChromeMode::Dark;
+    let tint = match tone {
+        BadgeTone::Ok => color_or(&palette.state_ok, Color::from_rgb8(79, 224, 176)),
+        BadgeTone::Warn => color_or(&palette.state_warn, Color::from_rgb8(242, 184, 75)),
+        BadgeTone::Error => color_or(&palette.state_error, Color::from_rgb8(255, 107, 122)),
+        BadgeTone::Accent => color_or(&palette.accent, Color::from_rgb8(139, 124, 255)),
+        BadgeTone::Neutral => color_or(&palette.border_strong, Color::from_rgb8(120, 126, 145)),
+    };
+    let bg_alpha = if dark { 0.16 } else { 0.14 };
+    container::Style {
+        background: Some(with_alpha(tint, bg_alpha).into()),
+        text_color: Some(color_or(&palette.text_primary, Color::WHITE)),
+        border: Border {
+            color: with_alpha(tint, 0.55),
+            width: 1.0,
+            radius: 12.0.into(),
+        },
+        shadow: Shadow::default(),
+        snap: true,
+    }
+}
+
+pub fn rule_style(palette: &InkVioletPalette) -> rule::Style {
+    rule::Style {
+        color: color_or(&palette.border_subtle, Color::from_rgb8(60, 66, 80)),
+        radius: 0.0.into(),
+        fill_mode: rule::FillMode::Full,
+        snap: true,
+    }
 }
 
 fn invalid(message: &str) -> CoreError {

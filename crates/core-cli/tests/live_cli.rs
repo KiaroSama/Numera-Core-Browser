@@ -4,7 +4,7 @@ use std::process::{Command, Stdio};
 use serde_json::Value;
 
 fn cli(log_dir: &Path) -> Command {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_numera-core"));
+    let mut command = Command::new(env!("CARGO_BIN_EXE_Numera-Browser-core-cli"));
     command
         .args(["--log-dir"])
         .arg(log_dir)

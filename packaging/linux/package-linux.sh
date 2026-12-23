@@ -4,7 +4,7 @@ set -euo pipefail
 repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd -P)
 bin_dir="$repo/bin"
 out_dir="$repo/build-work/linux-packaging"
-version=0.3.0
+version=0.4.0
 arch=x86_64
 while (( $# )); do
     if (( $# < 2 )); then printf 'Missing value for %s\n' "$1" >&2; exit 2; fi
@@ -24,11 +24,12 @@ fi
 case "$arch" in
     x86_64) deb_arch=amd64 ;;
     aarch64) deb_arch=arm64 ;;
-    *) printf 'Expected --arch x86_64 or aarch64.
-' >&2; exit 2 ;;
+    *) printf 'Expected --arch x86_64 or aarch64.\n' >&2; exit 2 ;;
 esac
-headless=(numera-core numera-core-daemon numera-core-engine-host)
-for binary in "${headless[@]}" numera-core-gui; do
+headless=(Numera-Browser-core-cli numera-core-daemon numera-core-engine-host)
+gui_src="numera-core-gui"
+gui_dest="Numera core Browser"
+for binary in "${headless[@]}" "$gui_src"; do
     if [[ ! -f "$bin_dir/$binary" || ! -x "$bin_dir/$binary" ]]; then
         printf 'Missing executable: %s\n' "$bin_dir/$binary" >&2
         exit 1
@@ -42,23 +43,23 @@ trap 'rm -rf -- "$work"' EXIT
 assets="$repo/assets/branding"
 mkdir -- "$work/cli" "$work/results"
 for binary in "${headless[@]}"; do install -m 0755 -- "$bin_dir/$binary" "$work/cli/"; done
-install -m 0644 -- "$repo/LICENSE" "$repo/THIRD_PARTY_NOTICES" "$work/cli/"
-cli="numera-core-cli-linux-${arch}.tar.gz"
-tar -czf "$work/results/$cli" -C "$work/cli" -- "${headless[@]}" LICENSE THIRD_PARTY_NOTICES
+install -m 0644 -- "$repo/LICENSE" "$work/cli/"
+cli="Numera-Browser-core-cli-linux-${arch}.tar.gz"
+tar -czf "$work/results/$cli" -C "$work/cli" -- "${headless[@]}" LICENSE
 artifacts=("$cli")
 
 install_desktop_tree() {
     local dest=$1 size binary
-    for binary in "${headless[@]}" numera-core-gui; do
+    for binary in "${headless[@]}"; do
         install -Dm 0755 -- "$bin_dir/$binary" "$dest/usr/bin/$binary"
     done
+    install -Dm 0755 -- "$bin_dir/$gui_src" "$dest/usr/bin/$gui_dest"
     install -Dm 0644 -- "$repo/packaging/linux/numera-core.desktop" "$dest/usr/share/applications/numera-core.desktop"
     for size in 256 512; do
         install -Dm 0644 -- "$assets/numera-core-$size.png" "$dest/usr/share/icons/hicolor/${size}x${size}/apps/numera-core.png"
     done
     install -Dm 0644 -- "$assets/logo.svg" "$dest/usr/share/icons/hicolor/scalable/apps/numera-core.svg"
     install -Dm 0644 -- "$repo/LICENSE" "$dest/usr/share/doc/numera-core/LICENSE"
-    install -Dm 0644 -- "$repo/THIRD_PARTY_NOTICES" "$dest/usr/share/doc/numera-core/THIRD_PARTY_NOTICES"
 }
 
 deb_status=tool_unavailable
@@ -80,7 +81,7 @@ if command -v appimagetool >/dev/null; then
     ln -s -- usr/share/applications/numera-core.desktop "$appdir/numera-core.desktop"
     ln -s -- usr/share/icons/hicolor/256x256/apps/numera-core.png "$appdir/numera-core.png"
     ln -s -- numera-core.png "$appdir/.DirIcon"
-    printf '%s\n' '#!/usr/bin/env bash' 'set -euo pipefail' 'here=$(cd -- "$(dirname -- "$0")" && pwd -P)' 'export PATH="$here/usr/bin:$PATH"' 'exec "$here/usr/bin/numera-core-gui" "$@"' > "$appdir/AppRun"
+    printf '%s\n' '#!/usr/bin/env bash' 'set -euo pipefail' 'here=$(cd -- "$(dirname -- "$0")" && pwd -P)' 'export PATH="$here/usr/bin:$PATH"' 'exec "$here/usr/bin/Numera core Browser" "$@"' > "$appdir/AppRun"
     chmod 0755 -- "$appdir/AppRun"
     appimage="NumeraCoreBrowser-${version}-${arch}.AppImage"
     ARCH="$arch" appimagetool "$appdir" "$work/results/$appimage"

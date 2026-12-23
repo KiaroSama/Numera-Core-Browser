@@ -1,6 +1,6 @@
 # NCB-2 protocol
 
-NCB-2 uses namespace `numera.core`, wire major `2`, and initial schema revision `1`. Its contract distribution is `numera-core-contracts-v2`. The Manager (Numera Browser), standalone CLI, and GUI launcher use the same contract. NCB-1 and the Manager's older SDK protocol are separate contracts.
+NCB-2 uses namespace `numera.core`, wire major `2`, and initial schema revision `1`. Its contract distribution is `numera-core-contracts-v2`. The Manager (Numera Browser), standalone CLI/MCP (`Numera-Browser-core-cli`, including `mcp` stdio), and desktop GUI (`Numera core Browser`) use the same 28-operation contract. NCB-1 and the Manager's older SDK protocol are separate contracts.
 
 ## Transport and framing
 
@@ -85,6 +85,8 @@ Every row assumes an authenticated local connection. A grant for one operation o
 | `updates.policy.set` | `UpdatePolicy` returns the stored policy revision. | Package administrator |
 | `theme.set` | Session or launcher target and `ChromeTheme` return the effective theme report. | Matching UI/session |
 | `diagnostics.collect` | `SanitizedDiagnosticRequest` returns a scoped artifact handle. | Explicit diagnostic |
+| `cache.inspect` | `EmptyRequest` returns `CacheInspectionReport` with exact reclaimable bytes, file counts, and locked skips across allowlisted cache categories. | Authenticated client |
+| `cache.purge` | `CachePurgeRequest` (`categories`, `dry_run`) returns `CachePurgeReport` after lease-safe cleanup (active profiles and leased packages stay untouched). | Admin for non-dry-run |
 
 `ProfileRegistration` binds `profile_id`, engine family, `IdentityRequest`, and `ResourceGrantRef`. `ProfileView` reports the technical binding, identity revision, and compatible package and data formats. Core does not duplicate Manager groups, workflow records, or the Manager credential vault. Both managed and standalone profiles use the same technical registration operation after authorization.
 

@@ -23,12 +23,12 @@ reviews:
         Keep both positive and negative examples and reject fixtures containing real profile data or credentials.
     - path: '**/Cargo.toml'
       instructions: |
-        Check new or changed dependencies against `licenses/inventory.json`, `Cargo.lock`, and the third-party notices.
+        Check new or changed dependencies against `licenses/inventory.json` and `Cargo.lock`.
         Flag incompatible or unknown terms, unnecessary features, and dependencies from unreviewed sources.
     - path: 'licenses/**'
       instructions: |
         Check license identifiers, source provenance, and redistribution terms against the actual locked dependency or vendored revision.
-        Require notices for bundled code and assets. Do not treat a missing or unreviewed license as approved.
+        Do not treat a missing or unreviewed license as approved.
     - path: '.github/workflows/**'
       instructions: |
         Require full-SHA action pins, least-privilege tokens, and failure propagation. Flag any push skip or cancellation for CI or Gitleaks.

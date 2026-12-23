@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
 Name=Numera Core Browser
-Exec=numera-core-gui
+Exec="Numera core Browser"
 Icon=numera-core
 Terminal=false
 Categories=Network;WebBrowser;
