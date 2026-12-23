@@ -8,6 +8,7 @@
 /AGENTS.md
 /.agents/
 /.claude/
+/.opencode/
 /.kiro/
 /.codex/
 /.cursor/
@@ -69,6 +70,8 @@ desktop.ini
 # Project-specific
 /build-work/
 /.signing/
+/tests/browser-e2e/dist/
+/tests/browser-e2e/node_modules/
 
 # Hook Maker: local/private files (auto-managed)
 /.env

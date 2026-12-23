@@ -1,9 +1,11 @@
 import { once } from 'node:events';
-import { createServer, request } from 'node:http';
+import { createServer, request, type IncomingMessage, type Server } from 'node:http';
 import { connect } from 'node:net';
+import type { Duplex } from 'node:stream';
 
 const host = '127.0.0.1';
 export const attachment = 'Numera fixture download\n';
+
 const main = `<!doctype html><meta charset="utf-8"><title>Numera E2E fixture</title>
 <h1>Numera E2E fixture</h1>
 <form><label>Message <input name="message"></label><button>Submit</button></form>
@@ -13,6 +15,7 @@ const main = `<!doctype html><meta charset="utf-8"><title>Numera E2E fixture</ti
   event.preventDefault();
   document.querySelector('#submitted').textContent = new FormData(event.target).get('message');
 };</script>`;
+
 const fingerprint = `<!doctype html><meta charset="utf-8"><title>Fixture fingerprint</title>
 <pre id="probe-json"></pre><script type="module">
 async function optionalProbe(read) {
@@ -86,99 +89,186 @@ document.querySelector('#probe-json').textContent = JSON.stringify({
   mediaDevicesCount, speechVoicesCount,
 });</script>`;
 
-async function listen(server) {
-  server.listen(0, host);
-  await once(server, 'listening');
-  return server.address().port;
+export interface ProxyCounts {
+  readonly proxyHits: number;
+  readonly tunneledPageHits: number;
+  readonly directHits: number;
 }
 
-function close(server) {
-  return new Promise((resolve) => {
-    server.close(resolve);
+export interface Fixtures {
+  readonly origin: string;
+  readonly proxy: string;
+  mainVisits: () => number;
+  proxyCounts: () => ProxyCounts;
+  close: () => Promise<void>;
+}
+
+async function listen(server: Server): Promise<number> {
+  server.listen(0, host);
+  await once(server, 'listening');
+  const address = server.address();
+  if (address === null || typeof address === 'string') {
+    throw new Error('Expected fixture server to bind to a TCP loopback port.');
+  }
+  return address.port;
+}
+
+function close(server: Server): Promise<void> {
+  return new Promise<void>((resolve) => {
+    server.close(() => {
+      resolve();
+    });
     server.closeAllConnections();
   });
 }
 
-export async function startFixtures() {
+function parseLoopbackPath(rawUrl: string | undefined): string | null {
+  if (!rawUrl || !rawUrl.startsWith('/')) {
+    return null;
+  }
+  try {
+    const parsed = new URL(rawUrl, `http://${host}`);
+    return `${parsed.pathname}${parsed.search}`;
+  } catch {
+    return null;
+  }
+}
+
+export async function startFixtures(): Promise<Fixtures> {
   let visits = 0;
   let directHits = 0;
   let proxyHits = 0;
   let tunneledPageHits = 0;
-  const tunnelPorts = new Set();
-  const server = createServer((req, res) => {
+  const tunnelPorts = new Set<number>();
+
+  // Loopback-only HTTP server (127.0.0.1) so browsers can exercise HTTP proxy routing
+  // without self-signed TLS certificate warnings during local E2E runs.
+  const server = createServer((req: IncomingMessage, res) => {
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
-    switch (req.url) {
-      case '/': visits += 1; res.end(main); break;
-      case '/frame': res.end('<p>Fixture frame</p><iframe title="Inner fixture" src="/frame?inner"></iframe>'); break;
-      case '/frame?inner': res.end('<p id="inner">Nested fixture frame</p>'); break;
+    switch (parseLoopbackPath(req.url)) {
+      case '/':
+        visits += 1;
+        res.end(main);
+        break;
+      case '/frame':
+        res.end('<p>Fixture frame</p><iframe title="Inner fixture" src="/frame?inner"></iframe>');
+        break;
+      case '/frame?inner':
+        res.end('<p id="inner">Nested fixture frame</p>');
+        break;
       case '/download':
         res.setHeader('Content-Type', 'application/octet-stream');
         res.setHeader('Content-Disposition', 'attachment; filename="numera-fixture.txt"');
         res.end(attachment);
         break;
-      case '/fingerprint': res.end(fingerprint); break;
-      case '/proxy':
-        if (tunnelPorts.has(req.socket.remotePort)) tunneledPageHits += 1;
-        else if (req.headers['x-numera-fixture-proxy'] !== 'yes') directHits += 1;
+      case '/fingerprint':
+        res.end(fingerprint);
+        break;
+      case '/proxy': {
+        const remotePort = req.socket.remotePort;
+        if (remotePort !== undefined && tunnelPorts.has(remotePort)) {
+          tunneledPageHits += 1;
+        } else if (req.headers['x-numera-fixture-proxy'] !== 'yes') {
+          directHits += 1;
+        }
         res.end('Numera proxy fixture');
         break;
-      default: res.writeHead(404).end();
+      }
+      default:
+        res.writeHead(404).end();
     }
   });
+
   const port = await listen(server);
   const authority = `${host}:${port}`;
-  const tunnels = new Set();
-  const proxy = createServer((req, res) => {
-    if (req.method !== 'GET' || req.url !== `http://${authority}/proxy`) {
+  const proxyTargetUrl = `http://${authority}/proxy`;
+  const tunnels = new Set<Duplex>();
+
+  // Loopback-only HTTP forward proxy accepting solely the local /proxy fixture endpoint.
+  const proxy = createServer((req: IncomingMessage, res) => {
+    if (req.method !== 'GET' || req.url !== proxyTargetUrl) {
       res.writeHead(403).end();
       return;
     }
     proxyHits += 1;
-    const upstream = request(`http://${authority}/proxy`, {
-      headers: { 'x-numera-fixture-proxy': 'yes' }, timeout: 5000,
-    }, (answer) => {
-      res.writeHead(answer.statusCode, answer.headers);
-      answer.pipe(res);
+    const upstream = request(
+      proxyTargetUrl,
+      {
+        headers: { 'x-numera-fixture-proxy': 'yes' },
+        timeout: 5000,
+      },
+      (answer) => {
+        res.writeHead(answer.statusCode ?? 502, answer.headers);
+        answer.pipe(res);
+      },
+    );
+    upstream.on('timeout', () => {
+      upstream.destroy();
     });
-    upstream.on('timeout', () => upstream.destroy());
-    upstream.on('error', () => res.writeHead(502).end());
+    upstream.on('error', () => {
+      if (!res.headersSent) {
+        res.writeHead(502);
+      }
+      res.end();
+    });
     upstream.end();
   });
+
   proxy.on('connect', (req, downstream, head) => {
-    downstream.on('error', () => downstream.destroy());
+    downstream.on('error', () => {
+      downstream.destroy();
+    });
     if (req.url !== authority) {
       downstream.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
       return;
     }
     const upstream = connect(port, host);
     tunnels.add(downstream);
-    downstream.once('close', () => { tunnels.delete(downstream); upstream.destroy(); });
-    let tunnelPort;
-    upstream.once('close', () => { tunnelPorts.delete(tunnelPort); downstream.destroy(); });
-    upstream.once('error', () => downstream.destroy());
+    downstream.once('close', () => {
+      tunnels.delete(downstream);
+      upstream.destroy();
+    });
+    let tunnelPort: number | undefined;
+    upstream.once('close', () => {
+      if (tunnelPort !== undefined) {
+        tunnelPorts.delete(tunnelPort);
+      }
+      downstream.destroy();
+    });
+    upstream.once('error', () => {
+      downstream.destroy();
+    });
     upstream.once('connect', () => {
       tunnelPort = upstream.localPort;
-      tunnelPorts.add(tunnelPort);
+      if (tunnelPort !== undefined) {
+        tunnelPorts.add(tunnelPort);
+      }
       downstream.write('HTTP/1.1 200 Connection Established\r\n\r\n');
-      if (head.length) upstream.write(head);
+      if (head.length > 0) {
+        upstream.write(head);
+      }
       downstream.pipe(upstream).pipe(downstream);
     });
   });
-  let proxyPort;
+
+  let proxyPort: number;
   try {
     proxyPort = await listen(proxy);
   } catch (error) {
     await close(server);
     throw error;
   }
+
   return {
     origin: `http://${authority}`,
     proxy: `http://${host}:${proxyPort}`,
     mainVisits: () => visits,
     proxyCounts: () => ({ proxyHits, tunneledPageHits, directHits }),
     close: async () => {
-      for (const tunnel of tunnels) tunnel.destroy();
+      for (const tunnel of tunnels) {
+        tunnel.destroy();
+      }
       await Promise.all([close(proxy), close(server)]);
     },
   };

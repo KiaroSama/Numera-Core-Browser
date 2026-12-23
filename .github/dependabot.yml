@@ -24,3 +24,15 @@ updates:
     groups:
       github-actions:
         patterns: ['*']
+
+  - package-ecosystem: npm
+    directory: /tests/browser-e2e
+    target-branch: main
+    schedule:
+      interval: daily
+    open-pull-requests-limit: 10
+    commit-message:
+      prefix: chore(deps)
+    groups:
+      browser-e2e-npm:
+        patterns: ['*']

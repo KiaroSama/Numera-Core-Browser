@@ -49,6 +49,10 @@ name = "manager_core"
 path = "../../tests/integration/manager_core.rs"
 
 [[test]]
+name = "cli_mcp_gui_parity"
+path = "../../tests/integration/cli_mcp_gui_parity.rs"
+
+[[test]]
 name = "identity_consistency"
 path = "../../tests/identity/consistency.rs"
 

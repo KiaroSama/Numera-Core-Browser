@@ -1,3 +1,5 @@
+//! Live NCB-2 daemon command dispatch shared by CLI and MCP surfaces.
+
 use std::fmt;
 use std::fs::File;
 use std::io::Read;
@@ -7,11 +9,11 @@ use std::str::FromStr;
 
 use core_client::{CoreClient, CredentialRef, LocalEndpoint, call_blocking};
 use core_contracts::{
-    EmptyRequest, EventsSubscribeRequest, MAX_FRAME_BYTES, NCB_NAMESPACE, NCB_SCHEMA_REVISION,
-    NCB_WIRE_MAJOR, OperationPayload, OperationRequest, PackageRequest, ProfileRequest,
-    ProfileSnapshotRequest, RequestEnvelope, SessionAttachRequest, SessionFilter,
-    SessionLaunchRequest, SessionRequest, SessionStopRequest, SessionView, ThemeSetRequest,
-    UpdatePolicyRequest, UpdateSelection,
+    CacheCategory, CachePurgeRequest, EmptyRequest, EventsSubscribeRequest, MAX_FRAME_BYTES,
+    NCB_NAMESPACE, NCB_SCHEMA_REVISION, NCB_WIRE_MAJOR, OperationPayload, OperationRequest,
+    PackageRequest, ProfileRequest, ProfileSnapshotRequest, RequestEnvelope, SessionAttachRequest,
+    SessionFilter, SessionLaunchRequest, SessionRequest, SessionStopRequest, SessionView,
+    ThemeSetRequest, UpdatePolicyRequest, UpdateSelection,
 };
 use core_domain::{
     ChromeTheme, ChromeThemeMode, ConfigDigest, EngineFamily, ErrorCode, OperationId, ProfileId,
@@ -20,9 +22,10 @@ use core_domain::{
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
-use super::{
-    AttachMode, AutoStable, Automation, Command, Component, Daemon, Diagnostics, Engines, Events,
-    Launch, Operation, Profile, Session, StopPolicy, Theme, ThemeMode, Updates, UpdatesPolicy,
+use super::types::{
+    AttachMode, AutoStable, Automation, Cache, Command, Component, Daemon, Diagnostics, Engines,
+    Events, Launch, Operation, Profile, Session, StopPolicy, Theme, ThemeMode, Updates,
+    UpdatesPolicy,
 };
 use crate::output::{
     EXIT_AUTH_ERROR, EXIT_CANCELLED, EXIT_INVALID_INPUT, EXIT_RECONCILE_REQUIRED,
@@ -34,7 +37,13 @@ const RPC_DEADLINE_MS: u32 = 30_000;
 const THEME_REVISION: &str = "1.0.0";
 
 #[derive(Clone)]
-pub(super) struct AuthToken(String);
+pub(crate) struct AuthToken(String);
+
+impl AuthToken {
+    pub(crate) fn into_inner(self) -> String {
+        self.0
+    }
+}
 
 impl From<String> for AuthToken {
     fn from(value: String) -> Self {
@@ -48,20 +57,21 @@ impl fmt::Debug for AuthToken {
     }
 }
 
-pub(super) struct Failure {
-    pub(super) code: ErrorCode,
-    pub(super) message: &'static str,
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Failure {
+    pub(crate) code: ErrorCode,
+    pub(crate) message: &'static str,
 }
 
 impl Failure {
-    fn invalid(message: &'static str) -> Self {
+    pub(crate) fn invalid(message: &'static str) -> Self {
         Self {
             code: ErrorCode::InvalidConfiguration,
             message,
         }
     }
 
-    fn unavailable(message: &'static str) -> Self {
+    pub(crate) fn unavailable(message: &'static str) -> Self {
         Self {
             code: ErrorCode::UnsupportedCapability,
             message,
@@ -81,7 +91,7 @@ impl Failure {
     }
 }
 
-pub(super) const fn exit_code(code: ErrorCode) -> u8 {
+pub(crate) const fn exit_code(code: ErrorCode) -> u8 {
     match code {
         ErrorCode::InvalidConfiguration | ErrorCode::IncompatibleProfileData => EXIT_INVALID_INPUT,
         ErrorCode::ProtocolMismatch
@@ -104,7 +114,7 @@ pub(super) const fn exit_code(code: ErrorCode) -> u8 {
     }
 }
 
-pub(super) fn dispatch(
+pub(crate) fn dispatch(
     command: Command,
     endpoint: Option<String>,
     auth_token: Option<AuthToken>,
@@ -114,20 +124,12 @@ pub(super) fn dispatch(
             "The requested command is not available in this build.",
         ));
     }
-    let (Some(endpoint), Some(AuthToken(token))) = (endpoint, auth_token) else {
-        return Err(Failure::unavailable(
-            "Configure a local daemon endpoint and credential first.",
-        ));
-    };
-    if endpoint.is_empty() {
-        return Err(Failure::unavailable(
-            "Configure a local daemon endpoint and credential first.",
-        ));
-    }
-    let credential = CredentialRef::new(token).map_err(|error| Failure::remote(error.code))?;
-    let endpoint = LocalEndpoint::new(endpoint);
+    let (endpoint, credential) = connect_params(endpoint, auth_token.map(AuthToken::into_inner))?;
     if let Command::Daemon(Daemon::Start { db, profile_root }) = command {
         return start(&db, profile_root.as_deref(), &endpoint, &credential);
+    }
+    if let Command::Daemon(Daemon::Run { data_root }) = command {
+        return run_daemon(&data_root, &endpoint, &credential);
     }
     let mut result = if matches!(command, Command::Hello | Command::Daemon(Daemon::Status)) {
         if tokio::runtime::Handle::try_current().is_ok() {
@@ -157,12 +159,46 @@ pub(super) fn dispatch(
     Ok(result)
 }
 
+/// Call a pre-built NCB-2 payload directly (reused by MCP dispatch).
+pub(crate) fn call_payload(
+    endpoint: Option<&str>,
+    auth_token: Option<&str>,
+    payload: OperationPayload,
+) -> Result<Value, Failure> {
+    let (endpoint, credential) = connect_params(
+        endpoint.map(ToOwned::to_owned),
+        auth_token.map(ToOwned::to_owned),
+    )?;
+    let mut result = call(&endpoint, &credential, payload)?;
+    redact_credential(&mut result, credential.token());
+    Ok(result)
+}
+
+fn connect_params(
+    endpoint: Option<String>,
+    auth_token: Option<String>,
+) -> Result<(LocalEndpoint, CredentialRef), Failure> {
+    let (Some(endpoint), Some(token)) = (endpoint, auth_token) else {
+        return Err(Failure::unavailable(
+            "Configure a local daemon endpoint and credential first.",
+        ));
+    };
+    if endpoint.is_empty() {
+        return Err(Failure::unavailable(
+            "Configure a local daemon endpoint and credential first.",
+        ));
+    }
+    let credential = CredentialRef::new(token).map_err(|error| Failure::remote(error.code))?;
+    Ok((LocalEndpoint::new(endpoint), credential))
+}
+
 fn supported(command: &Command) -> bool {
     matches!(
         command,
-        Command::Daemon(Daemon::Start { .. } | Daemon::Status)
+        Command::Daemon(Daemon::Start { .. } | Daemon::Status | Daemon::Run { .. })
             | Command::Hello
             | Command::Capabilities { .. }
+            | Command::Cache(_)
             | Command::Engines(_)
             | Command::Profile(_)
             | Command::Events(_)
@@ -183,6 +219,15 @@ fn payload(
 ) -> Result<OperationPayload, Failure> {
     let payload = match command {
         Command::Capabilities { query } => OperationPayload::CapabilitiesGet(read_input(&query)?),
+        Command::Cache(Cache::Inspect) => OperationPayload::CacheInspect(EmptyRequest {}),
+        Command::Cache(Cache::Purge { category, dry_run }) => {
+            let categories = (!category.is_empty())
+                .then(|| category.into_iter().map(CacheCategory::from).collect());
+            OperationPayload::CachePurge(CachePurgeRequest {
+                categories,
+                dry_run,
+            })
+        }
         Command::Engines(Engines::List) => OperationPayload::EnginesList(EmptyRequest {}),
         Command::Engines(Engines::Verify { package_digest }) => {
             OperationPayload::EnginesVerify(PackageRequest {
@@ -427,12 +472,12 @@ fn read_input<T: DeserializeOwned>(path: &Path) -> Result<T, Failure> {
         .map_err(|_| Failure::invalid("The JSON input does not match the operation contract."))
 }
 
-fn start(
+fn build_daemon_command(
     db: &Path,
-    profile_root: Option<&Path>,
+    profile_root: &Path,
     endpoint: &LocalEndpoint,
     credential: &CredentialRef,
-) -> Result<Value, Failure> {
+) -> Result<Process, Failure> {
     let executable = std::env::current_exe()
         .map_err(|_| Failure::unavailable("Could not locate the daemon executable."))?;
     let daemon = executable.with_file_name(format!(
@@ -444,31 +489,75 @@ fn start(
             "The sibling numera-core-daemon executable is unavailable.",
         ));
     }
-    let default_root = db
-        .parent()
-        .unwrap_or_else(|| Path::new(""))
-        .join("profiles");
-    let child = Process::new(daemon)
+    let mut command = Process::new(daemon);
+    command
         .arg("--db")
         .arg(db)
         .arg("--endpoint")
         .arg(endpoint.as_str())
         .arg("--profile-root")
-        .arg(profile_root.unwrap_or(&default_root))
+        .arg(profile_root)
         .args(["--auth-token-env", AUTH_ENV])
         .env(AUTH_ENV, credential.token())
         .stdin(Stdio::null())
         .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(|_| Failure {
-            code: ErrorCode::LaunchFailed,
-            message: "Could not start the sibling daemon executable.",
-        })?;
+        .stderr(Stdio::null());
+    Ok(command)
+}
+
+fn start(
+    db: &Path,
+    profile_root: Option<&Path>,
+    endpoint: &LocalEndpoint,
+    credential: &CredentialRef,
+) -> Result<Value, Failure> {
+    let default_root = db
+        .parent()
+        .unwrap_or_else(|| Path::new(""))
+        .join("profiles");
+    let child = build_daemon_command(
+        db,
+        profile_root.unwrap_or(&default_root),
+        endpoint,
+        credential,
+    )?
+    .spawn()
+    .map_err(|_| Failure {
+        code: ErrorCode::LaunchFailed,
+        message: "Could not start the sibling daemon executable.",
+    })?;
     Ok(json!({ "spawned": true, "pid": child.id(), "readiness_checked": false }))
 }
 
-fn redact_credential(value: &mut Value, token: &str) {
+fn run_daemon(
+    data_root: &Path,
+    endpoint: &LocalEndpoint,
+    credential: &CredentialRef,
+) -> Result<Value, Failure> {
+    if !data_root.is_absolute() {
+        return Err(Failure::invalid("--data-root must be an absolute path."));
+    }
+    let db = data_root.join("numera-core.db");
+    let profile_root = data_root.join("profiles");
+    let status = build_daemon_command(&db, &profile_root, endpoint, credential)?
+        .status()
+        .map_err(|_| Failure {
+            code: ErrorCode::LaunchFailed,
+            message: "Could not run the sibling daemon executable.",
+        })?;
+    if !status.success() {
+        return Err(Failure {
+            code: ErrorCode::LaunchFailed,
+            message: "The sibling daemon exited with a failure status.",
+        });
+    }
+    Ok(json!({ "exited": true, "exit_code": status.code() }))
+}
+
+pub(crate) fn redact_credential(value: &mut Value, token: &str) {
+    if token.is_empty() {
+        return;
+    }
     match value {
         Value::String(text) => *text = text.replace(token, "[REDACTED]"),
         Value::Array(items) => items

@@ -5,7 +5,7 @@ name: Release Acceptance
     inputs:
       version:
         type: string
-        default: "0.3.0"
+        default: "0.4.0"
       metadata_version:
         type: string
         default: ""
@@ -53,7 +53,7 @@ jobs:
           toolchain: ${{ steps.rust.outputs.channel }}-${{ matrix.rust_host }}
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          save-if: false
+          lookup-only: true
       - name: Resolve package version
         id: version
         env:
@@ -72,7 +72,7 @@ jobs:
           RUSTUP_TOOLCHAIN: ${{ steps.rust.outputs.channel }}-${{ matrix.rust_host }}
         run: |
           if ((rustc -vV) -cnotcontains "host: ${{ matrix.rust_host }}") { throw "Unexpected Rust host toolchain." }
-          cargo build --release --locked -p core-cli --bin numera-core -p core-daemon --bin numera-core-daemon -p core-engine-host --bin numera-core-engine-host -p core-gui --bin numera-core-gui -p core-uninstaller --bin uninstall
+          cargo build --release --locked -p core-cli --bin Numera-Browser-core-cli -p core-daemon --bin numera-core-daemon -p core-engine-host --bin numera-core-engine-host -p core-gui --bin numera-core-gui -p core-uninstaller --bin uninstall
       - name: Package Windows binaries
         env:
           VERSION: ${{ steps.version.outputs.version }}
@@ -80,6 +80,8 @@ jobs:
           pwsh -NoProfile -File packaging/windows/package-windows.ps1 -BinDir target/release -OutputDir dist/windows-${{ matrix.arch }} -Version $env:VERSION -Arch ${{ matrix.arch }}
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if (-not (Test-Path -LiteralPath "dist/windows-${{ matrix.arch }}/numera-core-$env:VERSION-windows-${{ matrix.arch }}.msi" -PathType Leaf)) { throw 'Windows packaging did not produce an MSI.' }
+          if (-not (Test-Path -LiteralPath "dist/windows-${{ matrix.arch }}/numera-core-$env:VERSION-windows-${{ matrix.arch }}-portable.zip" -PathType Leaf)) { throw 'Windows packaging did not produce a portable ZIP.' }
+          if (-not (Test-Path -LiteralPath "dist/windows-${{ matrix.arch }}/Numera-Browser-core-cli-$env:VERSION-windows-${{ matrix.arch }}.exe" -PathType Leaf)) { throw 'Windows packaging did not produce a standalone CLI binary.' }
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: dist/windows-${{ matrix.arch }}/*
@@ -124,13 +126,13 @@ jobs:
           sudo apt-get install -y --no-install-recommends libxkbcommon-dev
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          save-if: false
+          lookup-only: true
       - name: Build Linux binaries
         env:
           RUSTUP_TOOLCHAIN: ${{ steps.rust.outputs.channel }}-${{ matrix.rust_host }}
         run: |
           rustc -vV | grep -Fx 'host: ${{ matrix.rust_host }}'
-          cargo build --release --locked -p core-cli --bin numera-core -p core-daemon --bin numera-core-daemon -p core-engine-host --bin numera-core-engine-host -p core-gui --bin numera-core-gui
+          cargo build --release --locked -p core-cli --bin Numera-Browser-core-cli -p core-daemon --bin numera-core-daemon -p core-engine-host --bin numera-core-engine-host -p core-gui --bin numera-core-gui
       - name: Resolve version and package Linux binaries
         env:
           INPUT_VERSION: ${{ inputs.version }}
@@ -320,14 +322,16 @@ jobs:
             $null = New-Item -Type Directory -Path publish
             foreach ($arch in @('x64', 'arm64')) {
               $base = "numera-core-$env:VERSION-windows-$arch"
+              $portable = "$base-portable.zip"
+              $cliStandalone = "Numera-Browser-core-cli-$env:VERSION-windows-$arch.exe"
               $bin = Join-Path $scratch "bin-$arch"
-              Expand-Archive -LiteralPath "incoming/windows-$arch/$base.zip" -DestinationPath $bin
-              foreach ($exe in @('numera-core.exe', 'numera-core-daemon.exe', 'numera-core-engine-host.exe', 'numera-core-gui.exe', 'uninstall.exe')) {
+              Expand-Archive -LiteralPath "incoming/windows-$arch/$portable" -DestinationPath $bin
+              foreach ($exe in @('Numera core Browser.exe', 'Numera-Browser-core-cli.exe', 'numera-core-daemon.exe', 'numera-core-engine-host.exe', 'uninstall.exe')) {
                 Sign-Authenticode (Join-Path $bin $exe)
               }
               if ($arch -eq 'x64') {
-                $tamperedExe = Join-Path $scratch 'tampered-numera-core.exe'
-                Copy-Item -LiteralPath (Join-Path $bin 'numera-core.exe') -Destination $tamperedExe
+                $tamperedExe = Join-Path $scratch 'tampered-Numera-Browser-core-cli.exe'
+                Copy-Item -LiteralPath (Join-Path $bin 'Numera-Browser-core-cli.exe') -Destination $tamperedExe
                 $pe = [IO.File]::ReadAllBytes($tamperedExe)
                 if ($pe.Length -lt 64 -or [BitConverter]::ToUInt16($pe, 0) -ne 0x5A4D) { throw 'Invalid DOS header for Authenticode tamper check.' }
                 $peOffset = [long][BitConverter]::ToUInt32($pe, 0x3C)
@@ -363,13 +367,13 @@ jobs:
               & packaging/windows/package-windows.ps1 -BinDir $bin -OutputDir $windows -Version $env:VERSION -Arch $arch
               if (-not (Test-Path -LiteralPath "$windows/$base.msi" -PathType Leaf)) { throw "Signed installer inputs did not produce the $arch MSI." }
               Sign-Authenticode "$windows/$base.msi"
-              Copy-Item -LiteralPath "$windows/$base.zip", "$windows/$base.msi" -Destination publish
+              Copy-Item -LiteralPath "$windows/$portable", "$windows/$base.msi", "$windows/$cliStandalone" -Destination publish
             }
             foreach ($arch in @('x86_64', 'aarch64')) {
               $directory = "incoming/linux-$arch"
               $linux = Get-Content -Raw -LiteralPath "$directory/package-manifest.json" | ConvertFrom-Json
               $debArch = if ($arch -eq 'aarch64') { 'arm64' } else { 'amd64' }
-              $cli = "numera-core-cli-linux-$arch.tar.gz"
+              $cli = "Numera-Browser-core-cli-linux-$arch.tar.gz"
               if ($linux.version -cne $env:VERSION -or $linux.platform -cne "linux_$arch" -or $cli -cnotin $linux.artifacts) { throw "Invalid Linux $arch package manifest." }
               $allowed = @($cli, "numera-core_$($env:VERSION)_$debArch.deb", "NumeraCoreBrowser-$env:VERSION-$arch.AppImage")
               foreach ($name in $linux.artifacts) {
@@ -421,8 +425,8 @@ jobs:
             }
             $nextVersion = $requested
           }
-          if ($env:VERSION -cne '0.1.0' -and $env:VERSION -cne '0.2.0' -and $nextVersion -lt 2) {
-            throw "Release $env:VERSION requires monotonic TUF metadata version >= 2 (observed previous=$previousVersion)."
+          if ($env:VERSION -cne '0.1.0' -and $env:VERSION -cne '0.2.0' -and $env:VERSION -cne '0.3.0' -and $nextVersion -lt 3) {
+            throw "Release $env:VERSION requires monotonic TUF metadata version >= 3 (observed previous=$previousVersion)."
           }
           Write-Host "Resolved monotonic TUF metadata version: $nextVersion (previous=$previousVersion)"
           "metadata_version=$nextVersion" >> $env:GITHUB_OUTPUT

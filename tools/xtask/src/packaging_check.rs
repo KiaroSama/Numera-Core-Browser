@@ -36,7 +36,7 @@ pub fn verify_packaging_and_theme_contracts(root: &Path) -> Result<Vec<String>, 
     )?;
     let desktop_path = "packaging/linux/numera-core.desktop";
     let desktop = read_text(root, desktop_path)?;
-    for entry in ["Icon=numera-core", "Exec=numera-core-gui"] {
+    for entry in ["Icon=numera-core", "Exec=\"Numera core Browser\""] {
         if !desktop.lines().any(|line| line == entry) {
             return Err(format!("{desktop_path} is missing {entry}"));
         }
@@ -48,7 +48,7 @@ pub fn verify_packaging_and_theme_contracts(root: &Path) -> Result<Vec<String>, 
             "--arch)",
             "x86_64) deb_arch=amd64",
             "aarch64) deb_arch=arm64",
-            "numera-core-cli-linux-${arch}.tar.gz",
+            "Numera-Browser-core-cli-linux-${arch}.tar.gz",
         ],
     )?;
     require_text(root, "docs/media-and-extensions.md", &[])?;

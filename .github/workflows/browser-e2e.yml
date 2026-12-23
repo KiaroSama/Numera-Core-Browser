@@ -27,6 +27,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: '12.30.1'
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
@@ -79,8 +82,10 @@ jobs:
           FIREFOX_RUN: ${{ inputs.firefox_artifact_run_id }}
         run: |
           set -euo pipefail
-          npm install --ignore-scripts --no-audit --no-fund --no-package-lock
-          npx --no-install playwright-core install-deps chromium firefox
+          pnpm install --ignore-scripts
+          pnpm run typecheck
+          pnpm run build
+          pnpm exec playwright-core install-deps chromium firefox
           chromium_origin=runner_baseline
           firefox_origin=runner_baseline
           unmodified_chromium=
@@ -108,7 +113,7 @@ jobs:
             if [[ -n $unmodified_chromium ]]; then
               chromium_bin=$unmodified_chromium
             else
-              npx --no-install playwright-core install chromium
+              pnpm exec playwright-core install chromium
               chromium_bin=$(node --input-type=module -e "import {chromium} from 'playwright-core'; console.log(chromium.executablePath())")
             fi
           fi
@@ -124,7 +129,7 @@ jobs:
             if [[ -n $unmodified_firefox ]]; then
               firefox_bin=$unmodified_firefox
             else
-              npx --no-install playwright-core install firefox
+              pnpm exec playwright-core install firefox
               firefox_bin=$(node --input-type=module -e "import {firefox} from 'playwright-core'; console.log(firefox.executablePath())")
             fi
           fi
@@ -141,10 +146,10 @@ jobs:
       - name: Exercise browsers, proxy, and live NCB-2 session lifecycle
         id: browser
         run: |
-          xvfb-run -a node tests/browser-e2e/run-e2e.mjs \
+          xvfb-run -a node tests/browser-e2e/dist/run-e2e.js \
             --chromium "$E2E_CHROMIUM" --chromium-origin "$E2E_CHROMIUM_ORIGIN" \
             --firefox "$E2E_FIREFOX" --firefox-origin "$E2E_FIREFOX_ORIGIN" \
-            --daemon-bin target/debug/numera-core-daemon --cli-bin target/debug/numera-core \
+            --daemon-bin target/debug/numera-core-daemon --cli-bin target/debug/Numera-Browser-core-cli \
             --output dist/e2e/e2e-report.json
       - name: Collect raw Chromium and Firefox timings
         if: ${{ !cancelled() && steps.browser.outcome != 'skipped' && env.E2E_CHROMIUM != '' }}

@@ -6,7 +6,7 @@ use std::{
 };
 
 use core_contracts::{
-    CapabilityQuery, CoreError, LaunchSnapshot, NetworkPolicy, PackageRequest,
+    CachePurgeRequest, CapabilityQuery, CoreError, LaunchSnapshot, NetworkPolicy, PackageRequest,
     ProfileSnapshotRequest, UpdatePolicyRequest, UpdateSelection,
 };
 use core_domain::{
@@ -359,6 +359,36 @@ impl DaemonService {
             "profiles":profiles,"active_sessions":active,"total_sessions":sessions.len(),"sessions_by_lifecycle":lifecycle_counts,
             "update_policies":update_policies,"recent_event_count":self.journal.recent_event_count(principal)?}),
         )
+    }
+
+    fn updater_state_dir(&self) -> std::path::PathBuf {
+        self.config.profile_root.join(".numera-state")
+    }
+
+    pub(crate) fn handle_cache_inspect(&self) -> Result<Value, CoreError> {
+        let state_dir = self.updater_state_dir();
+        let active_store = core_updater::ActiveStore::new(&state_dir);
+        let report = core_updater::inspect_cache(&state_dir, &active_store, &self.updater_leases)?;
+        serde_json::to_value(report).map_err(|_| journal_error())
+    }
+
+    pub(crate) fn handle_cache_purge(
+        &self,
+        role: crate::ipc::PrincipalRole,
+        req: CachePurgeRequest,
+    ) -> Result<Value, CoreError> {
+        if !req.dry_run && role != crate::ipc::PrincipalRole::Admin {
+            return Err(error(
+                ErrorCode::AuthorizationDenied,
+                "Principal is not authorized to purge daemon cache state.",
+            ));
+        }
+        let _guard = self.changes.lock().map_err(|_| journal_error())?;
+        let state_dir = self.updater_state_dir();
+        let active_store = core_updater::ActiveStore::new(&state_dir);
+        let report =
+            core_updater::purge_cache(&state_dir, &active_store, &self.updater_leases, &req)?;
+        serde_json::to_value(report).map_err(|_| journal_error())
     }
 
     pub(crate) fn build_worker_bootstrap(

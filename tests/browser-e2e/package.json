@@ -2,9 +2,23 @@
   "name": "numera-browser-e2e",
   "private": true,
   "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "oxlint --config oxlint.config.ts",
+    "format:check": "oxfmt --check",
+    "test": "node dist/run-e2e.js"
+  },
   "dependencies": {
-    "playwright-core": "1.65.1",
-    "puppeteer-core": "25.19.0",
-    "selenium-webdriver": "4.54.0"
+    "playwright-core": "1.66.1",
+    "puppeteer-core": "26.3.0",
+    "selenium-webdriver": "4.55.0"
+  },
+  "devDependencies": {
+    "@cloudflare/oxlint-config": "0.4.0",
+    "@types/node": "26.6.12",
+    "oxfmt": "0.84.0",
+    "oxlint": "1.99.0",
+    "typescript": "7.1.2"
   }
 }

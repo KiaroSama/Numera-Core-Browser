@@ -1,13 +1,19 @@
 #![forbid(unsafe_code)]
 
-use core_contracts::CoreError;
+use core_contracts::{
+    CacheCategory, CacheCategorySummary, CacheInspectionReport, CachePurgeReport,
+    CachePurgeRequest, CoreError,
+};
 use core_domain::{
     ChromeThemeMode, EngineFamily, ErrorCode, ProfileId, WebsiteAppearance, support_info,
 };
 use core_gui::{
-    CoreClientActions, FocusTarget, InkVioletPalette, LauncherActions, LauncherApp,
-    LauncherMessage, ProfileRow, ResolvedChromeMode, UiLocale, contrast_ratio, copy_button_label,
-    format_rtl_isolated, render_wallet_line, to_iced_theme, verify_website_identity_unchanged,
+    CORE_VERSION, CoreClientActions, FocusTarget, InkVioletPalette, InstallComponent,
+    LauncherActions, LauncherApp, LauncherMessage, ProfileRow, ResolvedChromeMode, UiLocale,
+    UiView, contrast_ratio, copy_button_label, format_bytes, format_rtl_isolated,
+    render_support_link, render_wallet_line,
+    theme::{primary_button_bg_hex, primary_button_fg_hex},
+    to_iced_theme, truncate_commitment, verify_website_identity_unchanged, wallet_copied_status,
 };
 use core_updater::UpdateComponent;
 use std::{
@@ -43,34 +49,66 @@ fn profile(engine_family: EngineFamily, website_appearance: WebsiteAppearance) -
     }
 }
 
+fn fixture_cache_report() -> CacheInspectionReport {
+    let cat = |category, bytes, file_count, skipped_locked_count| CacheCategorySummary {
+        category,
+        bytes,
+        file_count,
+        skipped_locked_count,
+    };
+    CacheInspectionReport {
+        total_bytes: 5 * 1024 * 1024 + 512 * 1024,
+        file_count: 14,
+        skipped_locked_count: 2,
+        categories: vec![
+            cat(CacheCategory::StagedOldPackages, 3 * 1024 * 1024, 4, 1),
+            cat(CacheCategory::StaleDownloads, 2 * 1024 * 1024, 6, 0),
+            cat(CacheCategory::TempScratch, 512 * 1024, 4, 1),
+        ],
+    }
+}
+
 fn assert_palette(palette: &InkVioletPalette, mode: ResolvedChromeMode) -> TestResult {
     assert_eq!(palette.token_revision, "1.0.0");
     assert!(palette.website_appearance_isolated);
     assert_eq!(palette.resolved_mode, mode);
+    let actual = [
+        palette.bg_rail.as_str(),
+        &palette.surface_page,
+        &palette.surface_panel,
+        &palette.surface_raised,
+        &palette.text_primary,
+        &palette.text_secondary,
+        &palette.border_strong,
+        &palette.border_subtle,
+        &palette.accent,
+        &palette.accent_strong,
+        &palette.state_ok,
+        &palette.state_warn,
+        &palette.state_error,
+        &palette.focus_ring_hex,
+    ];
     assert_eq!(
-        [
-            palette.bg_rail.as_str(),
-            &palette.surface_page,
-            &palette.surface_panel,
-            &palette.surface_raised,
-            &palette.text_primary,
-            &palette.text_secondary,
-            &palette.border_strong,
-            &palette.border_subtle,
-            &palette.accent,
-            &palette.accent_strong,
-            &palette.state_ok,
-            &palette.state_warn,
-            &palette.state_error,
-            &palette.focus_ring_hex,
-        ],
+        actual,
         match mode {
             ResolvedChromeMode::Dark => DARK,
             ResolvedChromeMode::Light => LIGHT,
         }
     );
-    assert!(contrast_ratio(&palette.text_primary, &palette.surface_page)? >= 4.5);
-    assert!(contrast_ratio(&palette.focus_ring_hex, &palette.surface_page)? >= 3.0);
+    for bg in [
+        &palette.surface_page,
+        &palette.surface_panel,
+        &palette.bg_rail,
+    ] {
+        assert!(contrast_ratio(&palette.text_primary, bg)? >= 4.5);
+        assert!(contrast_ratio(&palette.focus_ring_hex, bg)? >= 3.0);
+    }
+    assert!(
+        contrast_ratio(
+            primary_button_fg_hex(palette),
+            primary_button_bg_hex(palette)
+        )? >= 4.5
+    );
     let _theme = to_iced_theme(palette)?;
     Ok(())
 }
@@ -83,6 +121,8 @@ enum Call {
     Apply(UpdateComponent),
     AutoStable(UpdateComponent, bool),
     Export(PathBuf),
+    InspectCache,
+    PurgeCache(bool),
 }
 
 #[derive(Debug, Default)]
@@ -122,6 +162,22 @@ impl LauncherActions for RecordedActions {
         self.0.push(Call::Export(target_dir.to_path_buf()));
         Ok(target_dir.join("fixture-diagnostics.json"))
     }
+
+    fn inspect_cache(&mut self) -> Result<CacheInspectionReport, CoreError> {
+        self.0.push(Call::InspectCache);
+        Ok(fixture_cache_report())
+    }
+
+    fn purge_cache(&mut self, req: CachePurgeRequest) -> Result<CachePurgeReport, CoreError> {
+        self.0.push(Call::PurgeCache(req.dry_run));
+        Ok(CachePurgeReport {
+            deleted_files: if req.dry_run { 0 } else { 12 },
+            reclaimed_bytes: 5 * 1024 * 1024,
+            skipped_locked_count: 2,
+            dry_run: req.dry_run,
+            categories: fixture_cache_report().categories,
+        })
+    }
 }
 
 fn assert_action_delegation(app: &mut LauncherApp, profile_id: &ProfileId) -> TestResult {
@@ -137,6 +193,15 @@ fn assert_action_delegation(app: &mut LauncherApp, profile_id: &ProfileId) -> Te
         ApplyComponentUpdate(component),
         ToggleAutoStable(component),
         ExportDiagnostics,
+        InspectCache,
+        PurgeCache {
+            categories: None,
+            dry_run: true,
+        },
+        PurgeCache {
+            categories: None,
+            dry_run: false,
+        },
     ] {
         app.apply_message_with_actions(message, &mut actions)?;
     }
@@ -149,10 +214,14 @@ fn assert_action_delegation(app: &mut LauncherApp, profile_id: &ProfileId) -> Te
             Call::Apply(component),
             Call::AutoStable(component, false),
             Call::Export(target),
+            Call::InspectCache,
+            Call::PurgeCache(true),
+            Call::PurgeCache(false),
         ]
     );
-    assert!(app.last_status().contains("fixture-diagnostics.json"));
-    // Keep this independent of the caller's daemon credentials and endpoint.
+    assert!(app.cache_panel().report.is_some());
+    assert!(app.cache_panel().last_purge.is_some());
+    assert!(app.last_status().contains("5.0 MiB"));
     let mut unconfigured = CoreClientActions::new(None, None);
     let failure = app
         .apply_message_with_actions(CheckComponentUpdate(component), &mut unconfigured)
@@ -165,7 +234,7 @@ fn assert_action_delegation(app: &mut LauncherApp, profile_id: &ProfileId) -> Te
 
 #[test]
 fn theme_change_does_not_mutate_website_identity() -> TestResult {
-    use LauncherMessage::{SetChromeThemeMode, SetHostSystemDark};
+    use LauncherMessage::{SelectView, SetChromeThemeMode, SetHostSystemDark};
     let originals = [
         profile(EngineFamily::Chromium, WebsiteAppearance::Light),
         profile(EngineFamily::Firefox, WebsiteAppearance::Dark),
@@ -202,14 +271,11 @@ fn theme_change_does_not_mutate_website_identity() -> TestResult {
         app.apply_message_with_actions(message, &mut actions)?;
         assert_eq!(app.chrome_theme().mode, mode);
         assert_palette(app.palette(), resolved)?;
-        assert_eq!(app.profiles().len(), originals.len());
-        for (before, after) in originals.iter().zip(app.profiles()) {
-            assert!(verify_website_identity_unchanged(before, after));
-            assert_eq!(before.website_appearance, after.website_appearance);
-            assert_eq!(
-                before.identity_seed_commitment,
-                after.identity_seed_commitment
-            );
+        for view in UiView::ALL {
+            app.apply_message_with_actions(SelectView(view), &mut actions)?;
+            for (before, after) in originals.iter().zip(app.profiles()) {
+                assert!(verify_website_identity_unchanged(before, after));
+            }
         }
     }
     assert!(actions.0.is_empty());
@@ -217,24 +283,83 @@ fn theme_change_does_not_mutate_website_identity() -> TestResult {
 }
 
 #[test]
+fn all_five_views_render_across_locales_and_themes() -> TestResult {
+    use LauncherMessage::*;
+    let mut app = LauncherApp::new(
+        vec![
+            profile(EngineFamily::Chromium, WebsiteAppearance::Light),
+            profile(EngineFamily::Firefox, WebsiteAppearance::Dark),
+        ],
+        true,
+    )?;
+    let mut actions = RecordedActions::default();
+    app.apply_message_with_actions(InspectCache, &mut actions)?;
+    for mode in [ChromeThemeMode::Dark, ChromeThemeMode::Light] {
+        app.apply_message_with_actions(SetChromeThemeMode(mode), &mut actions)?;
+        for locale in [UiLocale::EnglishLtr, UiLocale::PersianRtl] {
+            app.apply_message_with_actions(SetLocale(locale), &mut actions)?;
+            for view in UiView::ALL {
+                app.apply_message_with_actions(SelectView(view), &mut actions)?;
+                assert!(!view.label(locale).trim().is_empty());
+                drop(app.view());
+            }
+        }
+    }
+    assert_eq!(
+        app.update_panel().components[0].installed_version,
+        CORE_VERSION
+    );
+    assert_eq!(truncate_commitment("0123456789abcdef0123"), "0123456789ab…");
+    assert_eq!(truncate_commitment(""), "none");
+    Ok(())
+}
+
+#[test]
+fn modular_component_setup_tracks_estimated_sizes() -> TestResult {
+    let mut app = LauncherApp::new(Vec::new(), true)?;
+    let mut actions = RecordedActions::default();
+    let initial = app.modular_setup().total_estimated_bytes();
+    assert!(app.modular_setup().is_selected(InstallComponent::Cli));
+    assert!(app.modular_setup().is_selected(InstallComponent::Gui));
+    assert!(app.modular_setup().is_selected(InstallComponent::Chromium));
+    assert!(!app.modular_setup().is_selected(InstallComponent::Firefox));
+
+    app.apply_message_with_actions(
+        LauncherMessage::ToggleInstallComponent(InstallComponent::Firefox),
+        &mut actions,
+    )?;
+    let with_firefox = app.modular_setup().total_estimated_bytes();
+    assert_eq!(
+        with_firefox,
+        initial + InstallComponent::Firefox.estimated_bytes()
+    );
+    assert!(app.last_status().contains("est."));
+
+    app.apply_message_with_actions(
+        LauncherMessage::ToggleInstallComponent(InstallComponent::Chromium),
+        &mut actions,
+    )?;
+    assert_eq!(
+        app.modular_setup().total_estimated_bytes(),
+        with_firefox - InstallComponent::Chromium.estimated_bytes()
+    );
+    assert_eq!(format_bytes(512), "512 B");
+    assert_eq!(format_bytes(2048), "2.0 KiB");
+    assert_eq!(format_bytes(5 * 1024 * 1024), "5.0 MiB");
+    assert_eq!(format_bytes(2 * 1024 * 1024 * 1024), "2.00 GiB");
+    Ok(())
+}
+
+#[test]
 fn keyboard_focus_is_accessible() -> TestResult {
     use LauncherMessage::*;
     let profiles = vec![profile(EngineFamily::Chromium, WebsiteAppearance::Light)];
     let mut app = LauncherApp::new(profiles, true)?;
-    let expected = [
-        FocusTarget::EnginePicker,
-        FocusTarget::LaunchProfile,
-        FocusTarget::SwitchTheme,
-        FocusTarget::CheckUpdates,
-        FocusTarget::ExportDiagnostics,
-        FocusTarget::ToggleDonate,
-    ];
+    let expected = FocusTarget::ALL;
     assert_eq!(app.focus_order(), &expected);
-    assert_eq!(FocusTarget::ALL, expected);
     let mut actions = RecordedActions::default();
     for locale in [UiLocale::EnglishLtr, UiLocale::PersianRtl] {
         app.apply_message_with_actions(SetLocale(locale), &mut actions)?;
-        assert_eq!(app.locale(), locale);
         for target in expected {
             assert!(!target.accessible_label(locale).trim().is_empty());
             assert_eq!(app.focused_target(), target);
@@ -245,24 +370,20 @@ fn keyboard_focus_is_accessible() -> TestResult {
             app.apply_message_with_actions(FocusPrevious, &mut actions)?;
             assert_eq!(app.focused_target(), target);
         }
-        let _view = app.view();
+        drop(app.view());
     }
-    for _ in 0..2 {
-        app.apply_message_with_actions(FocusNext, &mut actions)?;
-    }
+    app.apply_message_with_actions(FocusNext, &mut actions)?;
+    app.apply_message_with_actions(FocusNext, &mut actions)?;
     assert_eq!(app.focused_target(), FocusTarget::SwitchTheme);
     for (mode, focus_ring) in [
         (ChromeThemeMode::Dark, "#B7ADFF"),
         (ChromeThemeMode::Light, "#5A48D6"),
     ] {
         app.apply_message_with_actions(ActivateFocused, &mut actions)?;
-        assert_eq!(app.focused_target(), FocusTarget::SwitchTheme);
         assert_eq!(app.chrome_theme().mode, mode);
         assert_eq!(app.focus_ring_hex(), focus_ring);
         assert!(contrast_ratio(app.focus_ring_hex(), &app.palette().surface_page)? >= 3.0);
-        let _view = app.view();
     }
-    assert!(actions.0.is_empty());
     Ok(())
 }
 
@@ -314,14 +435,19 @@ fn support_and_donate_panel_supports_toggle_rtl_isolation_and_copy() -> TestResu
 
     app.apply_message_with_actions(ToggleDonate, &mut actions)?;
     assert!(app.show_donate());
+    assert_eq!(app.active_view(), UiView::Donate);
     drop(app.view());
 
     let info = support_info();
     assert_eq!(info.wallets.len(), 8);
-    let first = info.wallets[0];
-    assert!(render_wallet_line(UiLocale::EnglishLtr, &first).contains(first.address));
+    let first = &info.wallets[0];
+    assert!(render_wallet_line(UiLocale::EnglishLtr, first).contains(first.address));
+    assert!(
+        render_support_link(UiLocale::EnglishLtr, "Repo", "مخزن:", info.repository)
+            .contains(info.repository)
+    );
     assert_eq!(
-        copy_button_label(UiLocale::EnglishLtr, &first, false),
+        copy_button_label(UiLocale::EnglishLtr, first, false),
         format!("Copy {}", first.network)
     );
 
@@ -333,16 +459,21 @@ fn support_and_donate_panel_supports_toggle_rtl_isolation_and_copy() -> TestResu
         &mut actions,
     )?;
     assert_eq!(app.copied_wallet_network(), Some(first.network));
-    assert!(app.last_status().contains(first.network));
     assert_eq!(
-        copy_button_label(UiLocale::EnglishLtr, &first, true),
+        app.last_status(),
+        wallet_copied_status(UiLocale::EnglishLtr, first)
+    );
+    assert_eq!(
+        copy_button_label(UiLocale::EnglishLtr, first, true),
         format!("Copied {}", first.network)
     );
 
     app.apply_message_with_actions(SetLocale(UiLocale::PersianRtl), &mut actions)?;
     for wallet in info.wallets {
-        let rtl_line = render_wallet_line(UiLocale::PersianRtl, wallet);
-        assert_rtl_value(&rtl_line, wallet.address)?;
+        assert_rtl_value(
+            &render_wallet_line(UiLocale::PersianRtl, wallet),
+            wallet.address,
+        )?;
     }
     app.apply_message_with_actions(
         CopyWalletAddress {

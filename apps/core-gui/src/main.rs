@@ -1,6 +1,6 @@
 #![forbid(unsafe_code)]
 
-use core_gui::{CoreClientActions, LauncherApp, LauncherMessage, host_theme_message};
+use core_gui::{CORE_VERSION, CoreClientActions, LauncherApp, LauncherMessage, host_theme_message};
 use iced::Task;
 use std::path::PathBuf;
 
@@ -18,12 +18,15 @@ fn main() {
         match arg.as_str() {
             "--help" | "-h" => {
                 println!(
-                    "Usage: numera-core-gui [--endpoint VALUE] [--token VALUE]\nPrefer NUMERA_CORE_AUTH_TOKEN to passing a token on the command line."
+                    "Numera Core Browser {CORE_VERSION}\n\n\
+                     Usage: numera-core-gui [--endpoint VALUE] [--token VALUE]\n\
+                     Prefer NUMERA_CORE_AUTH_TOKEN over passing a token on the command line.\n\n\
+                     Keyboard: Tab / Shift+Tab move focus, Enter / Space activate, F5 refresh."
                 );
                 return;
             }
             "--version" | "-V" => {
-                println!("numera-core-gui {}", env!("CARGO_PKG_VERSION"));
+                println!("numera-core-gui {CORE_VERSION}");
                 return;
             }
             "--endpoint" | "--token" => {
@@ -54,7 +57,9 @@ fn main() {
             actions: CoreClientActions::from_cli_or_env(endpoint.clone(), token.clone()),
             diagnostics_dir: diagnostics_dir(),
         };
-        if state.actions.is_connected() {
+        let connected = state.actions.is_connected();
+        state.app.set_daemon_connected(connected);
+        if connected {
             let _ = state
                 .app
                 .apply_message_with_actions(LauncherMessage::RefreshFromDaemon, &mut state.actions);
@@ -73,7 +78,7 @@ fn main() {
 }
 
 fn view(state: &GuiRuntime) -> iced::Element<'_, LauncherMessage> {
-    state.app.view_with_refresh()
+    state.app.view()
 }
 
 fn update(state: &mut GuiRuntime, message: LauncherMessage) -> Task<LauncherMessage> {

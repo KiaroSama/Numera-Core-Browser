@@ -2,7 +2,8 @@
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
   <Package Name="Numera Core Browser" Manufacturer="Numera" Version="$(var.PackageVersion)"
            Language="1033" Scope="perUser" UpgradeCode="{1C71D863-D287-42E3-992E-49C794B5B838}">
-    <MajorUpgrade DowngradeErrorMessage="A newer version of Numera Core Browser is already installed." />
+    <MajorUpgrade Schedule="afterInstallInitialize" AllowSameVersionUpgrades="yes" MigrateFeatures="yes"
+                  DowngradeErrorMessage="A newer version of Numera Core Browser is already installed." />
     <MediaTemplate EmbedCab="yes" />
     <Icon Id="NumeraCoreIcon" SourceFile="$(var.BrandingDir)\numera-core.ico" />
     <Property Id="ARPPRODUCTICON" Value="NumeraCoreIcon" />
@@ -18,7 +19,7 @@
     </Feature>
     <ComponentGroup Id="CoreFiles" Directory="INSTALLFOLDER">
       <Component Id="CoreCli" Guid="{2A6F4E81-5B90-4C12-9F34-8E71D02C4A11}">
-        <File Id="CoreCliFile" Source="$(var.StageDir)\numera-core.exe" />
+        <File Id="CoreCliFile" Source="$(var.StageDir)\Numera-Browser-core-cli.exe" />
         <RegistryValue Root="HKCU" Key="Software\Numera\CoreBrowser\Components" Name="CoreCli"
                        Type="integer" Value="1" KeyPath="yes" />
         <RemoveFolder Id="RemoveInstallFolder" On="uninstall" />
@@ -34,7 +35,7 @@
                        Type="integer" Value="1" KeyPath="yes" />
       </Component>
       <Component Id="CoreGui" Guid="{5D9C7B14-8E23-4F45-AC67-B104A35F7D44}">
-        <File Id="CoreGuiFile" Source="$(var.StageDir)\numera-core-gui.exe" />
+        <File Id="CoreGuiFile" Source="$(var.StageDir)\Numera core Browser.exe" />
         <RegistryValue Root="HKCU" Key="Software\Numera\CoreBrowser\Components" Name="CoreGui"
                        Type="integer" Value="1" KeyPath="yes" />
       </Component>

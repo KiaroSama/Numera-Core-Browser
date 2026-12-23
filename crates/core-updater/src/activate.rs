@@ -8,10 +8,11 @@ use std::{
     sync::Mutex,
 };
 
-use core_contracts::CoreError;
+use core_contracts::{CacheCategory, CachePurgeRequest, CoreError};
 use core_domain::{ErrorCode, PackageDigest, SessionId};
 use serde::{Deserialize, Serialize};
 
+use crate::cache::{dir_tree_bytes, purge_cache};
 use crate::policy::{UpdateComponent, atomic_write_bytes, updater_error};
 use crate::stage::{StageStore, StagedPackage};
 
@@ -59,6 +60,14 @@ pub struct ActivationResult {
     pub previous_digest: Option<PackageDigest>,
     pub outcome: ActivationOutcome,
     pub note: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GuardedActivationResult {
+    pub activation: ActivationResult,
+    pub purged_digests: Vec<PackageDigest>,
+    pub reclaimed_bytes: u64,
 }
 
 #[derive(Debug, Default)]
@@ -265,4 +274,53 @@ pub fn collect_unreferenced_packages(
     }
     drop(guard);
     Ok(deleted)
+}
+
+/// Activates a verified candidate and, when activated, immediately reclaims unreferenced packages and scratch caches.
+pub fn apply_guarded_update(
+    state_dir: &Path,
+    stage_store: &StageStore,
+    active_store: &ActiveStore,
+    leases: &PackageLeaseRegistry,
+    candidate: VerifiedCandidate,
+    policy: ActivationPolicy,
+) -> Result<GuardedActivationResult, CoreError> {
+    let component = candidate.staged.component;
+    let activation = activate_candidate(stage_store, active_store, candidate, policy)?;
+    if activation.outcome != ActivationOutcome::Activated {
+        return Ok(GuardedActivationResult {
+            activation,
+            purged_digests: Vec::new(),
+            reclaimed_bytes: 0,
+        });
+    }
+    let active = active_store.active_digest(component)?;
+    let leased = leases.leased_digests(component)?;
+    let mut reclaimed_bytes = 0u64;
+    for digest in stage_store.list_packages(component)? {
+        if active.as_ref() != Some(&digest) && !leased.contains(&digest) {
+            reclaimed_bytes = reclaimed_bytes
+                .saturating_add(dir_tree_bytes(&stage_store.package_dir(component, &digest)));
+        }
+    }
+    let purged_digests =
+        collect_unreferenced_packages(stage_store, active_store, leases, component)?;
+    let scratch_purge = purge_cache(
+        state_dir,
+        active_store,
+        leases,
+        &CachePurgeRequest {
+            categories: Some(vec![
+                CacheCategory::TempScratch,
+                CacheCategory::StaleDownloads,
+            ]),
+            dry_run: false,
+        },
+    )?;
+    reclaimed_bytes = reclaimed_bytes.saturating_add(scratch_purge.reclaimed_bytes);
+    Ok(GuardedActivationResult {
+        activation,
+        purged_digests,
+        reclaimed_bytes,
+    })
 }

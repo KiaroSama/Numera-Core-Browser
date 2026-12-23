@@ -7,7 +7,7 @@ use jiff::Timestamp;
 use serde_json::Value;
 
 fn cli(logs: &Path) -> Command {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_numera-core"));
+    let mut command = Command::new(env!("CARGO_BIN_EXE_Numera-Browser-core-cli"));
     command.args(["--log-dir"]).arg(logs).stdin(Stdio::null());
     command
 }
@@ -40,7 +40,10 @@ fn json_stdout_is_clean() -> Result<(), Box<dyn std::error::Error>> {
     assert_eq!(paths.len(), 1);
     let path = paths[0].path();
     let name = paths[0].file_name();
-    assert!(name.to_string_lossy().starts_with("numera-core_"));
+    assert!(
+        name.to_string_lossy()
+            .starts_with("Numera-Browser-core-cli_")
+    );
     assert!(name.to_string_lossy().ends_with("_UTC.log"));
     assert_eq!(fs::read_to_string(path)?, stderr);
     Ok(())
@@ -50,7 +53,7 @@ fn json_stdout_is_clean() -> Result<(), Box<dyn std::error::Error>> {
 fn redacts_synthetic_secrets_in_all_sinks() -> Result<(), Box<dyn std::error::Error>> {
     let temp = tempfile::tempdir()?;
     let logs = temp.path().join("logs");
-    let mut logger = FileLogger::open_in_dir(&logs, "numera-core");
+    let mut logger = FileLogger::open_in_dir(&logs, "Numera-Browser-core-cli");
     let sample = "PASSWORD=fixture-pw Proxy-Authorization: bAsIc fixture-basic";
     let tokens = [
         "fixture-pw",
@@ -179,13 +182,13 @@ fn log_collisions_keep_existing_files() -> Result<(), Box<dyn std::error::Error>
         let stamp = Timestamp::from_second(now + seconds)?;
         fs::write(
             temp.path().join(format!(
-                "numera-core_{}_UTC.log",
+                "Numera-Browser-core-cli_{}_UTC.log",
                 stamp.strftime("%Y-%m-%d_%H-%M-%S")
             )),
             "existing",
         )?;
     }
-    let mut logger = FileLogger::open_in_dir(temp.path(), "numera-core");
+    let mut logger = FileLogger::open_in_dir(temp.path(), "Numera-Browser-core-cli");
     let record = LogRecord::new(LogLevel::Info, "TEST", "new message");
     logger.write(&record, &mut Vec::new())?;
     let path = logger
@@ -209,7 +212,7 @@ fn unavailable_log_directory_falls_back_to_stderr() -> Result<(), Box<dyn std::e
     let blocked = temp.path().join("not a directory");
     fs::write(&blocked, "must not be overwritten")?;
     assert!(
-        FileLogger::open_in_dir(&blocked, "numera-core")
+        FileLogger::open_in_dir(&blocked, "Numera-Browser-core-cli")
             .file_path()
             .is_none()
     );

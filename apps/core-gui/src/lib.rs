@@ -1,95 +1,49 @@
-//! Native launcher state and view.
+//! Native Ink-Violet desktop launcher state, views, and accessibility API.
 #![forbid(unsafe_code)]
 
-pub mod donate;
+pub mod actions;
+pub mod components;
 pub mod profiles;
+pub mod state;
 pub mod theme;
 pub mod updates;
+pub mod views;
 
-pub use donate::{
+/// Backwards-compatible re-export module for Support & Donate helpers.
+pub mod donate {
+    pub use crate::views::donate_view::*;
+}
+
+pub use actions::{CoreClientActions, LauncherActions};
+pub use components::format_bytes;
+pub use profiles::{ProfileRow, verify_website_identity_unchanged};
+pub use state::{
+    CORE_VERSION, CachePanelState, FocusTarget, InstallComponent, ModularSetupState, UiLocale,
+    UiView, appearance_label, cache_category_label, engine_label, format_rtl_isolated,
+    theme_mode_label, truncate_commitment,
+};
+pub use theme::{
+    BadgeTone, ButtonVariant, InkVioletPalette, ResolvedChromeMode, contrast_ratio, load_palette,
+    parse_hex_color, to_iced_theme,
+};
+pub use updates::{ComponentUpdateRow, UpdatePanelState};
+pub use views::donate_view::{
     copy_button_label, render_support_link, render_wallet_line, wallet_copied_status,
 };
-pub use profiles::{ProfileRow, format_rtl_isolated, verify_website_identity_unchanged};
-pub use theme::{
-    InkVioletPalette, ResolvedChromeMode, contrast_ratio, load_palette, parse_hex_color,
-    to_iced_theme,
-};
-pub use updates::{ComponentUpdateRow, CoreClientActions, LauncherActions, UpdatePanelState};
 
-use core_contracts::CoreError;
-use core_domain::{
-    ChromeTheme, ChromeThemeMode, EngineFamily, ErrorCode, ProfileId, RetryHint, support_info,
-};
+use core_contracts::{CacheCategory, CachePurgeRequest, CoreError};
+use core_domain::{ChromeTheme, ChromeThemeMode, EngineFamily, ErrorCode, ProfileId, support_info};
 use core_updater::UpdateComponent;
 use iced::{Subscription, Theme, keyboard};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum UiLocale {
-    EnglishLtr,
-    PersianRtl,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum FocusTarget {
-    EnginePicker,
-    LaunchProfile,
-    SwitchTheme,
-    CheckUpdates,
-    ExportDiagnostics,
-    ToggleDonate,
-}
-
-impl FocusTarget {
-    pub const ALL: [Self; 6] = [
-        Self::EnginePicker,
-        Self::LaunchProfile,
-        Self::SwitchTheme,
-        Self::CheckUpdates,
-        Self::ExportDiagnostics,
-        Self::ToggleDonate,
-    ];
-
-    pub fn accessible_label(&self, locale: UiLocale) -> &'static str {
-        match self {
-            Self::EnginePicker => translate(
-                locale,
-                "Switch engine",
-                "\u{200f}\u{2067}تغییر موتور مرورگر\u{2069}",
-            ),
-            Self::LaunchProfile => translate(
-                locale,
-                "Launch profile",
-                "\u{200f}\u{2067}اجرای پروفایل\u{2069}",
-            ),
-            Self::SwitchTheme => translate(
-                locale,
-                "Switch launcher theme",
-                "\u{200f}\u{2067}تغییر پوستهٔ برنامه\u{2069}",
-            ),
-            Self::CheckUpdates => translate(
-                locale,
-                "Check for updates",
-                "\u{200f}\u{2067}بررسی به‌روزرسانی\u{2069}",
-            ),
-            Self::ExportDiagnostics => translate(
-                locale,
-                "Save diagnostics",
-                "\u{200f}\u{2067}ذخیرهٔ گزارش عیب‌یابی\u{2069}",
-            ),
-            Self::ToggleDonate => translate(
-                locale,
-                "Support & Donate",
-                "\u{200f}\u{2067}حمایت و دونیت\u{2069}",
-            ),
-        }
-    }
-}
+use crate::state::error;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LauncherMessage {
     SetChromeThemeMode(ChromeThemeMode),
     SetHostSystemDark(bool),
     SetLocale(UiLocale),
+    SelectView(UiView),
     SelectEngine(EngineFamily),
     SelectProfile(ProfileId),
     LaunchSelectedProfile,
@@ -100,10 +54,19 @@ pub enum LauncherMessage {
     CheckComponentUpdate(UpdateComponent),
     ApplyComponentUpdate(UpdateComponent),
     ToggleAutoStable(UpdateComponent),
+    ToggleInstallComponent(InstallComponent),
+    InspectCache,
+    PurgeCache {
+        categories: Option<Vec<CacheCategory>>,
+        dry_run: bool,
+    },
     RefreshFromDaemon,
     ExportDiagnostics,
     ToggleDonate,
-    CopyWalletAddress { network: String, address: String },
+    CopyWalletAddress {
+        network: String,
+        address: String,
+    },
 }
 
 #[derive(Debug, Clone)]
@@ -115,8 +78,12 @@ pub struct LauncherApp {
     selected_profile: Option<ProfileId>,
     selected_engine: EngineFamily,
     locale: UiLocale,
+    active_view: UiView,
     focus: usize,
+    daemon_connected: bool,
     update_panel: UpdatePanelState,
+    modular_setup: ModularSetupState,
+    cache_panel: CachePanelState,
     show_donate: bool,
     copied_wallet_network: Option<String>,
     last_status: String,
@@ -136,8 +103,11 @@ impl LauncherApp {
             .first()
             .map_or(EngineFamily::Chromium, |row| row.engine_family);
         let last_status = if profiles.is_empty() {
-            "No profiles loaded. Connect numera-core-daemon and open a registered profile from your client."
-        } else { "Select a profile to launch or stop." }.into();
+            "No profiles loaded. Connect numera-core-daemon and refresh."
+        } else {
+            "Select a profile to launch or stop."
+        }
+        .into();
         Ok(Self {
             chrome_theme,
             palette,
@@ -146,12 +116,20 @@ impl LauncherApp {
             selected_profile,
             selected_engine,
             locale: UiLocale::EnglishLtr,
+            active_view: UiView::Profiles,
             focus: 0,
+            daemon_connected: false,
             update_panel: UpdatePanelState::default_rows(),
+            modular_setup: ModularSetupState::default(),
+            cache_panel: CachePanelState::default(),
             show_donate: false,
             copied_wallet_network: None,
             last_status,
         })
+    }
+
+    pub fn set_daemon_connected(&mut self, connected: bool) {
+        self.daemon_connected = connected;
     }
 
     pub fn sync_profiles(&mut self, profiles: Vec<ProfileRow>) {
@@ -163,8 +141,9 @@ impl LauncherApp {
         if let Some(row) = selected {
             self.selected_engine = row.engine_family;
         }
+        self.daemon_connected = true;
         self.last_status = if profiles.is_empty() {
-            "No registered profiles.".into()
+            "Connected. No registered profiles yet.".into()
         } else {
             format!("Loaded {} profiles.", profiles.len())
         };
@@ -172,17 +151,7 @@ impl LauncherApp {
     }
 
     pub fn view_with_refresh(&self) -> iced::Element<'_, LauncherMessage> {
-        let label = match self.locale {
-            UiLocale::EnglishLtr => "Refresh".into(),
-            UiLocale::PersianRtl => format_rtl_isolated("تازه‌سازی", ""),
-        };
-        iced::widget::column![
-            iced::widget::button(iced::widget::text(label))
-                .padding(12)
-                .on_press(LauncherMessage::RefreshFromDaemon),
-            self.view()
-        ]
-        .into()
+        self.view()
     }
 
     pub fn chrome_theme(&self) -> &ChromeTheme {
@@ -193,6 +162,9 @@ impl LauncherApp {
     }
     pub fn profiles(&self) -> &[ProfileRow] {
         &self.profiles
+    }
+    pub fn selected_profile_id(&self) -> Option<&ProfileId> {
+        self.selected_profile.as_ref()
     }
     pub fn focus_order(&self) -> &[FocusTarget] {
         &FocusTarget::ALL
@@ -206,11 +178,23 @@ impl LauncherApp {
     pub fn locale(&self) -> UiLocale {
         self.locale
     }
+    pub fn active_view(&self) -> UiView {
+        self.active_view
+    }
+    pub fn daemon_connected(&self) -> bool {
+        self.daemon_connected
+    }
     pub fn selected_engine(&self) -> EngineFamily {
         self.selected_engine
     }
     pub fn update_panel(&self) -> &UpdatePanelState {
         &self.update_panel
+    }
+    pub fn modular_setup(&self) -> &ModularSetupState {
+        &self.modular_setup
+    }
+    pub fn cache_panel(&self) -> &CachePanelState {
+        &self.cache_panel
     }
     pub fn show_donate(&self) -> bool {
         self.show_donate
@@ -237,12 +221,19 @@ impl LauncherApp {
             | LauncherMessage::ToggleAutoStable(component) => Some(*component),
             _ => None,
         };
+        let is_cache = matches!(
+            &msg,
+            LauncherMessage::InspectCache | LauncherMessage::PurgeCache { .. }
+        );
         let result = self.handle(msg, actions);
         if let Err(failure) = &result {
             self.last_status.clone_from(&failure.message);
             if let Some(component) = update {
                 self.update_panel
                     .set_status(component, failure.message.clone());
+            }
+            if is_cache {
+                self.cache_panel.status_message.clone_from(&failure.message);
             }
         }
         result
@@ -264,6 +255,10 @@ impl LauncherApp {
                 self.host_dark = dark;
             }
             SetLocale(locale) => self.locale = locale,
+            SelectView(view) => {
+                self.active_view = view;
+                self.show_donate = view == UiView::Donate;
+            }
             SelectEngine(engine) => {
                 self.selected_engine = engine;
                 self.selected_profile = self
@@ -332,7 +327,49 @@ impl LauncherApp {
                 self.update_panel.set_status(component, status);
                 self.last_status = status.into();
             }
-            RefreshFromDaemon => self.sync_profiles(actions.refresh_profiles()?),
+            ToggleInstallComponent(component) => {
+                self.modular_setup.toggle(component);
+                let total = format_bytes(self.modular_setup.total_estimated_bytes());
+                self.last_status = format!("Updated component setup (~{total} est.).");
+            }
+            InspectCache => {
+                let report = actions.inspect_cache()?;
+                let total = format_bytes(report.total_bytes);
+                let msg = format!(
+                    "Cache scan complete: {total} across {} files ({} locked skipped).",
+                    report.file_count, report.skipped_locked_count
+                );
+                self.cache_panel.report = Some(report);
+                self.cache_panel.status_message.clone_from(&msg);
+                self.last_status = msg;
+                self.active_view = UiView::Cache;
+            }
+            PurgeCache {
+                categories,
+                dry_run,
+            } => {
+                let report = actions.purge_cache(CachePurgeRequest {
+                    categories,
+                    dry_run,
+                })?;
+                let reclaimed = format_bytes(report.reclaimed_bytes);
+                let verb = if dry_run { "Preview" } else { "Cleaned" };
+                let msg = format!(
+                    "{verb}: {reclaimed} across {} files ({} locked skipped).",
+                    report.deleted_files, report.skipped_locked_count
+                );
+                self.cache_panel.last_purge = Some(report);
+                self.cache_panel.status_message.clone_from(&msg);
+                self.last_status = msg;
+                self.active_view = UiView::Cache;
+            }
+            RefreshFromDaemon => match actions.refresh_profiles() {
+                Ok(profiles) => self.sync_profiles(profiles),
+                Err(failure) => {
+                    self.daemon_connected = false;
+                    return Err(failure);
+                }
+            },
             ExportDiagnostics => {
                 let target = std::env::current_dir().map_err(|_| {
                     error(
@@ -345,20 +382,25 @@ impl LauncherApp {
             }
             ToggleDonate => {
                 self.show_donate = !self.show_donate;
+                self.active_view = if self.show_donate {
+                    UiView::Donate
+                } else {
+                    UiView::Profiles
+                };
                 self.last_status = match (self.locale, self.show_donate) {
-                    (UiLocale::EnglishLtr, true) => "Support & Donate panel opened.".into(),
-                    (UiLocale::EnglishLtr, false) => "Support & Donate panel closed.".into(),
+                    (UiLocale::EnglishLtr, true) => "Support & Donate panel opened.",
+                    (UiLocale::EnglishLtr, false) => "Support & Donate panel closed.",
                     (UiLocale::PersianRtl, true) => {
-                        "\u{200f}\u{2067}بخش حمایت و دونیت باز شد.\u{2069}".into()
+                        "\u{200f}\u{2067}بخش حمایت و دونیت باز شد.\u{2069}"
                     }
                     (UiLocale::PersianRtl, false) => {
-                        "\u{200f}\u{2067}بخش حمایت و دونیت بسته شد.\u{2069}".into()
+                        "\u{200f}\u{2067}بخش حمایت و دونیت بسته شد.\u{2069}"
                     }
-                };
+                }
+                .into();
             }
             CopyWalletAddress { network, address } => {
-                let info = support_info();
-                let wallet = info
+                let wallet = support_info()
                     .wallets
                     .iter()
                     .find(|entry| entry.network == network && entry.address == address)
@@ -379,7 +421,7 @@ impl LauncherApp {
         self.message_for(self.focused_target())
     }
 
-    fn message_for(&self, target: FocusTarget) -> LauncherMessage {
+    pub(crate) fn message_for(&self, target: FocusTarget) -> LauncherMessage {
         match target {
             FocusTarget::EnginePicker => {
                 LauncherMessage::SelectEngine(match self.selected_engine {
@@ -401,6 +443,7 @@ impl LauncherApp {
                     EngineFamily::Firefox => UpdateComponent::Firefox,
                 })
             }
+            FocusTarget::InspectCache => LauncherMessage::InspectCache,
             FocusTarget::ExportDiagnostics => LauncherMessage::ExportDiagnostics,
             FocusTarget::ToggleDonate => LauncherMessage::ToggleDonate,
         }
@@ -450,22 +493,5 @@ fn keypress(event: keyboard::Event) -> Option<LauncherMessage> {
         Named::Tab => Some(LauncherMessage::FocusNext),
         Named::Enter | Named::Space => Some(LauncherMessage::ActivateFocused),
         _ => None,
-    }
-}
-
-fn translate(locale: UiLocale, english: &'static str, persian: &'static str) -> &'static str {
-    match locale {
-        UiLocale::EnglishLtr => english,
-        UiLocale::PersianRtl => persian,
-    }
-}
-
-fn error(code: ErrorCode, message: &str) -> CoreError {
-    CoreError {
-        code,
-        message: message.into(),
-        retry_hint: RetryHint::Never,
-        operation_id: None,
-        safe_details: Default::default(),
     }
 }
