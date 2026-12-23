@@ -320,5 +320,62 @@ fn serve_reader_writer_handles_framing_errors_and_eof() -> Result<(), Box<dyn st
     assert_eq!(lines[2]["id"], 3);
     assert_eq!(lines[3]["error"]["code"], -32_700);
     assert_eq!(lines[4]["error"]["code"], -32_600);
+
+    // Exercise stdout write-failure paths cleanly.
+    struct FailWriter;
+    impl std::io::Write for FailWriter {
+        fn write(&mut self, _: &[u8]) -> std::io::Result<usize> {
+            Err(std::io::Error::new(
+                std::io::ErrorKind::BrokenPipe,
+                "broken pipe",
+            ))
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+    let mut bad_out = FailWriter;
+    assert_eq!(
+        serve_reader_writer(
+            &mut Cursor::new(br#"{"jsonrpc":"2.0","id":1,"method":"ping"}"#.as_slice()),
+            &mut bad_out,
+            &ctx,
+            &mut logger,
+            &mut stderr,
+        ),
+        crate::output::EXIT_RUNTIME_ERROR
+    );
+    assert_eq!(
+        serve_reader_writer(
+            &mut Cursor::new(b"\xff\n".as_slice()),
+            &mut bad_out,
+            &ctx,
+            &mut logger,
+            &mut stderr,
+        ),
+        crate::output::EXIT_RUNTIME_ERROR
+    );
+    let mut huge = vec![b'x'; MAX_LINE_BYTES + 4];
+    huge.push(b'\n');
+    assert_eq!(
+        serve_reader_writer(
+            &mut Cursor::new(huge),
+            &mut bad_out,
+            &ctx,
+            &mut logger,
+            &mut stderr,
+        ),
+        crate::output::EXIT_RUNTIME_ERROR
+    );
+    // EOF mid-overflow and EOF mid-line without newline.
+    let no_nl_big = vec![b'z'; 16];
+    assert_eq!(
+        read_bounded_line(&mut Cursor::new(no_nl_big), 8)?,
+        LineRead::TooLarge
+    );
+    assert_eq!(
+        read_bounded_line(&mut Cursor::new(b"hi\r\n".as_slice()), 16)?,
+        LineRead::Line("hi".to_owned())
+    );
     Ok(())
 }
