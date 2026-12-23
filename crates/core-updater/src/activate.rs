@@ -324,3 +324,36 @@ pub fn apply_guarded_update(
         reclaimed_bytes,
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lease_registry_and_active_store_handle_edges() -> Result<(), CoreError> {
+        let registry = PackageLeaseRegistry::default();
+        let s1 = SessionId::new_v4();
+        let d1 = PackageDigest::from_bytes(b"pkg-1");
+        let d2 = PackageDigest::from_bytes(b"pkg-2");
+        registry.acquire_lease(s1.clone(), UpdateComponent::Chromium, d1.clone())?;
+        assert!(registry.is_leased(UpdateComponent::Chromium, &d1)?);
+        assert!(!registry.is_leased(UpdateComponent::Chromium, &d2)?);
+        assert!(
+            registry
+                .leased_digests(UpdateComponent::Chromium)?
+                .contains(&d1)
+        );
+        registry.release_lease(&s1)?;
+        assert!(!registry.is_leased(UpdateComponent::Chromium, &d1)?);
+
+        if let Ok(temp) = tempfile::tempdir() {
+            let store = ActiveStore::new(temp.path());
+            assert_eq!(store.active_digest(UpdateComponent::Firefox)?, None);
+            store.set_active_digest(UpdateComponent::Firefox, &d2)?;
+            assert_eq!(store.active_digest(UpdateComponent::Firefox)?, Some(d2));
+            let _ = std::fs::write(store.pointer_path(UpdateComponent::Firefox), "not-a-digest");
+            assert!(store.active_digest(UpdateComponent::Firefox).is_err());
+        }
+        Ok(())
+    }
+}

@@ -205,3 +205,56 @@ pub(crate) fn validate_profile_format(profile: &RegisteredProfile) -> Result<(),
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn profile_service_conflicts_and_overlap_checks() -> Result<(), Box<dyn std::error::Error>> {
+        let temp = tempfile::tempdir()?;
+        let data_a = temp.path().join("a/data");
+        let cache_a = temp.path().join("a/cache");
+        let data_b = temp.path().join("b/data");
+        let cache_b = temp.path().join("b/cache");
+        fs::create_dir_all(&data_a)?;
+        fs::create_dir_all(&cache_a)?;
+        fs::create_dir_all(&data_b)?;
+        fs::create_dir_all(&cache_b)?;
+
+        let alice = Principal::parse("alice")?;
+        let bob = Principal::parse("bob")?;
+        let mut svc = ProfileService::new();
+        let id_a = ProfileId::new_v4();
+        let id_b = ProfileId::new_v4();
+        assert!(svc.inspect(&id_a, &alice).is_err());
+
+        let prof_a = RegisteredProfile {
+            profile_id: id_a.clone(),
+            engine_family: EngineFamily::Chromium,
+            canonical_data_dir: data_a.clone(),
+            canonical_cache_dir: cache_a,
+            native_profile_format: "chromium-v1".into(),
+            owner_principal: alice.0.clone(),
+        };
+        assert!(validate_profile_format(&prof_a).is_ok());
+        svc.register(prof_a)?;
+        assert!(svc.inspect(&id_a, &alice).is_ok());
+        assert!(svc.inspect(&id_a, &bob).is_err());
+
+        let prof_b_overlap = RegisteredProfile {
+            profile_id: id_b,
+            engine_family: EngineFamily::Chromium,
+            canonical_data_dir: data_a.clone(),
+            canonical_cache_dir: cache_b,
+            native_profile_format: "chromium-v1".into(),
+            owner_principal: alice.0.clone(),
+        };
+        assert!(svc.register(prof_b_overlap).is_err());
+        assert!(paths_overlap(&data_a, &data_a.join("sub")));
+        assert!(!paths_overlap(&data_a, &data_b));
+        assert!(validate_absolute(Path::new("relative/path")).is_err());
+        assert!(Principal::parse("   ").is_err());
+        Ok(())
+    }
+}
