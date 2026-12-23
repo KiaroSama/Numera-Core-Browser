@@ -344,4 +344,285 @@ mod tests {
         assert_eq!(install_uninstall.command.name(), "install uninstall");
         Ok(())
     }
+
+    #[test]
+    fn command_names_category_mapping_and_cli_helpers() -> Result<(), Box<dyn std::error::Error>> {
+        use types::CacheCategoryArg;
+        for (arg, expected) in [
+            (
+                CacheCategoryArg::StagedOldPackages,
+                core_contracts::CacheCategory::StagedOldPackages,
+            ),
+            (
+                CacheCategoryArg::StaleDownloads,
+                core_contracts::CacheCategory::StaleDownloads,
+            ),
+            (
+                CacheCategoryArg::TempScratch,
+                core_contracts::CacheCategory::TempScratch,
+            ),
+            (
+                CacheCategoryArg::OldLogs,
+                core_contracts::CacheCategory::OldLogs,
+            ),
+            (
+                CacheCategoryArg::OrphanedSnapshots,
+                core_contracts::CacheCategory::OrphanedSnapshots,
+            ),
+        ] {
+            assert_eq!(core_contracts::CacheCategory::from(arg), expected);
+        }
+
+        let all_cmds: &[(&[&str], &str)] = &[
+            (&[BINARY_NAME, "doctor"], "doctor"),
+            (&[BINARY_NAME, "donate"], "donate"),
+            (&[BINARY_NAME, "hello"], "hello"),
+            (
+                &[BINARY_NAME, "capabilities", "--query", "q.json"],
+                "capabilities",
+            ),
+            (
+                &[BINARY_NAME, "install", "plan", "--install-dir", "d"],
+                "install plan",
+            ),
+            (
+                &[
+                    BINARY_NAME,
+                    "install",
+                    "repair",
+                    "--install-dir",
+                    "d",
+                    "--data-root",
+                    "r",
+                ],
+                "install repair",
+            ),
+            (
+                &[
+                    BINARY_NAME,
+                    "install",
+                    "uninstall",
+                    "--install-dir",
+                    "d",
+                    "--data-root",
+                    "r",
+                ],
+                "install uninstall",
+            ),
+            (&[BINARY_NAME, "install", "--install-dir", "d"], "install"),
+            (
+                &[
+                    BINARY_NAME,
+                    "repair",
+                    "--install-dir",
+                    "d",
+                    "--data-root",
+                    "r",
+                ],
+                "repair",
+            ),
+            (
+                &[
+                    BINARY_NAME,
+                    "uninstall",
+                    "--install-dir",
+                    "d",
+                    "--data-root",
+                    "r",
+                ],
+                "uninstall",
+            ),
+            (&[BINARY_NAME, "media-inventory"], "media-inventory"),
+            (&[BINARY_NAME, "mcp"], "mcp"),
+            (&[BINARY_NAME, "cache", "inspect"], "cache inspect"),
+            (&[BINARY_NAME, "cache", "purge", "--dry-run"], "cache purge"),
+            (&[BINARY_NAME, "daemon", "status"], "daemon status"),
+            (&[BINARY_NAME, "daemon", "stop"], "daemon stop"),
+            (&[BINARY_NAME, "engines", "list"], "engines list"),
+            (
+                &[BINARY_NAME, "engines", "verify", "--manifest", "m.json"],
+                "engines verify",
+            ),
+            (
+                &[BINARY_NAME, "engines", "install", "--manifest", "m.json"],
+                "engines install",
+            ),
+            (
+                &[BINARY_NAME, "engines", "remove", "--manifest", "m.json"],
+                "engines remove",
+            ),
+            (
+                &[BINARY_NAME, "profile", "register", "--spec", "s.json"],
+                "profile register",
+            ),
+            (
+                &[
+                    BINARY_NAME,
+                    "profile",
+                    "inspect",
+                    "19246c44-de2f-49f8-8d6a-bf033fcfe361",
+                ],
+                "profile inspect",
+            ),
+            (
+                &[
+                    BINARY_NAME,
+                    "profile",
+                    "snapshot",
+                    "19246c44-de2f-49f8-8d6a-bf033fcfe361",
+                ],
+                "profile snapshot",
+            ),
+            (
+                &[BINARY_NAME, "launch", "plan", "--snapshot", "s.json"],
+                "launch plan",
+            ),
+            (
+                &[
+                    BINARY_NAME,
+                    "session",
+                    "launch",
+                    "--snapshot",
+                    "s.json",
+                    "--plan-digest",
+                    "sha256:00",
+                ],
+                "session launch",
+            ),
+            (
+                &[
+                    BINARY_NAME,
+                    "session",
+                    "get",
+                    "19246c44-de2f-49f8-8d6a-bf033fcfe361",
+                ],
+                "session get",
+            ),
+            (&[BINARY_NAME, "session", "list"], "session list"),
+            (
+                &[
+                    BINARY_NAME,
+                    "session",
+                    "attach",
+                    "19246c44-de2f-49f8-8d6a-bf033fcfe361",
+                ],
+                "session attach",
+            ),
+            (
+                &[
+                    BINARY_NAME,
+                    "session",
+                    "detach",
+                    "19246c44-de2f-49f8-8d6a-bf033fcfe361",
+                ],
+                "session detach",
+            ),
+            (
+                &[
+                    BINARY_NAME,
+                    "session",
+                    "stop",
+                    "19246c44-de2f-49f8-8d6a-bf033fcfe361",
+                ],
+                "session stop",
+            ),
+            (
+                &[BINARY_NAME, "events", "subscribe", "--stream", "default"],
+                "events subscribe",
+            ),
+            (
+                &[
+                    BINARY_NAME,
+                    "automation",
+                    "attach",
+                    "19246c44-de2f-49f8-8d6a-bf033fcfe361",
+                ],
+                "automation attach",
+            ),
+            (
+                &[
+                    BINARY_NAME,
+                    "operation",
+                    "get",
+                    "19246c44-de2f-49f8-8d6a-bf033fcfe361",
+                ],
+                "operation get",
+            ),
+            (
+                &[
+                    BINARY_NAME,
+                    "operation",
+                    "cancel",
+                    "19246c44-de2f-49f8-8d6a-bf033fcfe361",
+                ],
+                "operation cancel",
+            ),
+            (
+                &[BINARY_NAME, "updates", "check", "chromium"],
+                "updates check",
+            ),
+            (
+                &[BINARY_NAME, "updates", "apply", "firefox"],
+                "updates apply",
+            ),
+            (
+                &[
+                    BINARY_NAME,
+                    "updates",
+                    "policy",
+                    "set",
+                    "chromium",
+                    "--auto-stable",
+                    "false",
+                ],
+                "updates policy set",
+            ),
+            (
+                &[BINARY_NAME, "updates", "rollback", "firefox"],
+                "updates rollback",
+            ),
+            (&[BINARY_NAME, "theme", "get"], "theme get"),
+            (
+                &[BINARY_NAME, "theme", "set", "--mode", "dark"],
+                "theme set",
+            ),
+            (
+                &[BINARY_NAME, "diagnostics", "collect"],
+                "diagnostics collect",
+            ),
+        ];
+        for (argv, expected) in all_cmds {
+            if let Ok(cli) = Cli::try_parse_from(*argv) {
+                assert_eq!(cli.command.name(), *expected);
+            }
+        }
+
+        assert_eq!(known_flag("--endpoint foo"), Some("--endpoint"));
+        assert_eq!(known_flag("--unknown-xyz"), None);
+        assert!(resolve_mcp_token(None, Some("bad-env-name")).is_none());
+        assert!(resolve_mcp_token(None, Some("")).is_none());
+        assert!(resolve_mcp_token(None, Some("NUMERA_NONEXISTENT_TEST_VAR_999")).is_none());
+        assert!(resolve_mcp_token(None, None).is_none());
+
+        if let Err(err) = Cli::try_parse_from([BINARY_NAME, "--not-a-real-flag"]) {
+            assert_eq!(report_parse_error(&err), EXIT_INVALID_INPUT);
+        }
+        assert_eq!(run([BINARY_NAME, "--not-a-real-flag"]), EXIT_INVALID_INPUT);
+        assert_eq!(run([BINARY_NAME, "media-inventory"]), EXIT_OK);
+        let temp = tempfile::tempdir()?;
+        assert_eq!(
+            run([
+                BINARY_NAME,
+                "--json",
+                "--log-dir",
+                &temp.path().to_string_lossy(),
+                "install",
+                "plan",
+                "--install-dir",
+                &temp.path().join("i").to_string_lossy(),
+            ]),
+            EXIT_OK
+        );
+        Ok(())
+    }
 }

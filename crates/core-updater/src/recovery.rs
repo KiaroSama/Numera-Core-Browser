@@ -317,3 +317,72 @@ fn recovery_required() -> CoreError {
         "Profile recovery requires inspection of retained files.",
     )
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn safe_key_and_upgrade_snapshot_tamper_detection() -> Result<(), Box<dyn std::error::Error>> {
+        assert!(safe_key("Default/Cookies"));
+        assert!(!safe_key(""));
+        assert!(!safe_key("/abs/path"));
+        assert!(!safe_key("../escape"));
+        assert!(!safe_key("a\\b"));
+        assert!(!safe_key("a/./b"));
+
+        let temp = tempfile::tempdir()?;
+        let profile_dir = temp.path().join("profile");
+        let snap_root = temp.path().join("snapshots");
+        fs::create_dir_all(profile_dir.join("Default"))?;
+        fs::write(profile_dir.join("Default/Prefs"), b"v1-prefs")?;
+
+        let mut record = ProfileSchemaRecord {
+            profile_id: core_domain::ProfileId::new_v4(),
+            engine_family: core_domain::EngineFamily::Chromium,
+            schema_version: 1,
+            last_package_digest: PackageDigest::from_bytes(b"v1"),
+        };
+        let target_digest = PackageDigest::from_bytes(b"v2");
+
+        // Snapshot root inside profile dir must fail.
+        assert!(
+            upgrade_profile_copy_first(
+                &profile_dir,
+                &mut record,
+                2,
+                &target_digest,
+                &profile_dir.join("bad-snap"),
+            )
+            .is_err()
+        );
+
+        let snapshot =
+            upgrade_profile_copy_first(&profile_dir, &mut record, 2, &target_digest, &snap_root)?;
+        verify_upgrade_snapshot(&snapshot)?;
+        assert_eq!(record.schema_version, 2);
+
+        fs::write(
+            snapshot.snapshot_dir.join("data/Default/Prefs"),
+            b"tampered",
+        )?;
+        assert!(verify_upgrade_snapshot(&snapshot).is_err());
+
+        fs::write(
+            snapshot.snapshot_dir.join("data/Default/Prefs"),
+            b"v1-prefs",
+        )?;
+        verify_upgrade_snapshot(&snapshot)?;
+        let restored = temp.path().join("restored");
+        fs::create_dir_all(&restored)?;
+        restore_profile_snapshot(&snapshot, &restored)?;
+        assert_eq!(fs::read(restored.join("Default/Prefs"))?, b"v1-prefs");
+
+        // Downgrade must fail.
+        assert!(
+            upgrade_profile_copy_first(&profile_dir, &mut record, 1, &target_digest, &snap_root)
+                .is_err()
+        );
+        Ok(())
+    }
+}

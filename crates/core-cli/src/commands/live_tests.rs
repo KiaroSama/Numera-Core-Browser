@@ -225,5 +225,46 @@ fn payload_builders_cover_cli_subcommands() -> Result<(), Box<dyn std::error::Er
     if let Ok(cli) = bad_parse {
         assert!(payload(cli.command, &endpoint, &credential).is_err());
     }
+
+    let extra_cases: &[&[&str]] = &[
+        &[
+            "Numera-Browser-core-cli",
+            "cache",
+            "purge",
+            "--category",
+            "temp-scratch",
+            "--dry-run",
+        ],
+        &[
+            "Numera-Browser-core-cli",
+            "profile",
+            "snapshot",
+            "19246c44-de2f-49f8-8d6a-bf033fcfe361",
+        ],
+        &["Numera-Browser-core-cli", "updates", "check", "chromium"],
+        &["Numera-Browser-core-cli", "updates", "apply", "firefox"],
+        &[
+            "Numera-Browser-core-cli",
+            "updates",
+            "policy",
+            "set",
+            "chromium",
+            "--auto-stable",
+            "false",
+        ],
+        &["Numera-Browser-core-cli", "updates", "rollback", "firefox"],
+        &["Numera-Browser-core-cli", "theme", "get"],
+        &["Numera-Browser-core-cli", "theme", "set", "--mode", "dark"],
+    ];
+    for argv in extra_cases {
+        if let Ok(parsed) = Cli::try_parse_from(*argv) {
+            let _ = payload(parsed.command, &endpoint, &credential);
+        }
+    }
+    let bad_update_args =
+        Cli::try_parse_from(["Numera-Browser-core-cli", "updates", "check", "core"]);
+    if let Ok(parsed) = bad_update_args {
+        assert!(payload(parsed.command, &endpoint, &credential).is_err());
+    }
     Ok(())
 }
