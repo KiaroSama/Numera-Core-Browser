@@ -388,3 +388,68 @@ async fn ambiguous_owner_requires_recovery() -> TestResult {
     assert_eq!(h.lock(PROFILE_A)?, original);
     Ok(())
 }
+
+#[tokio::test]
+async fn cache_inspect_and_purge_work_and_enforce_admin() -> TestResult {
+    let h = Harness::start(false)?;
+    let mut c = h.connect().await?;
+    let state_dir = h.config.profile_root.join(".numera-state");
+    let tmp_dir = state_dir.join("tmp");
+    let logs_dir = state_dir.join("logs");
+    let profile_file = h.config.profile_root.join(PROFILE_A).join("data/Cookies");
+    std::fs::create_dir_all(&tmp_dir)?;
+    std::fs::create_dir_all(&logs_dir)?;
+    if let Some(parent) = profile_file.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    std::fs::write(tmp_dir.join("stale.tmp"), b"123456")?;
+    std::fs::write(logs_dir.join("old.log"), b"abcd")?;
+    std::fs::write(&profile_file, b"KEEP")?;
+
+    let inspected = call(
+        &mut c,
+        "cache.inspect",
+        json!({}),
+        &Uuid::new_v4().to_string(),
+    )
+    .await?;
+    assert_eq!(inspected["total_bytes"], 10);
+    assert_eq!(inspected["file_count"], 2);
+
+    let dry = call(
+        &mut c,
+        "cache.purge",
+        json!({"categories":["temp_scratch"],"dry_run":true}),
+        &Uuid::new_v4().to_string(),
+    )
+    .await?;
+    assert_eq!(dry["dry_run"], true);
+    assert_eq!(dry["deleted_files"], 0);
+    assert!(tmp_dir.join("stale.tmp").is_file());
+
+    let denied_frame = request(
+        "cache.purge",
+        json!({"categories":["temp_scratch"],"dry_run":false}),
+        &Uuid::new_v4().to_string(),
+    )?;
+    let denied = h.daemon.dispatch_with_role(
+        "session-client",
+        core_daemon::ipc::PrincipalRole::SessionClient,
+        denied_frame,
+    );
+    assert!(matches!(denied, Err(e) if e.code == ErrorCode::AuthorizationDenied));
+
+    let purged = call(
+        &mut c,
+        "cache.purge",
+        json!({"categories":["temp_scratch"],"dry_run":false}),
+        &Uuid::new_v4().to_string(),
+    )
+    .await?;
+    assert_eq!(purged["deleted_files"], 1);
+    assert_eq!(purged["reclaimed_bytes"], 6);
+    assert!(!tmp_dir.join("stale.tmp").exists());
+    assert!(logs_dir.join("old.log").is_file());
+    assert_eq!(std::fs::read(&profile_file)?, b"KEEP");
+    Ok(())
+}
