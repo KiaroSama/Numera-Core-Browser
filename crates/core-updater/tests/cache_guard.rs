@@ -255,3 +255,108 @@ fn guarded_activation_reclaims_unreferenced_old_package_and_scratch() -> TestRes
     assert!(!state_dir.join("downloads/old.tar").exists());
     Ok(())
 }
+
+#[test]
+fn inspect_empty_state_dir_and_purge_all_categories() -> TestResult {
+    let temp = tempfile::tempdir()?;
+    let state_dir = temp.path().join("fresh");
+    let active_store = ActiveStore::new(&state_dir);
+    let leases = PackageLeaseRegistry::default();
+
+    let empty = inspect_cache(&state_dir, &active_store, &leases)?;
+    assert_eq!(empty.total_bytes, 0);
+    assert_eq!(empty.file_count, 0);
+    assert_eq!(empty.skipped_locked_count, 0);
+
+    write_bytes(&state_dir.join("downloads/a.bin"), b"111")?;
+    write_bytes(&state_dir.join("tmp/b.bin"), b"2222")?;
+    write_bytes(&state_dir.join("logs/c.log"), b"33333")?;
+    write_bytes(&state_dir.join("snapshots/d.bak"), b"444444")?;
+
+    let report = purge_cache(
+        &state_dir,
+        &active_store,
+        &leases,
+        &CachePurgeRequest {
+            categories: None,
+            dry_run: false,
+        },
+    )?;
+    assert_eq!(report.deleted_files, 4);
+    assert_eq!(report.reclaimed_bytes, 18);
+    assert_eq!(report.skipped_locked_count, 0);
+    let after = inspect_cache(&state_dir, &active_store, &leases)?;
+    assert_eq!(after.total_bytes, 0);
+    Ok(())
+}
+
+#[test]
+fn guarded_activation_keeps_leased_old_package_and_defers_core_handover() -> TestResult {
+    let temp = tempfile::tempdir()?;
+    let state_dir = temp.path();
+    let stage_store = StageStore::new(state_dir);
+    let active_store = ActiveStore::new(state_dir);
+    let leases = PackageLeaseRegistry::default();
+
+    let v1_bytes = b"leased old firefox";
+    let v2_bytes = b"new firefox build";
+    let v1 = stage_store.stage_bytes(
+        &target(UpdateComponent::Firefox, "1.0.0", v1_bytes)?,
+        v1_bytes,
+    )?;
+    let v2 = stage_store.stage_bytes(
+        &target(UpdateComponent::Firefox, "2.0.0", v2_bytes)?,
+        v2_bytes,
+    )?;
+    active_store.set_active_digest(UpdateComponent::Firefox, &v1.package_digest)?;
+    leases.acquire_lease(
+        SessionId::new_v4(),
+        UpdateComponent::Firefox,
+        v1.package_digest.clone(),
+    )?;
+
+    let guarded = apply_guarded_update(
+        state_dir,
+        &stage_store,
+        &active_store,
+        &leases,
+        VerifiedCandidate {
+            staged: v2.clone(),
+            verified_targets_version: 3,
+        },
+        ActivationPolicy {
+            allow_core_handover: false,
+            active_daemon_sessions: 1,
+        },
+    )?;
+    assert_eq!(guarded.activation.outcome, ActivationOutcome::Activated);
+    assert!(guarded.purged_digests.is_empty());
+    assert!(v1.immutable_dir.is_dir());
+    assert!(v2.immutable_dir.is_dir());
+
+    let core_bytes = b"core binary update";
+    let core_v2 = stage_store.stage_bytes(
+        &target(UpdateComponent::Core, "0.4.1", core_bytes)?,
+        core_bytes,
+    )?;
+    let deferred = apply_guarded_update(
+        state_dir,
+        &stage_store,
+        &active_store,
+        &leases,
+        VerifiedCandidate {
+            staged: core_v2,
+            verified_targets_version: 4,
+        },
+        ActivationPolicy {
+            allow_core_handover: false,
+            active_daemon_sessions: 1,
+        },
+    )?;
+    assert_eq!(
+        deferred.activation.outcome,
+        ActivationOutcome::DeferredCoreHandover
+    );
+    assert!(deferred.purged_digests.is_empty());
+    Ok(())
+}

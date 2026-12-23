@@ -175,3 +175,106 @@ fn bounded_line_reader_rejects_oversized_frame_safely() -> Result<(), Box<dyn st
     assert_eq!(read_bounded_line(&mut input, 32)?, LineRead::Eof);
     Ok(())
 }
+
+#[test]
+fn offline_install_plan_and_validation_errors_via_mcp() -> Result<(), Box<dyn std::error::Error>> {
+    let ctx = McpContext::default();
+    let temp = tempfile::tempdir()?;
+    let install_dir = temp.path().join("install");
+    let data_root = temp.path().join("data");
+
+    let req = json!({
+        "jsonrpc": "2.0",
+        "id": 20,
+        "method": "tools/call",
+        "params": {
+            "name": "install_plan",
+            "arguments": {
+                "components": ["cli", "gui"],
+                "install_dir": install_dir.to_string_lossy(),
+                "data_root": data_root.to_string_lossy(),
+                "portable": true
+            }
+        }
+    });
+    let plan = call(&req.to_string(), &ctx)?;
+    assert_eq!(plan["result"]["isError"], false);
+
+    let missing_arg = call(
+        r#"{"jsonrpc":"2.0","id":21,"method":"tools/call","params":{"name":"session_get","arguments":{}}}"#,
+        &ctx,
+    )?;
+    assert!(missing_arg["error"]["code"] == -32_602 || missing_arg["result"]["isError"] == true);
+
+    let daemon_tools = [
+        "capabilities_get",
+        "diagnostics_collect",
+        "engines_list",
+        "session_list",
+        "cache_purge",
+        "updates_check",
+    ];
+    for (idx, name) in daemon_tools.iter().enumerate() {
+        let req = json!({
+            "jsonrpc": "2.0",
+            "id": 30 + idx,
+            "method": "tools/call",
+            "params": { "name": name, "arguments": {} }
+        });
+        let resp = call(&req.to_string(), &ctx)?;
+        assert_eq!(
+            resp["result"]["isError"], true,
+            "expected daemon error for {name}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn cli_local_dispatch_handles_offline_commands() -> Result<(), Box<dyn std::error::Error>> {
+    use crate::commands::local;
+    use crate::commands::types::Cli;
+    use clap::Parser;
+
+    let temp = tempfile::tempdir()?;
+    let install_dir = temp.path().join("inst");
+    let data_root = temp.path().join("data");
+
+    let cli = Cli::try_parse_from([
+        BINARY_NAME,
+        "install",
+        "plan",
+        "--install-dir",
+        &install_dir.to_string_lossy(),
+        "--data-root",
+        &data_root.to_string_lossy(),
+        "--portable",
+    ])?;
+    match local::try_dispatch(cli.command) {
+        local::LocalDispatch::Handled(Ok(value)) => {
+            assert!(value.is_object());
+        }
+        _ => return Err("expected handled install plan".into()),
+    }
+
+    let missing = Cli::try_parse_from([BINARY_NAME, "install"])?;
+    match local::try_dispatch(missing.command) {
+        local::LocalDispatch::Handled(Err(_)) => {}
+        _ => return Err("expected missing install-dir error".into()),
+    }
+
+    let media = Cli::try_parse_from([BINARY_NAME, "media-inventory"])?;
+    match local::try_dispatch(media.command) {
+        local::LocalDispatch::Handled(Ok(value)) => {
+            assert!(value["open_codecs"].is_array());
+        }
+        _ => return Err("expected handled media-inventory".into()),
+    }
+
+    let cache = Cli::try_parse_from([BINARY_NAME, "cache", "purge", "--dry-run"])?;
+    assert!(matches!(
+        local::try_dispatch(cache.command),
+        local::LocalDispatch::Remote(_)
+    ));
+    Ok(())
+}

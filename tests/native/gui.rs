@@ -499,3 +499,93 @@ fn support_and_donate_panel_supports_toggle_rtl_isolation_and_copy() -> TestResu
     assert!(actions.0.is_empty());
     Ok(())
 }
+
+#[test]
+fn state_helpers_and_all_views_render_in_both_locales_and_themes() -> TestResult {
+    use core_contracts::CacheCategory;
+    use core_domain::{ChromeThemeMode, EngineFamily, WebsiteAppearance};
+    use core_gui::{
+        InstallComponent,
+        LauncherMessage::{SelectView, SetChromeThemeMode, SetLocale},
+        ModularSetupState, UiView, appearance_label, cache_category_label, engine_label,
+        format_rtl_isolated, theme_mode_label, truncate_commitment,
+    };
+
+    let mut setup = ModularSetupState::default();
+    let baseline = setup.total_estimated_bytes();
+    assert!(baseline > 0);
+    let was_chromium = setup.is_selected(InstallComponent::Chromium);
+    setup.toggle(InstallComponent::Chromium);
+    let after_chromium = setup.total_estimated_bytes();
+    assert_eq!(setup.is_selected(InstallComponent::Chromium), !was_chromium);
+    if was_chromium {
+        assert!(after_chromium < baseline);
+    } else {
+        assert!(after_chromium > baseline);
+    }
+    setup.toggle(InstallComponent::Chromium);
+    assert_eq!(setup.total_estimated_bytes(), baseline);
+    let was_firefox = setup.is_selected(InstallComponent::Firefox);
+    setup.toggle(InstallComponent::Firefox);
+    assert_eq!(setup.is_selected(InstallComponent::Firefox), !was_firefox);
+    setup.toggle(InstallComponent::Cli);
+    assert!(setup.total_estimated_bytes() > 0);
+
+    for locale in [UiLocale::EnglishLtr, UiLocale::PersianRtl] {
+        assert!(!engine_label(EngineFamily::Chromium).is_empty());
+        assert!(!engine_label(EngineFamily::Firefox).is_empty());
+        for mode in [
+            ChromeThemeMode::Dark,
+            ChromeThemeMode::Light,
+            ChromeThemeMode::System,
+        ] {
+            assert!(!theme_mode_label(locale, mode).is_empty());
+        }
+        for app_mode in [
+            WebsiteAppearance::Dark,
+            WebsiteAppearance::Light,
+            WebsiteAppearance::FollowProfileDefault,
+        ] {
+            assert!(!appearance_label(locale, app_mode).is_empty());
+        }
+        for category in CacheCategory::ALL {
+            assert!(!cache_category_label(locale, category).is_empty());
+        }
+        for view in [
+            UiView::Profiles,
+            UiView::Updates,
+            UiView::Cache,
+            UiView::Diagnostics,
+            UiView::Donate,
+        ] {
+            assert!(!view.label(locale).is_empty());
+        }
+    }
+    assert_rtl_value(&format_rtl_isolated("مسیر:", "C:\\Numera"), "C:\\Numera")?;
+    let truncated = truncate_commitment(&"a".repeat(64));
+    assert!(truncated.len() < 64 && truncated.contains('a'));
+
+    let mut app = LauncherApp::new(Vec::new(), true)?;
+    let mut actions = RecordedActions::default();
+    for theme in [
+        ChromeThemeMode::Dark,
+        ChromeThemeMode::Light,
+        ChromeThemeMode::System,
+    ] {
+        app.apply_message_with_actions(SetChromeThemeMode(theme), &mut actions)?;
+        for locale in [UiLocale::EnglishLtr, UiLocale::PersianRtl] {
+            app.apply_message_with_actions(SetLocale(locale), &mut actions)?;
+            for view in [
+                UiView::Profiles,
+                UiView::Updates,
+                UiView::Cache,
+                UiView::Diagnostics,
+                UiView::Donate,
+            ] {
+                app.apply_message_with_actions(SelectView(view), &mut actions)?;
+                drop(app.view());
+            }
+        }
+    }
+    Ok(())
+}

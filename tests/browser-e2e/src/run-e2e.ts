@@ -12,7 +12,8 @@ import puppeteer from 'puppeteer-core';
 import { Builder, By, until } from 'selenium-webdriver';
 import chrome from 'selenium-webdriver/chrome.js';
 import firefox from 'selenium-webdriver/firefox.js';
-import { attachment, startFixtures, type Fixtures } from './fixture-server.js';
+import { attachment, startFixtures } from './fixture-server.js';
+import type { Fixtures } from './fixture-server.js';
 
 const exec = promisify(execFile);
 const timeout = 25_000;
@@ -29,7 +30,7 @@ type OptionKey =
   | 'daemon-bin'
   | 'cli-bin';
 
-const optionKeys: readonly OptionKey[] = [
+const optionKeys = new Set<string>([
   'chromium',
   'firefox',
   'output',
@@ -37,7 +38,7 @@ const optionKeys: readonly OptionKey[] = [
   'firefox-origin',
   'daemon-bin',
   'cli-bin',
-];
+]);
 const validOrigins = new Set<string>(['runner_baseline', 'source_compiled_numera', 'provided_binary']);
 
 interface CliConfig {
@@ -69,7 +70,7 @@ interface FingerprintProbe {
   readonly canvasHash: string;
   readonly timezone: string | null;
   readonly locale: string | null;
-  readonly languages: readonly string[] | null;
+  readonly languages: ReadonlyArray<string> | null;
   readonly screenColorDepth: number | null;
   readonly screenAvailWidth: number | null;
   readonly screenAvailHeight: number | null;
@@ -133,29 +134,33 @@ interface Report {
   readonly schema_version: number;
   readonly timestamp_utc: string;
   readonly binaries: Partial<Record<Engine, BinaryInfo>>;
-  readonly results: TestResult[];
+  readonly results: Array<TestResult>;
 }
 
 function isOptionKey(key: string): key is OptionKey {
-  return optionKeys.includes(key as OptionKey);
+  return optionKeys.has(key);
 }
 
 function isBinaryOrigin(value: string): value is BinaryOrigin {
   return validOrigins.has(value);
 }
 
-function asRecord(value: unknown, label: string): Record<string, unknown> {
-  assert(typeof value === 'object' && value !== null && !Array.isArray(value), `${label} must be a JSON object.`);
-  return value as Record<string, unknown>;
+function readField(value: object, key: string): unknown {
+  return Object.getOwnPropertyDescriptor(value, key)?.value;
 }
 
-function asStringField(record: Record<string, unknown>, key: string): string {
-  const value = record[key];
+function asJsonObject(value: unknown, label: string): object {
+  assert(typeof value === 'object' && value !== null && !Array.isArray(value), `${label} must be a JSON object.`);
+  return value;
+}
+
+function asStringField(record: object, key: string): string {
+  const value = readField(record, key);
   assert(typeof value === 'string', `Expected string field: ${key}`);
   return value;
 }
 
-function options(argv: readonly string[]): CliConfig {
+function options(argv: ReadonlyArray<string>): CliConfig {
   const raw = new Map<OptionKey, string>();
   for (let index = 0; index < argv.length; index += 2) {
     const flag = argv[index];
@@ -177,12 +182,22 @@ function options(argv: readonly string[]): CliConfig {
   assert(Boolean(daemonBin) === Boolean(cliBin), 'Pass both --daemon-bin and --cli-bin for NCB-2 smoke.');
 
   const config: CliConfig = {};
-  if (chromiumPath !== undefined) config.chromium = chromiumPath;
-  if (firefoxPath !== undefined) config.firefox = firefoxPath;
+  if (chromiumPath !== undefined) {
+    config.chromium = chromiumPath;
+  }
+  if (firefoxPath !== undefined) {
+    config.firefox = firefoxPath;
+  }
   const outputPath = raw.get('output');
-  if (outputPath !== undefined) config.output = outputPath;
-  if (daemonBin !== undefined) config['daemon-bin'] = daemonBin;
-  if (cliBin !== undefined) config['cli-bin'] = cliBin;
+  if (outputPath !== undefined) {
+    config.output = outputPath;
+  }
+  if (daemonBin !== undefined) {
+    config['daemon-bin'] = daemonBin;
+  }
+  if (cliBin !== undefined) {
+    config['cli-bin'] = cliBin;
+  }
 
   const chromiumOrigin = raw.get('chromium-origin');
   if (chromiumOrigin !== undefined) {
@@ -204,44 +219,55 @@ async function describeBinary(input: string, origin: BinaryOrigin): Promise<Bina
   await access(binary_path, process.platform === 'win32' ? constants.F_OK : constants.X_OK);
   const hash = createHash('sha256');
   for await (const chunk of createReadStream(binary_path)) {
-    hash.update(chunk);
+    const data: Buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk));
+    hash.update(data);
   }
   return { binary_path, binary_sha256: hash.digest('hex'), binary_bytes: info.size, binary_origin: origin };
 }
 
-function readNullableString(data: Record<string, unknown>, key: string): string | null {
-  const value = data[key];
-  assert(value == null || typeof value === 'string', `Invalid fingerprint field: ${key}`);
+function readNullableString(data: object, key: string): string | null {
+  const value = readField(data, key);
+  assert(value === null || value === undefined || typeof value === 'string', `Invalid fingerprint field: ${key}`);
   return value ?? null;
 }
 
-function readNullableInteger(data: Record<string, unknown>, key: string): number | null {
-  const value = data[key];
-  assert(value == null || (typeof value === 'number' && Number.isInteger(value)), `Invalid fingerprint field: ${key}`);
+function readNullableInteger(data: object, key: string): number | null {
+  const value = readField(data, key);
+  assert(
+    value === null || value === undefined || (typeof value === 'number' && Number.isInteger(value)),
+    `Invalid fingerprint field: ${key}`,
+  );
   return value ?? null;
 }
 
-function readRequiredNonNegativeInteger(data: Record<string, unknown>, key: string): number {
-  const value = data[key];
+function readRequiredNonNegativeInteger(data: object, key: string): number {
+  const value = readField(data, key);
   assert(typeof value === 'number' && Number.isInteger(value) && value >= 0, `Invalid fingerprint field: ${key}`);
   return value;
 }
 
 function fingerprint(text: string): FingerprintProbe {
-  const data = asRecord(JSON.parse(text) as unknown, 'Fingerprint');
-  const userAgent = data['userAgent'];
+  const data = asJsonObject(JSON.parse(text) as unknown, 'Fingerprint');
+  const userAgent = readField(data, 'userAgent');
   assert(typeof userAgent === 'string' && userAgent.length > 0);
-  const platform = data['platform'];
+  const platform = readField(data, 'platform');
   assert(typeof platform === 'string');
-  const canvasHash = data['canvasHash'];
+  const canvasHash = readField(data, 'canvasHash');
   assert(typeof canvasHash === 'string');
   assert.match(canvasHash, /^[0-9a-f]{8}$/);
 
-  const deviceMemory = data['deviceMemory'];
-  assert(deviceMemory == null || (typeof deviceMemory === 'number' && Number.isFinite(deviceMemory)), 'Invalid fingerprint field: deviceMemory');
-  const languages = data['languages'];
+  const deviceMemory = readField(data, 'deviceMemory');
   assert(
-    languages == null || (Array.isArray(languages) && languages.every((language): language is string => typeof language === 'string')),
+    deviceMemory === null ||
+      deviceMemory === undefined ||
+      (typeof deviceMemory === 'number' && Number.isFinite(deviceMemory)),
+    'Invalid fingerprint field: deviceMemory',
+  );
+  const languages = readField(data, 'languages');
+  assert(
+    languages === null ||
+      languages === undefined ||
+      (Array.isArray(languages) && languages.every((language): language is string => typeof language === 'string')),
     'Invalid fingerprint field: languages',
   );
 
@@ -293,16 +319,30 @@ const patchIdentity: PatchIdentity = {
 };
 
 function assertPatchValues(probe: FingerprintProbe, expected: PatchIdentity): void {
-  const probeEntries = Object.entries(expected) as [keyof PatchIdentity, string | number | undefined][];
-  for (const [key, value] of probeEntries) {
+  const pairs: ReadonlyArray<[keyof PatchIdentity, string | number | undefined]> = [
+    ['timezone', expected.timezone],
+    ['screenWidth', expected.screenWidth],
+    ['screenHeight', expected.screenHeight],
+    ['screenAvailWidth', expected.screenAvailWidth],
+    ['screenAvailHeight', expected.screenAvailHeight],
+    ['screenColorDepth', expected.screenColorDepth],
+    ['outerWidth', expected.outerWidth],
+    ['outerHeight', expected.outerHeight],
+    ['hardwareConcurrency', expected.hardwareConcurrency],
+    ['maxTouchPoints', expected.maxTouchPoints],
+    ['webglVendor', expected.webglVendor],
+    ['webglRenderer', expected.webglRenderer],
+    ['webglMaxTextureSize', expected.webglMaxTextureSize],
+  ];
+  for (const [key, value] of pairs) {
     if (value !== undefined) {
       assert.equal(probe[key], value, key);
     }
   }
-  if (probe.workerHardwareConcurrency != null) {
+  if (probe.workerHardwareConcurrency !== null && probe.workerHardwareConcurrency !== undefined) {
     assert.equal(probe.workerHardwareConcurrency, expected.hardwareConcurrency, 'workerHardwareConcurrency');
   }
-  if (probe.workerTimezone != null) {
+  if (probe.workerTimezone !== null && probe.workerTimezone !== undefined) {
     assert.equal(probe.workerTimezone, expected.timezone, 'workerTimezone');
   }
 }
@@ -310,7 +350,7 @@ function assertPatchValues(probe: FingerprintProbe, expected: PatchIdentity): vo
 async function blinkPatchProbe(executablePath: string, fixtures: Fixtures): Promise<ProbeOutcome> {
   const expected: PatchIdentity & { readonly deviceMemory: number } = { ...patchIdentity, deviceMemory: 2 };
   const languages = ['fr-CA', 'en-US'];
-  const switches: readonly [string, string | number][] = [
+  const switches: ReadonlyArray<[string, string | number]> = [
     ['screen-width', expected.screenWidth],
     ['screen-height', expected.screenHeight],
     ['screen-avail-width', expected.screenAvailWidth],
@@ -566,12 +606,12 @@ async function daemonProbe(
     '--chromium-digest',
     `sha256:${binary.binary_sha256}`,
   ];
-  const cli = async (...command: string[]): Promise<Record<string, unknown>> => {
+  const cli = async (...command: Array<string>): Promise<object> => {
     const result = await exec(cliBin, ['--json', '--endpoint', endpoint, '--log-dir', join(root, 'logs'), ...command], {
       env,
       timeout,
     });
-    return asRecord(JSON.parse(result.stdout) as unknown, 'CLI JSON stdout');
+    return asJsonObject(JSON.parse(result.stdout) as unknown, 'CLI JSON stdout');
   };
   let startupError: Error | undefined;
   let sessionId: string | undefined;
@@ -589,13 +629,19 @@ async function daemonProbe(
   try {
     const deadline = performance.now() + timeout;
     for (;;) {
-      if (startupError) throw startupError;
-      if (daemon.exitCode !== null) throw new Error(`Daemon exited (${daemon.exitCode}).`);
+      if (startupError) {
+        throw startupError;
+      }
+      if (daemon.exitCode !== null) {
+        throw new Error(`Daemon exited (${daemon.exitCode}).`);
+      }
       try {
         await cli('daemon', 'status');
         break;
       } catch (error) {
-        if (performance.now() >= deadline) throw error;
+        if (performance.now() >= deadline) {
+          throw error;
+        }
         await delay(150);
       }
     }
@@ -628,7 +674,7 @@ async function daemonProbe(
     );
     const plan = await cli('launch', 'plan', '--snapshot', snapshot);
     const launch = await cli('session', 'launch', '--snapshot', snapshot, '--plan-digest', asStringField(plan, 'plan_digest'));
-    const lock = asRecord(
+    const lock = asJsonObject(
       JSON.parse(await readFile(join(profiles, profile, 'data', '.numera-profile.lock.json'), 'utf8')) as unknown,
       'Profile lock file',
     );
@@ -649,7 +695,9 @@ async function daemonProbe(
     return { launch_operation_id: launchOpId, stop_operation_id: stopOpId, startup_url_reached: true };
   } finally {
     try {
-      if (sessionId) await cli('session', 'stop', sessionId);
+      if (sessionId) {
+        await cli('session', 'stop', sessionId);
+      }
     } finally {
       if (daemon.pid && daemon.exitCode === null && daemon.signalCode === null) {
         daemon.kill('SIGKILL');
@@ -677,7 +725,7 @@ async function main(): Promise<void> {
       result = { status: 'PASS', ...(outcome ?? {}) };
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      const reason = message.replace(/\b[0-9a-f]{64}\b/gi, '[REDACTED]');
+      const reason = message.replaceAll(/\b[0-9a-f]{64}\b/gi, '[REDACTED]');
       result = { status: 'FAIL', reason: reason.slice(0, 2000) };
     }
     report.results.push({ test, engine, elapsed_ms: performance.now() - start, ...result });
@@ -685,7 +733,9 @@ async function main(): Promise<void> {
   try {
     for (const engine of ['chromium', 'firefox'] as const) {
       const binaryPath = config[engine];
-      if (!binaryPath) continue;
+      if (!binaryPath) {
+        continue;
+      }
       const origin: BinaryOrigin = config[`${engine}-origin`] ?? 'provided_binary';
       await run('binary_identity', engine, async () => {
         report.binaries[engine] = await describeBinary(binaryPath, origin);
