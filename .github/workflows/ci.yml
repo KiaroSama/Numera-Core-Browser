@@ -110,7 +110,9 @@ jobs:
           source <(cargo llvm-cov show-env --export-prefix)
           cargo llvm-cov clean --workspace
           cargo build --locked -p core-engine-host --bin numera-core-engine-host
-          env "CARGO_BIN_EXE_numera-core-engine-host=$CARGO_TARGET_DIR/debug/numera-core-engine-host" \
+          engine_host="$(find "${CARGO_TARGET_DIR:-$PWD/target}" -maxdepth 3 -type f -name 'numera-core-engine-host' | head -n 1)"
+          test -n "$engine_host"
+          env "CARGO_BIN_EXE_numera-core-engine-host=$engine_host" \
             cargo test --workspace --exclude xtask --locked
           cargo llvm-cov report --json --output-path coverage.json
           jq -r '.data[0].files | sort_by(.summary.lines.percent) | .[:25][] | "\((.summary.lines.percent * 100 | round) / 100)% (\(.summary.lines.covered)/\(.summary.lines.count)) \(.filename)"' coverage.json

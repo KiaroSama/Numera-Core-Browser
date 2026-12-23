@@ -21,14 +21,7 @@ const probeReady = '#probe-json:not(:empty)';
 
 type Engine = 'chromium' | 'firefox';
 type BinaryOrigin = 'runner_baseline' | 'source_compiled_numera' | 'provided_binary';
-type OptionKey =
-  | 'chromium'
-  | 'firefox'
-  | 'output'
-  | 'chromium-origin'
-  | 'firefox-origin'
-  | 'daemon-bin'
-  | 'cli-bin';
+type OptionKey = 'chromium' | 'firefox' | 'output' | 'chromium-origin' | 'firefox-origin' | 'daemon-bin' | 'cli-bin';
 
 const optionKeys = new Set<string>([
   'chromium',
@@ -404,7 +397,10 @@ async function playwright(executablePath: string, fixtures: Fixtures): Promise<P
     assert(mainResponse !== null, 'Fixture main navigation returned null response.');
     assert.equal(mainResponse.status(), 200);
     assert.equal(await page.locator('h1').innerText(), 'Numera E2E fixture');
-    assert.equal(await page.frameLocator('iframe').frameLocator('iframe').locator('#inner').innerText(), 'Nested fixture frame');
+    assert.equal(
+      await page.frameLocator('iframe').frameLocator('iframe').locator('#inner').innerText(),
+      'Nested fixture frame',
+    );
     await page.getByLabel('Message').fill('submitted text');
     await page.getByRole('button', { name: 'Submit' }).click();
     assert.equal(await page.locator('#submitted').innerText(), 'submitted text');
@@ -475,8 +471,8 @@ async function proxyProbe(executablePath: string, fixtures: Fixtures): Promise<P
 async function findDriver(name: 'chromedriver' | 'geckodriver'): Promise<string | undefined> {
   const exe = process.platform === 'win32' ? `${name}.exe` : name;
   const location = process.env[name === 'chromedriver' ? 'CHROMEWEBDRIVER' : 'GECKOWEBDRIVER'];
-  const folders = [...(process.env['PATH'] ?? '').split(delimiter), location].filter(
-    (entry): entry is string => Boolean(entry),
+  const folders = [...(process.env['PATH'] ?? '').split(delimiter), location].filter((entry): entry is string =>
+    Boolean(entry),
   );
   for (const folder of folders) {
     const candidate = join(folder, exe);
@@ -669,7 +665,14 @@ async function daemonProbe(
       }),
     );
     const plan = await cli('launch', 'plan', '--snapshot', snapshot);
-    const launch = await cli('session', 'launch', '--snapshot', snapshot, '--plan-digest', asStringField(plan, 'plan_digest'));
+    const launch = await cli(
+      'session',
+      'launch',
+      '--snapshot',
+      snapshot,
+      '--plan-digest',
+      asStringField(plan, 'plan_digest'),
+    );
     const lock = asJsonObject(
       JSON.parse(await readFile(join(profiles, profile, 'data', '.numera-profile.lock.json'), 'utf8')) as unknown,
       'Profile lock file',
