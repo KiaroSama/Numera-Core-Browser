@@ -108,8 +108,8 @@ jobs:
         id: measure
         run: |
           set -euo pipefail
-          export CARGO_BIN_EXE_numera-core-engine-host="$PWD/target/debug/numera-core-engine-host"
-          cargo llvm-cov --workspace --locked --json --output-path coverage.json
+          env "CARGO_BIN_EXE_numera-core-engine-host=$PWD/target/debug/numera-core-engine-host" \
+            cargo llvm-cov --workspace --locked --json --output-path coverage.json
           pct="$(jq -er '.data[0].totals.lines.percent | tonumber' coverage.json)"
           pct_fmt="$(printf '%.2f' "$pct")"
           passed="$(awk -v p="$pct_fmt" 'BEGIN { print (p > 85.00) ? "true" : "false" }')"
