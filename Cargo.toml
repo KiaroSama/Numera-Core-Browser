@@ -39,7 +39,7 @@ proptest = "1.12.0"
 rcgen = { version = "0.14.10", default-features = false, features = ["ring", "crypto"] }
 rusqlite = { version = "0.44.0", features = ["bundled"] }
 # Pin 0.23.47: includes GHSA-2mjx-qc3c-rqvc fix without deprecating ring::default_provider (0.23.48+ pushes aws-lc-rs CMake/NASM).
-rustls = { version = "=0.23.47", default-features = false, features = ["ring", "std", "tls12"] }
+rustls = { version = "=0.23.49", default-features = false, features = ["ring", "std", "tls12"] }
 rustls-pki-types = "1.16.0"
 schemars = "1.2.3"
 serde = { version = "1.0.229", features = ["derive"] }
