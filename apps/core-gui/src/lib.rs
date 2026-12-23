@@ -495,3 +495,92 @@ fn keypress(event: keyboard::Event) -> Option<LauncherMessage> {
         _ => None,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn launcher_app_handles_navigation_focus_and_error_paths() -> Result<(), CoreError> {
+        let mut app = LauncherApp::new(Vec::new(), true)?;
+        assert!(!app.daemon_connected());
+        assert!(app.selected_profile_id().is_none());
+        assert!(app.profiles().is_empty());
+        assert!(!app.focus_order().is_empty());
+        assert!(!app.focus_ring_hex().is_empty());
+        assert_eq!(app.locale(), UiLocale::EnglishLtr);
+        assert_eq!(app.active_view(), UiView::Profiles);
+        assert_eq!(app.selected_engine(), EngineFamily::Chromium);
+        assert!(app.modular_setup().total_estimated_bytes() > 0);
+        assert_eq!(app.cache_panel().report, None);
+        let _ = app.update_panel();
+        let _ = app.theme();
+        let _ = app.subscription();
+
+        let mut actions = CoreClientActions::new(None, None);
+        app.apply_message_with_actions(LauncherMessage::SetHostSystemDark(false), &mut actions)?;
+        app.apply_message_with_actions(
+            LauncherMessage::SelectEngine(EngineFamily::Firefox),
+            &mut actions,
+        )?;
+        assert_eq!(app.selected_engine(), EngineFamily::Firefox);
+        app.apply_message_with_actions(LauncherMessage::FocusNext, &mut actions)?;
+        let next = app.focused_target();
+        app.apply_message_with_actions(LauncherMessage::FocusPrevious, &mut actions)?;
+        assert_ne!(app.focused_target(), next);
+        app.apply_message_with_actions(
+            LauncherMessage::ToggleInstallComponent(InstallComponent::Firefox),
+            &mut actions,
+        )?;
+        app.apply_message_with_actions(LauncherMessage::SelectView(UiView::Cache), &mut actions)?;
+        assert!(
+            app.apply_message_with_actions(LauncherMessage::InspectCache, &mut actions)
+                .is_err()
+        );
+        assert!(
+            app.apply_message_with_actions(
+                LauncherMessage::PurgeCache {
+                    categories: None,
+                    dry_run: true,
+                },
+                &mut actions,
+            )
+            .is_err()
+        );
+        assert!(
+            app.apply_message_with_actions(
+                LauncherMessage::CheckComponentUpdate(UpdateComponent::Chromium),
+                &mut actions,
+            )
+            .is_err()
+        );
+        assert!(
+            app.apply_message_with_actions(
+                LauncherMessage::ApplyComponentUpdate(UpdateComponent::Chromium),
+                &mut actions,
+            )
+            .is_err()
+        );
+        assert!(
+            app.apply_message_with_actions(
+                LauncherMessage::ToggleAutoStable(UpdateComponent::Firefox),
+                &mut actions,
+            )
+            .is_err()
+        );
+        assert!(
+            app.apply_message_with_actions(LauncherMessage::RefreshFromDaemon, &mut actions)
+                .is_err()
+        );
+        assert!(
+            app.apply_message_with_actions(LauncherMessage::ExportDiagnostics, &mut actions)
+                .is_err()
+        );
+        let pid = ProfileId::new_v4();
+        assert!(
+            app.apply_message_with_actions(LauncherMessage::SelectProfile(pid), &mut actions)
+                .is_err()
+        );
+        Ok(())
+    }
+}

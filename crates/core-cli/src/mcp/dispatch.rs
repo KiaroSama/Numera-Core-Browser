@@ -210,3 +210,75 @@ fn parse_components(args: &Map<String, Value>) -> Result<Vec<InstallComponent>, 
     }
     Ok(result)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn build_payload_and_helpers_cover_mcp_contract_branches() {
+        let uuid = "19246c44-de2f-49f8-8d6a-bf033fcfe361";
+        let mut empty = Map::new();
+        assert!(build_payload("engines_list", &mut empty).is_ok());
+        assert!(build_payload("cache_inspect", &mut empty).is_ok());
+        assert!(build_payload("diagnostics_collect", &mut empty).is_ok());
+        assert!(build_payload("unknown_tool_xyz", &mut empty).is_err());
+
+        let mut purge = Map::new();
+        assert!(build_payload("cache_purge", &mut purge).is_ok());
+        assert_eq!(purge.get("dry_run"), Some(&Value::Bool(false)));
+
+        let mut sess_list = Map::new();
+        assert!(build_payload("session_list", &mut sess_list).is_ok());
+
+        let mut events = Map::from_iter([("stream_id".to_owned(), json!("default"))]);
+        assert!(build_payload("events_subscribe", &mut events).is_ok());
+
+        let mut sess_get = Map::from_iter([("session_id".to_owned(), json!(uuid))]);
+        assert!(build_payload("session_get", &mut sess_get).is_ok());
+        let mut sess_detach = Map::from_iter([("session_id".to_owned(), json!(uuid))]);
+        assert!(build_payload("session_detach", &mut sess_detach).is_ok());
+        let mut sess_attach = Map::from_iter([("session_id".to_owned(), json!(uuid))]);
+        assert!(build_payload("session_attach", &mut sess_attach).is_ok());
+        let mut sess_stop = Map::from_iter([("session_id".to_owned(), json!(uuid))]);
+        assert!(build_payload("session_stop", &mut sess_stop).is_ok());
+
+        let mut op_get = Map::from_iter([("operation_id".to_owned(), json!(uuid))]);
+        assert!(build_payload("operation_get", &mut op_get).is_ok());
+        let mut op_cancel = Map::from_iter([("operation_id".to_owned(), json!(uuid))]);
+        assert!(build_payload("operation_cancel", &mut op_cancel).is_ok());
+
+        let mut prof_inspect = Map::from_iter([("profile_id".to_owned(), json!(uuid))]);
+        assert!(build_payload("profile_inspect", &mut prof_inspect).is_ok());
+        let mut prof_snap = Map::from_iter([("profile_id".to_owned(), json!(uuid))]);
+        assert!(build_payload("profile_snapshot", &mut prof_snap).is_ok());
+
+        let mut bad_bool = Map::from_iter([("dry_run".to_owned(), json!("yes"))]);
+        assert!(optional_bool(&bad_bool, "dry_run", false).is_err());
+        bad_bool.insert("dry_run".to_owned(), json!(true));
+        assert_eq!(optional_bool(&bad_bool, "dry_run", false).ok(), Some(true));
+        assert_eq!(optional_bool(&Map::new(), "dry_run", true).ok(), Some(true));
+
+        let empty_path = Map::from_iter([("p".to_owned(), json!(""))]);
+        assert!(required_path(&empty_path, "p").is_err());
+        assert!(optional_path(&empty_path, "p").is_none());
+        let good_path = Map::from_iter([("p".to_owned(), json!("/tmp/x"))]);
+        assert_eq!(
+            required_path(&good_path, "p").ok(),
+            Some(PathBuf::from("/tmp/x"))
+        );
+        assert_eq!(
+            optional_path(&good_path, "p"),
+            Some(PathBuf::from("/tmp/x"))
+        );
+
+        let bad_comps = Map::from_iter([("components".to_owned(), json!("cli"))]);
+        assert!(parse_components(&bad_comps).is_err());
+        let unknown_comp = Map::from_iter([("components".to_owned(), json!(["bogus"]))]);
+        assert!(parse_components(&unknown_comp).is_err());
+        assert!(parse_components(&Map::new()).is_ok());
+
+        assert!(run_install_repair(Map::new()).is_err());
+        assert!(run_install_uninstall(Map::new()).is_err());
+    }
+}

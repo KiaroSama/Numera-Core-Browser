@@ -165,3 +165,28 @@ impl DeviceCatalog {
 pub fn builtin_catalog() -> Result<DeviceCatalog, CoreError> {
     DeviceCatalog::from_json_str(BUILTIN_CATALOG_JSON)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use core_domain::{DeviceMode, HostPlatform};
+
+    #[test]
+    fn builtin_catalog_loads_and_resolves_defaults() -> Result<(), CoreError> {
+        let catalog = builtin_catalog()?;
+        assert!(!catalog.presets.is_empty());
+        for mode in [
+            DeviceMode::Desktop,
+            DeviceMode::AndroidEmulated,
+            DeviceMode::IosEmulated,
+        ] {
+            for host in [HostPlatform::WindowsX8664, HostPlatform::LinuxX8664] {
+                let id = catalog.default_preset_id(mode, host)?;
+                assert!(catalog.preset(&id).is_some());
+            }
+        }
+        assert!(DeviceCatalog::from_json_str("{bad").is_err());
+        assert!(DeviceCatalog::from_json_str(r#"{"schema_version":99,"presets":[]}"#).is_err());
+        Ok(())
+    }
+}
