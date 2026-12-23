@@ -72,3 +72,25 @@ pub fn build_proxy_tls_config(
         client_config: Arc::new(client_config),
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn builds_valid_tls_config_and_rejects_bad_root() -> Result<(), CoreError> {
+        let host = ProxyHost::parse("proxy.example")?;
+        let cfg = build_proxy_tls_config(&host, None)?;
+        assert!(cfg.verify_certificates);
+        let debug_text = format!("{cfg:?}");
+        assert!(debug_text.contains("ProxyTlsConfig"));
+        let _ = cfg.connector();
+
+        let bad_root = CertificateDer::from(vec![0xff, 0x00]);
+        let err = build_proxy_tls_config(&host, Some(&[bad_root]))
+            .err()
+            .map(|e| e.code);
+        assert_eq!(err, Some(ErrorCode::TlsValidationFailed));
+        Ok(())
+    }
+}

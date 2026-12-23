@@ -451,5 +451,46 @@ async fn cache_inspect_and_purge_work_and_enforce_admin() -> TestResult {
     assert!(!tmp_dir.join("stale.tmp").exists());
     assert!(logs_dir.join("old.log").is_file());
     assert_eq!(std::fs::read(&profile_file)?, b"KEEP");
+
+    // Exercise typed CoreClient operations end-to-end.
+    assert!(c.inspect_cache().await.is_ok());
+    assert!(
+        c.purge_cache(core_contracts::CachePurgeRequest {
+            categories: Some(vec![core_contracts::CacheCategory::TempScratch]),
+            dry_run: true,
+        })
+        .await
+        .is_ok()
+    );
+    assert!(c.list_engines().await.is_ok());
+    assert!(
+        c.set_theme(core_contracts::ThemeSetRequest {
+            theme: core_domain::ChromeTheme {
+                token_revision: "1.0.0".into(),
+                mode: core_domain::ChromeThemeMode::Dark,
+                profile_color_hex: None,
+                profile_avatar_id: None,
+            },
+            profile_id: None,
+        })
+        .await
+        .is_ok()
+    );
+    assert!(
+        c.capabilities(core_contracts::CapabilityQuery {
+            engine_family: core_domain::EngineFamily::Chromium,
+            package_digest: None,
+            host_platform: core_domain::HostPlatform::LinuxX8664,
+            device_mode: core_domain::DeviceMode::Desktop,
+            transport: "cdp".into(),
+        })
+        .await
+        .is_ok()
+    );
+    Harness::register(&mut c, PROFILE_A, PROFILE_A).await?;
+    assert!(c.inspect_profile(PROFILE_A.parse()?).await.is_ok());
+    let op_id = core_domain::OperationId::new_v4();
+    let _ = c.get_operation(op_id.clone()).await;
+    let _ = c.cancel_operation(op_id).await;
     Ok(())
 }

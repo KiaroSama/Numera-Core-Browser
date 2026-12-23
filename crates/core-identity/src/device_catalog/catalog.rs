@@ -187,6 +187,16 @@ mod tests {
         }
         assert!(DeviceCatalog::from_json_str("{bad").is_err());
         assert!(DeviceCatalog::from_json_str(r#"{"schema_version":99,"presets":[]}"#).is_err());
+        let empty = DeviceCatalog {
+            schema_version: 1,
+            catalog_version: "1".into(),
+            presets: Vec::new(),
+        };
+        assert!(
+            empty
+                .default_preset_id(DeviceMode::Desktop, HostPlatform::LinuxX8664)
+                .is_err()
+        );
         Ok(())
     }
 }
