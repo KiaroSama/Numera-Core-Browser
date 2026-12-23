@@ -208,3 +208,105 @@ fn wait_for_exit(child: &mut Child, timeout: Duration) -> Result<bool, String> {
 fn process_error(error: std::io::Error) -> String {
     format!("Could not supervise browser process: {error}")
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use core_domain::{LaunchId, SessionId};
+    use core_profiles::acquire_profile_lock;
+    use engine_chromium::WorkerRuntime;
+
+    fn ready_record(session_id: SessionId, launch_id: LaunchId, nonce: &str) -> WorkerReady {
+        WorkerReady {
+            pid: 4242,
+            session_id,
+            launch_id,
+            nonce: nonce.to_owned(),
+            endpoint: "ipc://test-worker".to_owned(),
+        }
+    }
+
+    #[test]
+    fn lease_bind_update_conflict_and_release() -> Result<(), Box<dyn std::error::Error>> {
+        let temp = tempfile::tempdir()?;
+        let profile_dir = temp.path();
+        let session_id = SessionId::new_v4();
+        let launch_id = LaunchId::new_v4();
+        let nonce = "a".repeat(64);
+        let other_nonce = "b".repeat(64);
+
+        let ready = ready_record(session_id.clone(), launch_id.clone(), &nonce);
+        let lease = ProfileLease::bind(profile_dir, &ready)?;
+
+        let conflict = ProfileLease::bind(
+            profile_dir,
+            &ready_record(SessionId::new_v4(), LaunchId::new_v4(), &other_nonce),
+        );
+        assert!(conflict.is_err());
+
+        lease.release()?;
+        assert!(read_profile_lock(profile_dir)?.is_none());
+
+        acquire_profile_lock(
+            profile_dir,
+            &ProfileLockRecord {
+                pid: 0,
+                session_id: session_id.clone(),
+                launch_id: launch_id.clone(),
+                lease_nonce: nonce.clone(),
+                control_endpoint: String::new(),
+            },
+        )?;
+        let rebound = ProfileLease::bind(profile_dir, &ready)?;
+        let stored = read_profile_lock(profile_dir)?.ok_or("missing lock")?;
+        assert_eq!(stored.pid, 4242);
+
+        release_profile_lock(profile_dir, &nonce)?;
+        assert!(rebound.release().is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn controlled_test_child_and_short_lived_process_stop() -> Result<(), Box<dyn std::error::Error>>
+    {
+        let mut child = EngineChild::spawn_test_with_relay(None);
+        assert!(child.is_alive()?);
+        child.stop(Duration::from_millis(50))?;
+        assert!(!child.is_alive()?);
+
+        let missing = ChromiumLaunchSpec {
+            runtime: WorkerRuntime::ControlledTestWorker,
+            user_data_dir: PathBuf::from("."),
+            disk_cache_dir: PathBuf::from("."),
+            startup_urls: Vec::new(),
+            extra_args: Vec::new(),
+            env_overrides: std::collections::BTreeMap::new(),
+        };
+        let mut spawned = EngineChild::spawn(&missing)?;
+        assert!(spawned.is_alive()?);
+        spawned.stop(Duration::from_millis(10))?;
+
+        let mut real_cmd = if cfg!(windows) {
+            let mut c = Command::new("cmd");
+            c.args(["/C", "exit", "0"]);
+            c
+        } else {
+            Command::new("true")
+        };
+        let mut real_child = spawn_browser(real_cmd.take_or_self(), "Test")?;
+        stop_child(&mut real_child, Duration::from_secs(2))?;
+        Ok(())
+    }
+
+    trait CommandExtLocal {
+        fn take_or_self(&mut self) -> Command;
+    }
+
+    impl CommandExtLocal for Command {
+        fn take_or_self(&mut self) -> Command {
+            let mut next = Command::new(self.get_program());
+            next.args(self.get_args());
+            next
+        }
+    }
+}

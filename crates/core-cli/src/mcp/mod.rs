@@ -105,12 +105,22 @@ pub fn run_stdio(
     let stdin = io::stdin();
     let mut reader = stdin.lock();
     let mut stdout = io::stdout().lock();
+    serve_reader_writer(&mut reader, &mut stdout, &ctx, logger, stderr)
+}
+
+pub(crate) fn serve_reader_writer(
+    reader: &mut impl BufRead,
+    stdout: &mut dyn Write,
+    ctx: &McpContext,
+    logger: &mut FileLogger,
+    stderr: &mut dyn Write,
+) -> u8 {
     let _ = logger.write(
         &LogRecord::new(LogLevel::Info, "mcp", "Started stdio MCP server."),
         stderr,
     );
     loop {
-        let frame = match read_bounded_line(&mut reader, MAX_LINE_BYTES) {
+        let frame = match read_bounded_line(reader, MAX_LINE_BYTES) {
             Ok(LineRead::Eof) => break,
             Ok(LineRead::Line(line)) => {
                 if line.trim().is_empty() {
@@ -132,7 +142,7 @@ pub fn run_stdio(
                     protocol::INVALID_REQUEST,
                     "Request line exceeds the 1 MiB frame limit.",
                 );
-                if write_frame(&mut stdout, &reply).is_err() {
+                if write_frame(stdout, &reply).is_err() {
                     return EXIT_RUNTIME_ERROR;
                 }
                 continue;
@@ -151,14 +161,14 @@ pub fn run_stdio(
                     protocol::PARSE_ERROR,
                     "Invalid UTF-8 input frame.",
                 );
-                if write_frame(&mut stdout, &reply).is_err() {
+                if write_frame(stdout, &reply).is_err() {
                     return EXIT_RUNTIME_ERROR;
                 }
                 continue;
             }
         };
-        if let Some(reply) = handle_line(&frame, &ctx)
-            && write_frame(&mut stdout, &reply).is_err()
+        if let Some(reply) = handle_line(&frame, ctx)
+            && write_frame(stdout, &reply).is_err()
         {
             let _ = logger.write(
                 &LogRecord::new(LogLevel::Error, "mcp", "Failed to write MCP stdout frame."),

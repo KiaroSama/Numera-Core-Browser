@@ -275,3 +275,85 @@ pub(crate) fn atomic_write_bytes(dest: &Path, bytes: &[u8]) -> Result<(), CoreEr
         )
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn selection_policy_store_and_pin_guard() -> Result<(), Box<dyn std::error::Error>> {
+        assert_eq!(UpdateComponent::Core.to_string(), "core");
+        assert_eq!(UpdateComponent::Chromium.to_string(), "chromium");
+        assert_eq!(UpdateComponent::Firefox.to_string(), "firefox");
+
+        let valid = UpdateSelection {
+            component: UpdateComponent::Chromium,
+            channel: "approved-stable-1".into(),
+            target_digest: None,
+        };
+        assert!(valid.validate().is_ok());
+        for bad in ["", "Stable", "bad_channel", &"a".repeat(33)] {
+            let sel = UpdateSelection {
+                channel: bad.into(),
+                ..valid.clone()
+            };
+            assert!(sel.validate().is_err(), "accepted {bad:?}");
+        }
+
+        let temp = tempfile::tempdir()?;
+        let mut store = UpdatePolicyStore::load_or_default(temp.path())?;
+        assert!(store.policy_for(UpdateComponent::Core).auto_stable_enabled);
+        let updated = store.set_auto_stable(UpdateComponent::Firefox, false)?;
+        assert!(!updated.auto_stable_enabled);
+        let reloaded = UpdatePolicyStore::load_or_default(temp.path())?;
+        assert!(
+            !reloaded
+                .policy_for(UpdateComponent::Firefox)
+                .auto_stable_enabled
+        );
+        assert!(
+            reloaded
+                .policy_for(UpdateComponent::Chromium)
+                .auto_stable_enabled
+        );
+
+        let policy_path = temp.path().join("update-policy.json");
+        fs::write(&policy_path, "{invalid")?;
+        assert!(UpdatePolicyStore::load_or_default(temp.path()).is_err());
+        fs::write(&policy_path, r#"{"schema_version":2,"components":{}}"#)?;
+        assert!(UpdatePolicyStore::load_or_default(temp.path()).is_err());
+        fs::write(
+            &policy_path,
+            r#"{"schema_version":1,"components":{"core":{"component":"core","auto_stable_enabled":true,"startup_check_enabled":true,"periodic_check_hours":0}}}"#,
+        )?;
+        assert!(UpdatePolicyStore::load_or_default(temp.path()).is_err());
+
+        let pinned = PackageDigest::from_bytes(b"pinned");
+        let active = PackageDigest::from_bytes(b"active");
+        assert!(
+            ProfilePinGuard::resolve_effective_digest(BuildPolicy::PinnedDigest, None, &active)
+                .is_err()
+        );
+        assert_eq!(
+            ProfilePinGuard::resolve_effective_digest(
+                BuildPolicy::PinnedDigest,
+                Some(&pinned),
+                &active,
+            )?,
+            pinned
+        );
+        assert_eq!(
+            ProfilePinGuard::resolve_effective_digest(
+                BuildPolicy::ApprovedStable,
+                Some(&pinned),
+                &active,
+            )?,
+            pinned
+        );
+        assert_eq!(
+            ProfilePinGuard::resolve_effective_digest(BuildPolicy::ApprovedStable, None, &active)?,
+            active
+        );
+        Ok(())
+    }
+}

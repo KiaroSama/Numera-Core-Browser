@@ -445,3 +445,71 @@ where
         })?
         .map_err(|err| *err)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn disconnected_actions_fail_cleanly_and_helpers_work() {
+        let mut actions = CoreClientActions::new(None, None);
+        assert!(!actions.is_connected());
+        actions.set_diagnostics_dir(PathBuf::from("diag-out"));
+
+        let profile_id = ProfileId::new_v4();
+        let row = profile_row(profile_id.clone(), EngineFamily::Chromium);
+        assert_eq!(row.profile_id, profile_id);
+        assert_eq!(row.engine_family, EngineFamily::Chromium);
+
+        let snap = default_snapshot(&profile_id, EngineFamily::Firefox);
+        assert!(snap.is_ok());
+        if let Ok(snap) = snap {
+            assert_eq!(snap.profile_id, profile_id);
+            assert_eq!(snap.engine, EngineFamily::Firefox);
+            actions.set_launch_snapshot(snap);
+        }
+
+        assert!(actions.refresh_profiles().is_err());
+        assert!(actions.launch_profile(&profile_id).is_err());
+        assert!(actions.stop_profile(&profile_id).is_err());
+        assert!(actions.check_updates(UpdateComponent::Core).is_err());
+        assert!(actions.apply_update(UpdateComponent::Chromium).is_err());
+        assert!(
+            actions
+                .set_auto_stable(UpdateComponent::Firefox, false)
+                .is_err()
+        );
+        assert!(actions.export_diagnostics(Path::new("diag-out")).is_err());
+        assert!(actions.inspect_cache().is_err());
+        assert!(
+            actions
+                .purge_cache(CachePurgeRequest {
+                    categories: None,
+                    dry_run: true,
+                })
+                .is_err()
+        );
+
+        assert!(actions.engine_family(UpdateComponent::Core).is_err());
+        assert!(actions.engine_family(UpdateComponent::Chromium).is_err());
+        if let Ok(cred) = CredentialRef::new("fixture-gui-actions-token-12345".to_owned()) {
+            let connected = CoreClientActions::new(
+                Some(LocalEndpoint::new("ipc://fixture-gui-test".to_owned())),
+                Some(cred),
+            );
+            assert!(connected.is_connected());
+            assert!(connected.engine_family(UpdateComponent::Core).is_err());
+            assert_eq!(
+                connected.engine_family(UpdateComponent::Chromium).ok(),
+                Some(EngineFamily::Chromium)
+            );
+            assert_eq!(
+                connected.engine_family(UpdateComponent::Firefox).ok(),
+                Some(EngineFamily::Firefox)
+            );
+        }
+
+        let invalid_ep = CoreClientActions::from_cli_or_env(Some(String::new()), None);
+        assert!(!invalid_ep.is_connected());
+    }
+}

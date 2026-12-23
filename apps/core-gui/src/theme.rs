@@ -392,3 +392,75 @@ pub fn rule_style(palette: &InkVioletPalette) -> rule::Style {
 fn invalid(message: &str) -> CoreError {
     error(ErrorCode::InvalidConfiguration, message)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn all_palettes_styles_and_color_helpers_work() -> Result<(), CoreError> {
+        let dark = load_palette(ChromeThemeMode::Dark, false)?;
+        let light = load_palette(ChromeThemeMode::Light, true)?;
+        let sys_dark = load_palette(ChromeThemeMode::System, true)?;
+        let sys_light = load_palette(ChromeThemeMode::System, false)?;
+        assert_eq!(dark.resolved_mode, ResolvedChromeMode::Dark);
+        assert_eq!(light.resolved_mode, ResolvedChromeMode::Light);
+        assert_eq!(sys_dark.resolved_mode, ResolvedChromeMode::Dark);
+        assert_eq!(sys_light.resolved_mode, ResolvedChromeMode::Light);
+
+        for palette in [&dark, &light] {
+            let iced_theme = to_iced_theme(palette)?;
+            let _ = page_style(palette);
+            let _ = rail_style(palette);
+            let _ = card_style(palette);
+            let _ = raised_style(palette);
+            let _ = rule_style(palette);
+            assert!(!primary_button_fg_hex(palette).is_empty());
+            assert!(!primary_button_bg_hex(palette).is_empty());
+            assert!(
+                contrast_ratio(
+                    primary_button_fg_hex(palette),
+                    primary_button_bg_hex(palette)
+                )? >= 4.5
+            );
+            for tone in [
+                BadgeTone::Ok,
+                BadgeTone::Warn,
+                BadgeTone::Error,
+                BadgeTone::Accent,
+                BadgeTone::Neutral,
+            ] {
+                let _ = badge_style(palette, tone);
+            }
+            for variant in [
+                ButtonVariant::Primary,
+                ButtonVariant::Secondary,
+                ButtonVariant::Danger,
+                ButtonVariant::Ghost,
+                ButtonVariant::NavActive,
+                ButtonVariant::NavIdle,
+                ButtonVariant::PillActive,
+                ButtonVariant::PillIdle,
+            ] {
+                let focused_fn = button_style(palette, variant, true);
+                let idle_fn = button_style(palette, variant, false);
+                for status in [
+                    button::Status::Active,
+                    button::Status::Hovered,
+                    button::Status::Pressed,
+                    button::Status::Disabled,
+                ] {
+                    let _ = focused_fn(&iced_theme, status);
+                    let _ = idle_fn(&iced_theme, status);
+                }
+            }
+        }
+        let fallback = Color::from_rgb8(1, 2, 3);
+        assert_eq!(color_or("not-hex", fallback), fallback);
+        assert_eq!(with_alpha(fallback, 0.5).a, 0.5);
+        assert!(parse_hex_color("#zzz").is_err());
+        assert!(parse_hex_color("123456").is_err());
+        assert!(parse_hex_color("#1234").is_err());
+        Ok(())
+    }
+}
