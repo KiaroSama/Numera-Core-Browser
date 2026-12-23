@@ -572,3 +572,7 @@ pub(crate) fn redact_credential(value: &mut Value, token: &str) {
         _ => {}
     }
 }
+
+#[cfg(test)]
+#[path = "live_tests.rs"]
+mod tests;

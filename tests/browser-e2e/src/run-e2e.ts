@@ -145,17 +145,13 @@ function isBinaryOrigin(value: string): value is BinaryOrigin {
   return validOrigins.has(value);
 }
 
-function readField(value: object, key: string): unknown {
-  return Object.getOwnPropertyDescriptor(value, key)?.value;
-}
-
 function asJsonObject(value: unknown, label: string): object {
   assert(typeof value === 'object' && value !== null && !Array.isArray(value), `${label} must be a JSON object.`);
   return value;
 }
 
 function asStringField(record: object, key: string): string {
-  const value = readField(record, key);
+  const value: unknown = Object.getOwnPropertyDescriptor(record, key)?.value;
   assert(typeof value === 'string', `Expected string field: ${key}`);
   return value;
 }
@@ -226,13 +222,13 @@ async function describeBinary(input: string, origin: BinaryOrigin): Promise<Bina
 }
 
 function readNullableString(data: object, key: string): string | null {
-  const value = readField(data, key);
+  const value: unknown = Object.getOwnPropertyDescriptor(data, key)?.value;
   assert(value === null || value === undefined || typeof value === 'string', `Invalid fingerprint field: ${key}`);
   return value ?? null;
 }
 
 function readNullableInteger(data: object, key: string): number | null {
-  const value = readField(data, key);
+  const value: unknown = Object.getOwnPropertyDescriptor(data, key)?.value;
   assert(
     value === null || value === undefined || (typeof value === 'number' && Number.isInteger(value)),
     `Invalid fingerprint field: ${key}`,
@@ -241,29 +237,29 @@ function readNullableInteger(data: object, key: string): number | null {
 }
 
 function readRequiredNonNegativeInteger(data: object, key: string): number {
-  const value = readField(data, key);
+  const value: unknown = Object.getOwnPropertyDescriptor(data, key)?.value;
   assert(typeof value === 'number' && Number.isInteger(value) && value >= 0, `Invalid fingerprint field: ${key}`);
   return value;
 }
 
 function fingerprint(text: string): FingerprintProbe {
   const data = asJsonObject(JSON.parse(text) as unknown, 'Fingerprint');
-  const userAgent = readField(data, 'userAgent');
+  const userAgent: unknown = Object.getOwnPropertyDescriptor(data, 'userAgent')?.value;
   assert(typeof userAgent === 'string' && userAgent.length > 0);
-  const platform = readField(data, 'platform');
+  const platform: unknown = Object.getOwnPropertyDescriptor(data, 'platform')?.value;
   assert(typeof platform === 'string');
-  const canvasHash = readField(data, 'canvasHash');
+  const canvasHash: unknown = Object.getOwnPropertyDescriptor(data, 'canvasHash')?.value;
   assert(typeof canvasHash === 'string');
   assert.match(canvasHash, /^[0-9a-f]{8}$/);
 
-  const deviceMemory = readField(data, 'deviceMemory');
+  const deviceMemory: unknown = Object.getOwnPropertyDescriptor(data, 'deviceMemory')?.value;
   assert(
     deviceMemory === null ||
       deviceMemory === undefined ||
       (typeof deviceMemory === 'number' && Number.isFinite(deviceMemory)),
     'Invalid fingerprint field: deviceMemory',
   );
-  const languages = readField(data, 'languages');
+  const languages: unknown = Object.getOwnPropertyDescriptor(data, 'languages')?.value;
   assert(
     languages === null ||
       languages === undefined ||

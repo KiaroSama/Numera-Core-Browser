@@ -278,3 +278,47 @@ fn cli_local_dispatch_handles_offline_commands() -> Result<(), Box<dyn std::erro
     ));
     Ok(())
 }
+
+#[test]
+fn serve_reader_writer_handles_framing_errors_and_eof() -> Result<(), Box<dyn std::error::Error>> {
+    use crate::logging::FileLogger;
+    use crate::mcp::{MAX_LINE_BYTES, serve_reader_writer};
+    use crate::output::EXIT_OK;
+
+    let temp = tempfile::tempdir()?;
+    let mut logger = FileLogger::open_in_dir(temp.path(), BINARY_NAME);
+    let mut stderr = Vec::new();
+    let mut stdout = Vec::new();
+    let ctx = McpContext::default();
+
+    let mut payload = Vec::new();
+    payload.extend_from_slice(b"\n   \n");
+    payload.extend_from_slice(br#"{"jsonrpc":"2.0","id":1,"method":"server/discover"}"#);
+    payload.extend_from_slice(b"\n");
+    payload.extend_from_slice(br#"{"jsonrpc":"2.0","id":2,"method":"initialize","params":{}}"#);
+    payload.extend_from_slice(b"\n");
+    payload.extend_from_slice(br#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#);
+    payload.extend_from_slice(b"\n");
+    payload.extend_from_slice(br#"{"jsonrpc":"2.0","id":3,"method":"ping"}"#);
+    payload.extend_from_slice(b"\n");
+    payload.extend_from_slice(b"\xff\xfe\n");
+    payload.extend_from_slice(&vec![b'a'; MAX_LINE_BYTES + 16]);
+    payload.push(b'\n');
+
+    let mut reader = Cursor::new(payload);
+    let code = serve_reader_writer(&mut reader, &mut stdout, &ctx, &mut logger, &mut stderr);
+    assert_eq!(code, EXIT_OK);
+
+    let out_text = String::from_utf8(stdout)?;
+    let lines: Vec<Value> = out_text
+        .lines()
+        .map(serde_json::from_str)
+        .collect::<Result<_, _>>()?;
+    assert_eq!(lines.len(), 5);
+    assert_eq!(lines[0]["id"], 1);
+    assert_eq!(lines[1]["id"], 2);
+    assert_eq!(lines[2]["id"], 3);
+    assert_eq!(lines[3]["error"]["code"], -32_700);
+    assert_eq!(lines[4]["error"]["code"], -32_600);
+    Ok(())
+}

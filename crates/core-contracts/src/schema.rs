@@ -23,3 +23,28 @@ pub fn export_schemas() -> BTreeMap<&'static str, Value> {
         schema!("launch-plan.schema.json", LaunchPlan),
     ])
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn exports_all_expected_ncb2_schemas() {
+        let schemas = export_schemas();
+        assert_eq!(schemas.len(), 9);
+        for name in [
+            "request-envelope.schema.json",
+            "success-envelope.schema.json",
+            "error-envelope.schema.json",
+            "event-envelope.schema.json",
+            "hello-request.schema.json",
+            "hello-result.schema.json",
+            "capability-set.schema.json",
+            "launch-snapshot.schema.json",
+            "launch-plan.schema.json",
+        ] {
+            let schema = schemas.get(name);
+            assert!(schema.is_some_and(Value::is_object), "missing {name}");
+        }
+    }
+}

@@ -102,14 +102,17 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      - name: Build engine-host worker binary for lifecycle tests
-        run: cargo build --locked -p core-engine-host --bin numera-core-engine-host
       - name: Measure coverage and generate badge assets
         id: measure
         run: |
           set -euo pipefail
-          env "CARGO_BIN_EXE_numera-core-engine-host=$PWD/target/debug/numera-core-engine-host" \
-            cargo llvm-cov --workspace --exclude xtask --locked --json --output-path coverage.json
+          # shellcheck source=/dev/null
+          source <(cargo llvm-cov show-env --export-prefix)
+          cargo llvm-cov clean --workspace
+          cargo build --locked -p core-engine-host --bin numera-core-engine-host
+          env "CARGO_BIN_EXE_numera-core-engine-host=$CARGO_TARGET_DIR/debug/numera-core-engine-host" \
+            cargo test --workspace --exclude xtask --locked
+          cargo llvm-cov report --json --output-path coverage.json
           jq -r '.data[0].files | sort_by(.summary.lines.percent) | .[:25][] | "\((.summary.lines.percent * 100 | round) / 100)% (\(.summary.lines.covered)/\(.summary.lines.count)) \(.filename)"' coverage.json
           pct="$(jq -er '.data[0].totals.lines.percent | tonumber' coverage.json)"
           pct_fmt="$(printf '%.2f' "$pct")"
