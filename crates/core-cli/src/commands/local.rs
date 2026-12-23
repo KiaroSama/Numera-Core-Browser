@@ -178,3 +178,60 @@ fn map_install_error(error: CoreError) -> Failure {
         },
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn offline_install_and_media_helpers_handle_valid_and_error_paths()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let temp = tempfile::tempdir()?;
+        let install_dir = temp.path().join("inst");
+        let data_root = temp.path().join("data");
+
+        assert!(
+            run_install_plan(
+                &[InstallComponent::Cli],
+                install_dir.clone(),
+                Some(data_root.clone()),
+                true,
+                None,
+            )
+            .is_ok()
+        );
+        assert!(
+            run_install(
+                &[InstallComponent::Cli],
+                install_dir.clone(),
+                Some(data_root.clone()),
+                true,
+                None,
+                true,
+            )
+            .is_ok()
+        );
+        assert!(run_install_repair(&install_dir, &data_root, None).is_err());
+        assert!(run_install_uninstall(&install_dir, &data_root, false).is_err());
+        assert!(run_media_inventory(None).is_ok());
+        assert!(run_media_inventory(Some(&temp.path().join("missing.crx"))).is_err());
+
+        for code in [
+            ErrorCode::InvalidConfiguration,
+            ErrorCode::MissingPackage,
+            ErrorCode::SignatureFailed,
+            ErrorCode::UnsupportedCapability,
+            ErrorCode::OutcomeUnknown,
+        ] {
+            let mapped = map_install_error(CoreError {
+                code,
+                message: "err".to_owned(),
+                retry_hint: core_domain::RetryHint::Never,
+                operation_id: None,
+                safe_details: std::collections::BTreeMap::new(),
+            });
+            assert_eq!(mapped.code, code);
+        }
+        Ok(())
+    }
+}

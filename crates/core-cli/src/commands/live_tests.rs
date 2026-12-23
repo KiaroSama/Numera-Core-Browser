@@ -204,5 +204,26 @@ fn payload_builders_cover_cli_subcommands() -> Result<(), Box<dyn std::error::Er
         &endpoint,
         &credential,
     );
+
+    assert!(session_request("not-a-uuid").is_err());
+    assert!(session_request("19246c44-de2f-49f8-8d6a-bf033fcfe361").is_ok());
+    assert!(operation_request("not-a-uuid").is_err());
+    assert!(operation_request("19246c44-de2f-49f8-8d6a-bf033fcfe361").is_ok());
+    assert!(connect_params(None, None).is_err());
+    assert!(connect_params(Some(endpoint.as_str().to_owned()), None).is_err());
+    assert!(connect_params(Some(String::new()), Some("tok".to_owned())).is_err());
+    assert!(connect_params(Some(endpoint.as_str().to_owned()), Some("tok".to_owned())).is_ok());
+
+    let parsed_doc = Cli::try_parse_from(["Numera-Browser-core-cli", "doctor"])?;
+    assert!(!supported(&parsed_doc.command));
+
+    let missing_ep = Cli::try_parse_from(["Numera-Browser-core-cli", "engines", "list"])?;
+    assert!(dispatch(missing_ep.command, None, None).is_err());
+
+    let bad_parse = Cli::try_parse_from(["Numera-Browser-core-cli", "session", "get", "bad"]);
+    assert!(bad_parse.is_ok());
+    if let Ok(cli) = bad_parse {
+        assert!(payload(cli.command, &endpoint, &credential).is_err());
+    }
     Ok(())
 }

@@ -517,7 +517,10 @@ async function seleniumProbe(
         browser_version: browserVersion,
       };
     }
-    builder.setChromeOptions(new chrome.Options().setChromeBinaryPath(executablePath).addArguments('--headless'));
+    const chromeOptions = new chrome.Options();
+    chromeOptions.setChromeBinaryPath(executablePath);
+    chromeOptions.addArguments('--headless');
+    builder.setChromeOptions(chromeOptions);
     builder.setChromeService(new chrome.ServiceBuilder(driverPath));
   } else {
     const browserOptions = new firefox.Options().setBinary(executablePath).addArguments('--headless');
