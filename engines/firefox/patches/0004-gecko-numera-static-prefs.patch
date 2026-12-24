@@ -1,7 +1,7 @@
 diff --git a/modules/libpref/moz.build b/modules/libpref/moz.build
 --- a/modules/libpref/moz.build
 +++ b/modules/libpref/moz.build
-@@ -66,6 +66,32 @@
+@@ -66,6 +66,7 @@
      "mozilla",
      "network",
      "nglayout",
@@ -12,7 +12,7 @@ diff --git a/modules/libpref/moz.build b/modules/libpref/moz.build
 diff --git a/modules/libpref/init/StaticPrefList.yaml b/modules/libpref/init/StaticPrefList.yaml
 --- a/modules/libpref/init/StaticPrefList.yaml
 +++ b/modules/libpref/init/StaticPrefList.yaml
-@@ -17874,6 +17874,325 @@
+@@ -17874,6 +17874,350 @@
    mirror: always
  
  #---------------------------------------------------------------------------

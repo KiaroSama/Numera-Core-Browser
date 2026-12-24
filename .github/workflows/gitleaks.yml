@@ -57,6 +57,7 @@ jobs:
           190b8f58e5db597b304a68a106beb404e70f7c12:contracts/ncb-2/conformance/bundle.json:generic-api-key:20
           190b8f58e5db597b304a68a106beb404e70f7c12:contracts/ncb-2/conformance/bundle.json:generic-api-key:36
           60c0b9c9841d36313d50a994818a72599a57e2d6:contracts/ncb-2/conformance/bundle.json:generic-api-key:36
+          fb3cdd09f497bf6a7644d99f31756fb35edb6336:contracts/ncb-2/conformance/bundle.json:generic-api-key:36
           EOF
           scan_status=0
           "$work/gitleaks" git --gitleaks-ignore-path "$work/.gitleaksignore" \

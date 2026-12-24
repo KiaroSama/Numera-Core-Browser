@@ -285,4 +285,95 @@ mod tests {
         );
         Ok(())
     }
+
+    #[test]
+    fn apply_device_preset_args_emits_chromium_and_firefox_switches() {
+        let cases = [
+            (
+                crate::state::OsFamilyFilter::Windows,
+                "desktop-windows-1080p",
+                false,
+                "--numera-line-break-crlf=1",
+            ),
+            (
+                crate::state::OsFamilyFilter::Linux,
+                "desktop-linux-1080p",
+                false,
+                "--numera-line-break-crlf=0",
+            ),
+            (
+                crate::state::OsFamilyFilter::Macos,
+                "desktop-macos-1440p",
+                false,
+                "--numera-line-break-crlf=0",
+            ),
+            (
+                crate::state::OsFamilyFilter::Android,
+                "android-pixel-9",
+                true,
+                "--numera-sec-ch-ua-mobile=1",
+            ),
+            (
+                crate::state::OsFamilyFilter::Ios,
+                "iphone-16-pro-sim",
+                true,
+                "--numera-sec-ch-ua-mobile=1",
+            ),
+        ];
+        for (os, preset_id, portrait, expected_flag) in cases {
+            let state = crate::state::DeviceSimState {
+                os_family: os,
+                preset_id: preset_id.into(),
+                portrait,
+            };
+            let mut cr = std::process::Command::new("chrome");
+            apply_device_preset_args(&mut cr, EngineFamily::Chromium, &state);
+            let cr_args: Vec<String> = cr
+                .get_args()
+                .map(|a| a.to_string_lossy().into_owned())
+                .collect();
+            assert!(
+                cr_args.iter().any(|a| a == expected_flag),
+                "missing {expected_flag} in {cr_args:?}"
+            );
+            assert!(
+                cr_args
+                    .iter()
+                    .any(|a| a == "--disable-background-networking")
+            );
+
+            let mut ff = std::process::Command::new("firefox");
+            apply_device_preset_args(&mut ff, EngineFamily::Firefox, &state);
+            let ff_args: Vec<String> = ff
+                .get_args()
+                .map(|a| a.to_string_lossy().into_owned())
+                .collect();
+            let profile_pos = ff_args.iter().position(|a| a == "-profile");
+            assert!(profile_pos.is_some());
+            if let Some(dir_arg) = profile_pos.and_then(|i| ff_args.get(i + 1)) {
+                let base = std::env::temp_dir();
+                let dir = PathBuf::from(dir_arg);
+                if dir.parent() == Some(base.as_path())
+                    && dir
+                        .file_name()
+                        .and_then(|n| n.to_str())
+                        .is_some_and(|n| n.starts_with("numera-ff-") && !n.contains(".."))
+                {
+                    let prefs = std::fs::read_to_string(dir.join("user.js")).unwrap_or_default();
+                    assert!(prefs.contains("numera.identity.lineBreak.crlf"));
+                    let _ = std::fs::remove_dir_all(&dir);
+                }
+            }
+        }
+
+        // Invalid preset ID is ignored without emitting flags.
+        let bad = crate::state::DeviceSimState {
+            os_family: crate::state::OsFamilyFilter::Windows,
+            preset_id: "../escape".into(),
+            portrait: false,
+        };
+        let mut cr_bad = std::process::Command::new("chrome");
+        apply_device_preset_args(&mut cr_bad, EngineFamily::Chromium, &bad);
+        assert_eq!(cr_bad.get_args().count(), 0);
+    }
 }
