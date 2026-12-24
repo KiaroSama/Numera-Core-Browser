@@ -65,14 +65,16 @@ Numera Core Browser keeps all profile identity derivation, validation, and polic
 | Ungoogled-Chromium | Incognito/profile storage quota (`incognito-storage-quota`) | `storage_quota_mib` (`16..=1_048_576`) | Chromium `0005`/`0012`, Firefox `0004`/`0010` |
 | GoLogin / Orbita | Cohesive OS profile fonts (incl. Windows dialogs + Arabic/Persian), deterministic Canvas/Audio/WebGL, SOCKS5 UDP relay | `cohesive_os_fonts()`, Waves 1-4 + `udp_relay.rs` | Chromium & Firefox |
 
-## Compiled Binary Verification (v0.5.0)
+## Compiled Binary Verification (v0.6.0)
 
-- **All 4 patched engine binaries compiled and packaged cleanly:**
-  - Firefox 161.0 Linux (`ubuntu-latest`): run `51578157109` (`82,926,788` bytes)
-  - Firefox 161.0 Windows (`avrea-windows-2025-16-vcpu`): run `51578164082` (`122,272,899` bytes)
-  - Chromium 158.0.8127.88 Linux (`runnersio-32vcpu-ubuntu-2404`, `stage_index=2`): run `51611680323` (`290,719,474` bytes)
-  - Chromium 159.0.8154.34 Windows (`avrea-windows-2025-16-vcpu`, `stage_index=8`): run `51611685283` (`287,027,556` bytes)
-- **Live dual-engine E2E (`51623292486`):** Passed against both compiled Linux packages (`source_compiled_numera`): 10 PASS (`binary_identity` x2, `playwright_cdp`, `puppeteer_cdp`, `http_proxy_routing`, `blink_cpp_patches`, `puppeteer_bidi`, `selenium_webdriver` Firefox, `gecko_cpp_patches`, `ncb2_session_lifecycle` via multi-call `Numera-Browser-core-cli`) and 1 expected `SKIPPED_INCOMPATIBLE_DRIVER` (runner ChromeDriver 159 vs Chromium 158). Headless startup: Numera Chromium `797.70 ms` vs unmodified Chrome `833.26 ms`; Numera Firefox `410.09 ms` vs unmodified Firefox `12360.85 ms`.
+- **All 4 patched `v0.6.0` engine binaries compiled and packaged cleanly:**
+  - Firefox 161.0 Linux (`ubuntu-latest`): run `51663995500` (`82,929,033` bytes)
+  - Firefox 161.0 Windows (`avrea-windows-2025-16-vcpu`): run `51663999936` (`122,273,286` bytes)
+  - Chromium 158.0.8127.88 Linux (`runnersio-32vcpu-ubuntu-2404`, `stage_index=2`): run `51672824822` (`290,545,348` bytes)
+  - Chromium 159.0.8154.34 Windows (`avrea-windows-2025-16-vcpu`, `stage_index=8`): run `51664009100` (`286,782,250` bytes)
+- **Live dual-engine E2E (`51684076937`):** **11/11 PASS (0 skips, 0 failures)** against both compiled Linux packages (`source_compiled_numera`), including live `selenium_webdriver` Chromium on `ChromeDriver 158.0.8127.107` and live bidirectional `Blob` native line-ending overrides (`blobNativeEol=lf` by default, `blobNativeEol=crlf` in both `blink_cpp_patches` and `gecko_cpp_patches`). Headless startup: Numera Chromium `944.34 ms` vs unmodified Chrome `1663.23 ms`; Numera Firefox `532.63 ms` vs unmodified Firefox `7316.69 ms`.
+
+Prior `v0.5.0` compiled baseline: Firefox Linux `51578157109`, Firefox Windows `51578164082`, Chromium Linux `51611680323`, Chromium Windows `51611685283`, E2E `51623292486`.
 
 ## Features Intentionally Not Implemented (Excluded Scope)
 

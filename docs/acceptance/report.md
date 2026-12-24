@@ -1,6 +1,6 @@
 # Release acceptance report
 
-Generated: 2026-12-23T00:00:00Z
+Generated: 2026-12-24T23:14:00Z
 Repository: `KiaroSama/Numera-Core-Browser`
 Source matrix: [matrix.json](matrix.json)
 
@@ -10,7 +10,16 @@ For `v0.4.0` (published at `5dea0be`, CI `51462194845` at `85.03%` live coverage
 
 For `v0.5.0`, `numera-core-daemon` and `numera-core-engine-host` merge into hidden multi-call entrypoints (`__daemon` / `__engine-host`) inside `Numera-Browser-core-cli` (keeping separate OS process isolation), the Windows MSI splits into modular `CoreCliFeature` and `GuiFeature`, `Numera core Browser` becomes an English-only Orbita-style runtime console matching `Numera Browser` (embedded titlebar icon, no Windows console window, compact Sun/Moon theme toggle, zero duplicate Profile Manager), `core-network` adds RFC 1928 SOCKS5 `UDP ASSOCIATE` relay, and both engines gain additive clean-room parity fields and patches (`0012`-`0015` Chromium, `0009`-`0012` Firefox).
 
-### v0.5.0 dual-engine source build and live E2E evidence
+### v0.6.0 dual-engine source build and live E2E evidence
+
+- Exact-SHA `CI` (`51660857107` on `6507aa7`): SUCCESS across all 5 jobs (`85.57%` workspace line coverage, `Publish coverage badge to Pages` green, live Badges #1/#2/#3 HTTP `200`).
+- `Firefox Linux 161.0` ([`51663995500`](https://github.com/KiaroSama/Numera-Core-Browser/actions/runs/51663995500), `ubuntu-latest`): SUCCESS (`firefox-dev-unsigned-linux_x86_64`, `82,929,033` bytes).
+- `Firefox Windows 161.0` ([`51663999936`](https://github.com/KiaroSama/Numera-Core-Browser/actions/runs/51663999936), `avrea-windows-2025-16-vcpu`): SUCCESS (`firefox-dev-unsigned-windows_x86_64`, `122,273,286` bytes).
+- `Chromium Linux 158.0.8127.88` ([`51672824822`](https://github.com/KiaroSama/Numera-Core-Browser/actions/runs/51672824822), `stage_index=2`, `runnersio-32vcpu-ubuntu-2404`): SUCCESS (`chromium-dev-unsigned-package-linux_x86_64-1`, `290,545,348` bytes).
+- `Chromium Windows 159.0.8154.34` ([`51664009100`](https://github.com/KiaroSama/Numera-Core-Browser/actions/runs/51664009100), `stage_index=8`, `avrea-windows-2025-16-vcpu`): SUCCESS (`chromium-dev-unsigned-package-windows_x86_64-1`, `286,782,250` bytes).
+- `Browser E2E` ([`51684076937`](https://github.com/KiaroSama/Numera-Core-Browser/actions/runs/51684076937)): **11/11 PASS (0 skips, 0 failures)** against both compiled `v0.6.0` Linux engines (`source_compiled_numera`), including live `selenium_webdriver` Chromium on `ChromeDriver 158.0.8127.107` and bidirectional `Blob` native line-ending overrides (`blobNativeEol=lf` by default, `blobNativeEol=crlf` in both `blink_cpp_patches` and `gecko_cpp_patches`). Matched headless startup benchmarks: Numera Chromium `944.34 ms` (DOM `1032.60 ms`, elapsed `1362.08 ms`, RSS `303.55 MiB`) vs unmodified Chrome `1663.23 ms` (DOM `1702.13 ms`, elapsed `1875.59 ms`, RSS `212.89 MiB`); Numera Firefox `532.63 ms` (DOM `667.57 ms`, elapsed `1145.07 ms`, RSS `275.07 MiB`) vs unmodified Firefox `7316.69 ms` (DOM `7664.44 ms`, elapsed `8597.07 ms`, RSS `269.53 MiB`).
+
+### Historical v0.5.0 evidence
 
 - Exact-SHA `CI` (`51590402229` on `0a8a31f`): SUCCESS across all 5 jobs (`85.90%` workspace line coverage, `Publish coverage badge to Pages` green, Badges #1/#2/#3 HTTP `200`).
 - `Firefox Linux 161.0` ([`51578157109`](https://github.com/KiaroSama/Numera-Core-Browser/actions/runs/51578157109), `ubuntu-latest`): SUCCESS (`firefox-dev-unsigned-linux_x86_64`, `82,926,788` bytes).
