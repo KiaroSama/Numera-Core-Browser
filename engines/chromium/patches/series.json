@@ -154,7 +154,7 @@
       "regression_fixture": "tests/fixtures/identity/desktop-windows-coherent.json",
       "rebase_condition": "Rebase on every Chromium milestone update when AudioContext or media codec support queries change.",
       "path": "engines/chromium/patches/0014-blink-audio-profile-media-codecs.patch",
-      "sha256": "55b697767ee86da11afe4388cbee4dfd1943969cbf56547009ef39a6061fa6b9"
+      "sha256": "1771453fd9e960bdb9e33eb1bcc1ee3a7e4d5421cfb3b70e983d0e68c1caf23f"
     },
     {
       "id": "blink-battery-connection-matchmedia-orientation",

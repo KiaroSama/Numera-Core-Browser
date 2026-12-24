@@ -43,11 +43,16 @@ diff --git a/third_party/blink/renderer/core/html/media/html_media_element.cc b/
  #include "third_party/blink/renderer/platform/mediastream/media_stream_descriptor.h"
  #include "third_party/blink/renderer/platform/network/mime/content_type.h"
  #include "third_party/blink/renderer/platform/network/mime/mime_type_from_url.h"
-@@ -1072,6 +1073,22 @@
+@@ -1072,6 +1073,27 @@
  
  V8CanPlayTypeResult HTMLMediaElement::canPlayType(
      const String& mime_type) const {
-+  const std::string mime_lower = mime_type.LowerASCII().Utf8();
++  std::string mime_lower = mime_type.Utf8();
++  for (char& ch : mime_lower) {
++    if (ch >= 'A' && ch <= 'Z') {
++      ch = static_cast<char>(ch - 'A' + 'a');
++    }
++  }
 +  const auto numera_codec_blocked = [&](const char* needle, const char* sw,
 +                                        const char* env) {
 +    if (mime_lower.find(needle) == std::string::npos) {
@@ -77,11 +82,16 @@ diff --git a/third_party/blink/renderer/modules/mediasource/media_source.cc b/th
  #include "third_party/blink/renderer/platform/wtf/functional.h"
  #include "third_party/blink/renderer/platform/wtf/text/wtf_string.h"
  #include "third_party/perfetto/include/perfetto/tracing/track.h"
-@@ -520,6 +521,22 @@
+@@ -520,6 +521,27 @@
  // static
  bool MediaSource::isTypeSupported(ExecutionContext* context,
                                    const String& type) {
-+  const std::string mime_lower = type.LowerASCII().Utf8();
++  std::string mime_lower = type.Utf8();
++  for (char& ch : mime_lower) {
++    if (ch >= 'A' && ch <= 'Z') {
++      ch = static_cast<char>(ch - 'A' + 'a');
++    }
++  }
 +  const auto numera_codec_blocked = [&](const char* needle, const char* sw,
 +                                        const char* env) {
 +    if (mime_lower.find(needle) == std::string::npos) {
