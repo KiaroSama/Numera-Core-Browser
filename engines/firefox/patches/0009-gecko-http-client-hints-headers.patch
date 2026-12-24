@@ -1,19 +1,26 @@
 diff --git a/netwerk/protocol/http/nsHttpHandler.cpp b/netwerk/protocol/http/nsHttpHandler.cpp
 --- a/netwerk/protocol/http/nsHttpHandler.cpp
 +++ b/netwerk/protocol/http/nsHttpHandler.cpp
-@@ -40,5 +40,6 @@
+@@ -31,6 +31,7 @@
+ #include "mozilla/Sprintf.h"
+ #include "mozilla/StaticPrefs_image.h"
  #include "mozilla/StaticPrefs_network.h"
 +#include "mozilla/StaticPrefs_numera.h"
- #include "nsHttpChannel.h"
+ #include "mozilla/StaticPrefs_privacy.h"
+ #include "mozilla/StaticPrefs_security.h"
+ #include "mozilla/StoragePrincipalHelper.h"
+@@ -791,6 +792,57 @@
+     }
+   }
  
- namespace mozilla::net {
- 
-@@ -1820,2 +1821,36 @@ nsresult nsHttpHandler::AddStandardRequestHeaders(
 +  auto isValidHeader = [](const nsACString& aVal) {
 +    if (aVal.IsEmpty()) {
 +      return false;
 +    }
-+    for (unsigned char c : aVal) {
++    const char* cur = aVal.BeginReading();
++    const char* end = aVal.EndReading();
++    for (; cur < end; ++cur) {
++      const unsigned char c = static_cast<unsigned char>(*cur);
 +      if (c < 0x20 || c == 0x7f) {
 +        return false;
 +      }
@@ -23,25 +30,40 @@ diff --git a/netwerk/protocol/http/nsHttpHandler.cpp b/netwerk/protocol/http/nsH
 +  {
 +    const auto acceptLang = StaticPrefs::numera_identity_http_acceptLanguage();
 +    if (isValidHeader(*acceptLang)) {
-+      (void)aRequest->SetHeader(nsHttp::Accept_Language, *acceptLang, false);
++      (void)request->SetHeader(nsHttp::Accept_Language, *acceptLang, false,
++                               nsHttpHeaderArray::eVarietyRequestOverride);
 +    }
 +  }
 +  {
 +    const auto secChUa = StaticPrefs::numera_identity_http_secChUa();
 +    if (isValidHeader(*secChUa)) {
-+      (void)aRequest->SetHeader("Sec-CH-UA"_ns, *secChUa, false);
++      (void)request->SetHeader("Sec-CH-UA"_ns, *secChUa, false,
++                               nsHttpHeaderArray::eVarietyRequestOverride);
++    }
++  }
++  {
++    const auto fullVerList =
++        StaticPrefs::numera_identity_http_secChUaFullVersionList();
++    if (isValidHeader(*fullVerList)) {
++      (void)request->SetHeader("Sec-CH-UA-Full-Version-List"_ns, *fullVerList,
++                               false,
++                               nsHttpHeaderArray::eVarietyRequestOverride);
 +    }
 +  }
 +  {
 +    const auto platform = StaticPrefs::numera_identity_http_secChUaPlatform();
 +    if (isValidHeader(*platform)) {
-+      (void)aRequest->SetHeader("Sec-CH-UA-Platform"_ns, *platform, false);
++      (void)request->SetHeader("Sec-CH-UA-Platform"_ns, *platform, false,
++                               nsHttpHeaderArray::eVarietyRequestOverride);
 +    }
 +  }
 +  const int32_t mobile = StaticPrefs::numera_identity_http_secChUaMobile();
 +  if (mobile == 0 || mobile == 1) {
-+    (void)aRequest->SetHeader("Sec-CH-UA-Mobile"_ns, mobile ? "?1"_ns : "?0"_ns,
-+                              false);
++    (void)request->SetHeader("Sec-CH-UA-Mobile"_ns, mobile ? "?1"_ns : "?0"_ns,
++                             false,
++                             nsHttpHeaderArray::eVarietyRequestOverride);
 +  }
-   return NS_OK;
- }
++
+   // add the "Send Hint" header
+   if (mSafeHintEnabled || sParentalControlsEnabled) {
+     rv = request->SetHeader(nsHttp::Prefer, "safe"_ns, false,

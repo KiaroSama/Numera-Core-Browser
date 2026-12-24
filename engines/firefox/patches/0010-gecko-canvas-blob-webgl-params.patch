@@ -1,41 +1,68 @@
 diff --git a/dom/canvas/ClientWebGLContext.cpp b/dom/canvas/ClientWebGLContext.cpp
 --- a/dom/canvas/ClientWebGLContext.cpp
 +++ b/dom/canvas/ClientWebGLContext.cpp
-@@ -2306,3 +2306,26 @@ void ClientWebGLContext::GetParameter(
-     case LOCAL_GL_MAX_CUBE_MAP_TEXTURE_SIZE:
-       retval.setNumber(limits.maxTexCubeSize);
+@@ -45,8 +45,10 @@
+ #include "mozilla/layers/TextureClientSharedSurface.h"
+ #include "mozilla/layers/WebRenderCanvasRenderer.h"
+ #include "mozilla/layers/WebRenderUserData.h"
++#include "nsCharSeparatedTokenizer.h"
+ #include "nsContentUtils.h"
+ #include "nsDisplayList.h"
++#include "nsReadableUtils.h"
+ 
+ namespace mozilla {
+ 
+@@ -2305,6 +2307,21 @@
+       }
+       retval.setNumber(limits.maxTex2dSize);
        return;
-+    case LOCAL_GL_MAX_VIEWPORT_DIMS: {
-+      const int32_t vw = StaticPrefs::numera_identity_webgl_maxViewportWidth();
-+      const int32_t vh = StaticPrefs::numera_identity_webgl_maxViewportHeight();
-+      if (vw > 0 && vh > 0) {
-+        int32_t dims[2] = {vw, vh};
-+        auto arr = dom::Int32Array::Create(cx, Span(dims));
-+        retval.setObjectOrNull(arr);
-+        return;
-+      }
-+      break;
-+    }
 +    case LOCAL_GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT: {
-+      const auto aniso = StaticPrefs::numera_identity_webgl_maxAnisotropy();
-+      if (!aniso->IsEmpty()) {
-+        nsresult rv = NS_OK;
-+        const double val = aniso->ToDouble(&rv);
-+        if (NS_SUCCEEDED(rv) && val >= 1.0 && val <= 64.0) {
-+          retval.setNumber(static_cast<float>(val));
-+          return;
++      if (IsExtensionEnabled(
++              WebGLExtensionID::EXT_texture_filter_anisotropic)) {
++        const auto aniso = StaticPrefs::numera_identity_webgl_maxAnisotropy();
++        if (!aniso->IsEmpty()) {
++          nsresult anisoRv = NS_OK;
++          const double val = aniso->ToDouble(&anisoRv);
++          if (NS_SUCCEEDED(anisoRv) && val >= 1.0 && val <= 64.0) {
++            retval.setNumber(static_cast<float>(val));
++            return;
++          }
 +        }
 +      }
 +      break;
 +    }
-@@ -2690,2 +2704,17 @@ bool ClientWebGLContext::IsExtensionEnabled(
-+  const auto allowlist = StaticPrefs::numera_identity_webgl_extensionsAllowlist();
+     case LOCAL_GL_MAX_CUBE_MAP_TEXTURE_SIZE:
+       retval.setNumber(limits.maxTexCubeSize);
+       return;
+@@ -2375,6 +2392,13 @@
+ 
+     // 2 ints
+     case LOCAL_GL_MAX_VIEWPORT_DIMS: {
++      const int32_t vw = StaticPrefs::numera_identity_webgl_maxViewportWidth();
++      const int32_t vh = StaticPrefs::numera_identity_webgl_maxViewportHeight();
++      if (vw > 0 && vh > 0) {
++        const auto dims = std::array<int32_t, 2>{vw, vh};
++        retval.set(Create<dom::Int32Array>(cx, this, dims, rv));
++        return;
++      }
+       auto maxViewportDim = BitwiseCast<int32_t>(limits.maxViewportDim);
+       const auto dims = std::array<int32_t, 2>{maxViewportDim, maxViewportDim};
+       retval.set(Create<dom::Int32Array>(cx, this, dims, rv));
+@@ -6493,6 +6517,26 @@
+     return false;
+   }
+ 
++  const auto allowlist =
++      StaticPrefs::numera_identity_webgl_extensionsAllowlist();
 +  if (!allowlist->IsEmpty()) {
-+    nsAutoCString extName;
++    const nsDependentCString extName(GetExtensionName(ext));
 +    nsCharSeparatedTokenizer tokens(*allowlist, ',');
 +    bool allowed = false;
 +    while (tokens.hasMoreTokens()) {
-+      if (tokens.nextToken().Equals(extName, nsCaseInsensitiveCStringComparator)) {
++      nsAutoCString token(tokens.nextToken());
++      token.Trim(" \t");
++      if (!token.IsEmpty() &&
++          token.Equals(extName, nsCaseInsensitiveCStringComparator)) {
 +        allowed = true;
 +        break;
 +      }
@@ -44,44 +71,94 @@ diff --git a/dom/canvas/ClientWebGLContext.cpp b/dom/canvas/ClientWebGLContext.c
 +      return false;
 +    }
 +  }
-   return IsExtensionEnabledInternal(ext);
- }
-diff --git a/dom/canvas/OffscreenCanvas.cpp b/dom/canvas/OffscreenCanvas.cpp
---- a/dom/canvas/OffscreenCanvas.cpp
-+++ b/dom/canvas/OffscreenCanvas.cpp
-@@ -20,4 +20,4 @@
- #include "mozilla/StaticPrefs_numera.h"
- 
- namespace mozilla::dom {
- 
-@@ -295,2 +296,6 @@ already_AddRefed<Promise> OffscreenCanvas::ConvertToBlob(
-+  // Respect deterministic seed only on 8-bit RGBA surfaces; preserve float/F16.
-+  if (!StaticPrefs::numera_identity_canvas_seed()->IsEmpty()) {
-+    // Handled via nsRFPService key derivation in 0006.
-+  }
-   return ConvertToBlobInternal(aOptions, aRv);
++
+   const auto& limits = Limits();
+   return limits.supportedExtensions[ext];
  }
 diff --git a/dom/base/Element.cpp b/dom/base/Element.cpp
 --- a/dom/base/Element.cpp
 +++ b/dom/base/Element.cpp
-@@ -16,3 +16,3 @@
- #include "mozilla/StaticPrefs_numera.h"
+@@ -66,6 +66,7 @@
+ #include "mozilla/StaticPrefs_dom.h"
+ #include "mozilla/StaticPrefs_full_screen_api.h"
+ #include "mozilla/StaticPrefs_mathml.h"
++#include "mozilla/StaticPrefs_numera.h"
+ #include "mozilla/StaticString.h"
+ #include "mozilla/TextControlElement.h"
+ #include "mozilla/TextEditor.h"
+@@ -1193,6 +1194,17 @@
+   return f->Style()->EffectiveZoom().ToFloat();
+ }
  
- namespace mozilla::dom {
-@@ -1900,0 +1901,16 @@ double NumeraClientRectsOffset(uint64_t aRectIndex) {
-+  const auto seed = StaticPrefs::numera_identity_clientRects_seed();
-+  if (seed->IsEmpty()) {
-+    return 0.0;
++static double NumeraClientRectsOffset(const nsACString& aSeed,
++                                      uint64_t aIndex) {
++  uint64_t h = 0xcbf29ce484222325ULL ^ aIndex;
++  const char* cur = aSeed.BeginReading();
++  const char* end = aSeed.EndReading();
++  for (; cur < end; ++cur) {
++    h = (h ^ static_cast<unsigned char>(*cur)) * 0x100000001b3ULL;
 +  }
-+  uint64_t h = 0xcbf29ce484222325ULL ^ aRectIndex;
-+  for (char c : *seed) { h = (h ^ static_cast<uint8_t>(c)) * 0x100000001b3ULL; }
 +  return (static_cast<double>(h & 0x3ffU) / 1023.0 - 0.5) * 0.001;
 +}
-+int32_t NumeraStorageQuotaMibOverride() {
-+  const int32_t q = StaticPrefs::numera_identity_storage_quotaMib();
-+  return (q >= 16 && q <= 1048576) ? q : 0;
-+}
-+void NumeraSystemUiFontOverride(nsACString& aFont) {
-+  const auto f = StaticPrefs::numera_identity_font_systemUi();
-+  if (!f->IsEmpty()) { aFont.Assign(*f); }
-+}
++
+ already_AddRefed<DOMRect> Element::GetBoundingClientRect() {
+   RefPtr<DOMRect> rect = new DOMRect(ToSupports(OwnerDoc()));
+ 
+@@ -1203,6 +1215,15 @@
+   }
+ 
+   rect->SetLayoutRect(frame->GetBoundingClientRect());
++  if (rect->Width() != 0.0 || rect->Height() != 0.0) {
++    const auto seed = StaticPrefs::numera_identity_clientRects_seed();
++    if (!seed->IsEmpty()) {
++      const double dx = NumeraClientRectsOffset(*seed, 0);
++      const double dy = NumeraClientRectsOffset(*seed, 1);
++      rect->SetX(rect->X() + dx);
++      rect->SetY(rect->Y() + dy);
++    }
++  }
+   return rect.forget();
+ }
+ 
+@@ -1219,6 +1240,17 @@
+   nsLayoutUtils::GetAllInFlowRects(
+       frame, nsLayoutUtils::GetContainingBlockForClientRect(frame), &builder,
+       nsLayoutUtils::GetAllInFlowRectsFlag::AccountForTransforms);
++  const auto seed = StaticPrefs::numera_identity_clientRects_seed();
++  if (!seed->IsEmpty()) {
++    const uint32_t count = rectList->Length();
++    for (uint32_t i = 0; i < count; ++i) {
++      if (DOMRect* item = rectList->Item(i);
++          item && (item->Width() != 0.0 || item->Height() != 0.0)) {
++        item->SetX(item->X() + NumeraClientRectsOffset(*seed, i * 2ULL));
++        item->SetY(item->Y() + NumeraClientRectsOffset(*seed, i * 2ULL + 1ULL));
++      }
++    }
++  }
+   return rectList.forget();
+ }
+ 
+diff --git a/dom/quota/StorageManager.cpp b/dom/quota/StorageManager.cpp
+--- a/dom/quota/StorageManager.cpp
++++ b/dom/quota/StorageManager.cpp
+@@ -17,6 +17,7 @@
+ #include "mozilla/Maybe.h"
+ #include "mozilla/Mutex.h"
+ #include "mozilla/RefPtr.h"
++#include "mozilla/StaticPrefs_numera.h"
+ #include "mozilla/dom/BindingDeclarations.h"
+ #include "mozilla/dom/Document.h"
+ #include "mozilla/dom/FileSystemManager.h"
+@@ -477,6 +478,12 @@
+   MOZ_ALWAYS_SUCCEEDS(
+       estimateResult->GetLimit(&mStorageEstimate.mQuota.Construct()));
+ 
++  const int32_t quotaMib = StaticPrefs::numera_identity_storage_quotaMib();
++  if (quotaMib >= 16 && quotaMib <= 1048576) {
++    mStorageEstimate.mQuota.Value() =
++        static_cast<uint64_t>(quotaMib) * 1024ULL * 1024ULL;
++  }
++
+   return NS_OK;
+ }
+ 

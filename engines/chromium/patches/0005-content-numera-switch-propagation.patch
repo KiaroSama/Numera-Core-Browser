@@ -100,21 +100,22 @@ diff --git a/third_party/blink/renderer/platform/numera_identity.cc b/third_part
 new file mode 100644
 --- /dev/null
 +++ b/third_party/blink/renderer/platform/numera_identity.cc
-@@ -0,0 +1,164 @@
+@@ -0,0 +1,161 @@
 +// Copyright 2026 The Numera Authors. All rights reserved.
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
 +#include "third_party/blink/renderer/platform/numera_identity.h"
 +
-+#include <charconv>
 +#include <cmath>
 +#include <cstdlib>
 +#include <mutex>
-+#include <system_error>
++#include <string_view>
 +#include <unordered_map>
 +
 +#include "base/command_line.h"
++#include "base/no_destructor.h"
++#include "base/strings/string_number_conversions.h"
 +
 +namespace blink {
 +
@@ -152,10 +153,10 @@ new file mode 100644
 +  std::string value;
 +  if (switch_name && *switch_name &&
 +      base::CommandLine::InitializedForCurrentProcess()) {
-+    // Cache command-line switch lookups per process (avoids repeated scans).
-+    static auto* const kSwitchCacheMutex = new std::mutex();
-+    static auto* const kSwitchCache =
-+        new std::unordered_map<std::string, std::string>();
++    // Cache command-line switch lookups per process without exit-time dtors.
++    static base::NoDestructor<std::mutex> kSwitchCacheMutex;
++    static base::NoDestructor<std::unordered_map<std::string, std::string>>
++        kSwitchCache;
 +    std::lock_guard<std::mutex> lock(*kSwitchCacheMutex);
 +    auto it = kSwitchCache->find(switch_name);
 +    if (it != kSwitchCache->end()) {
@@ -177,14 +178,12 @@ new file mode 100644
 +std::optional<int> ReadNumeraInt(const char* switch_name,
 +                                 const char* env_name) {
 +  const std::string text = ReadNumeraSetting(switch_name, env_name);
-+  if (text.empty()) {
++  if (text.empty() || text.front() == ' ' || text.front() == '\t' ||
++      text.front() == '+') {
 +    return std::nullopt;
 +  }
 +  int value = 0;
-+  const char* begin = text.data();
-+  const char* end = begin + text.size();
-+  const std::from_chars_result result = std::from_chars(begin, end, value);
-+  if (result.ec != std::errc() || result.ptr != end) {
++  if (!base::StringToInt(text, &value)) {
 +    return std::nullopt;
 +  }
 +  return value;
@@ -198,14 +197,12 @@ new file mode 100644
 +std::optional<double> ReadNumeraDouble(const char* switch_name,
 +                                       const char* env_name) {
 +  const std::string text = ReadNumeraSetting(switch_name, env_name);
-+  if (text.empty()) {
++  if (text.empty() || text.front() == ' ' || text.front() == '\t' ||
++      text.front() == '+') {
 +    return std::nullopt;
 +  }
 +  double value = 0.0;
-+  const char* begin = text.data();
-+  const char* end = begin + text.size();
-+  const std::from_chars_result result = std::from_chars(begin, end, value);
-+  if (result.ec != std::errc() || result.ptr != end || !std::isfinite(value)) {
++  if (!base::StringToDouble(text, &value) || !std::isfinite(value)) {
 +    return std::nullopt;
 +  }
 +  return value;
