@@ -119,6 +119,7 @@ impl crate::service::DaemonService {
             .join(format!("worker-{}.json", session.id.as_str()));
         let mut command = Command::new(&self.config.engine_host_bin);
         command
+            .args(&self.config.engine_host_prefix_args)
             .args([
                 "--session-id",
                 session.id.as_str(),

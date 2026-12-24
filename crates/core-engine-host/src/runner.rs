@@ -1,7 +1,8 @@
+//! Library-hosted worker entry point for isolated engine-host execution.
 #![forbid(unsafe_code)]
 
 use std::{
-    env,
+    ffi::OsString,
     fs::{self, File, OpenOptions},
     io::{self, Write},
     net::{Ipv4Addr, TcpListener, TcpStream},
@@ -10,9 +11,7 @@ use std::{
     time::Duration,
 };
 
-use clap::{ArgGroup, Parser, error::ErrorKind};
-use core_domain::{EngineFamily, LaunchId, SessionId};
-use core_engine_host::{
+use crate::{
     WorkerCommand, WorkerReady, WorkerReply,
     bootstrap::{
         WorkerBootstrap, read_bootstrap_from_reader, start_bootstrap_relay, write_firefox_user_js,
@@ -20,6 +19,8 @@ use core_engine_host::{
     ownership::{EngineChild, ProfileLease},
     worker_protocol::{nonce_matches, read_command, valid_nonce, write_reply},
 };
+use clap::{ArgGroup, Parser, error::ErrorKind};
+use core_domain::{EngineFamily, LaunchId, SessionId};
 use engine_chromium::{ChromiumLaunchSpec, WorkerRuntime, build_chromium_network_policy};
 use engine_firefox::{build_firefox_launch_spec, build_firefox_network_prefs};
 
@@ -52,8 +53,9 @@ struct Args {
     bootstrap_stdin: bool,
 }
 
-fn main() -> ExitCode {
-    let args = match Args::try_parse_from(env::args_os()) {
+/// Runs the isolated engine-host worker using an explicit argument vector (`argv[0]` included).
+pub fn run_main(args: Vec<OsString>) -> ExitCode {
+    let args = match Args::try_parse_from(args) {
         Ok(args) => args,
         Err(error) => return parse_failure(error),
     };

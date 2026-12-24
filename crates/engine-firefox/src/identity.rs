@@ -228,6 +228,7 @@ pub fn build_firefox_identity_prefs(
     if let Some(n) = identity.max_touch_points {
         set("numera.identity.maxTouchPoints", Int(i64::from(n)));
     }
+    crate::identity_parity::validate_and_emit_parity(identity, &mut prefs)?;
     Ok(FirefoxIdentityPrefs {
         prefs,
         env_overrides: BTreeMap::from([("TZ".into(), identity.timezone.clone())]),
@@ -289,6 +290,14 @@ mod tests {
             window_position: None,
             max_touch_points: None,
             ua_client_hints: None,
+            http_client_hints: None,
+            webgl_params: None,
+            audio_profile: None,
+            media_codecs: None,
+            battery: None,
+            network_info: None,
+            match_media: None,
+            screen_orientation: None,
         }
     }
 

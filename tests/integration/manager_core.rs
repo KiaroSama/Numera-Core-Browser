@@ -57,11 +57,13 @@ impl Harness {
             (ADMIN, ADMIN_TOKEN, PrincipalRole::Admin),
             ("session-user", USER_TOKEN, PrincipalRole::SessionClient),
         ])?;
+        let (engine_host_bin, engine_host_prefix_args) = worker_bin()?;
         let daemon = Arc::new(DaemonService::new(
             Journal::open(&root.join("journal.sqlite"))?,
             DaemonConfig {
                 profile_root: root.clone(),
-                engine_host_bin: worker_bin()?,
+                engine_host_bin,
+                engine_host_prefix_args,
                 test_worker: true,
                 chromium_bin: None,
                 chromium_digest: Some(PackageDigest::parse(format!("sha256:{}", "4".repeat(64)))?),
@@ -144,26 +146,78 @@ impl Drop for Harness {
     }
 }
 
-fn worker_bin() -> TestResult<PathBuf> {
+fn prefix_for(path: &Path) -> Vec<String> {
+    if path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .is_some_and(|name| name.starts_with("Numera-Browser-core-cli"))
+    {
+        vec!["__engine-host".into()]
+    } else {
+        Vec::new()
+    }
+}
+
+fn worker_bin() -> TestResult<(PathBuf, Vec<String>)> {
+    if let Some(path) = std::env::var_os("NUMERA_CORE_MULTI_CALL_BIN")
+        .map(PathBuf::from)
+        .filter(|path| path.is_file())
+    {
+        let prefix = prefix_for(&path);
+        return Ok((path, prefix));
+    }
+    let exe = std::env::current_exe()?;
+    let cli_name = format!("Numera-Browser-core-cli{}", std::env::consts::EXE_SUFFIX);
+    if let Some(path) = exe
+        .ancestors()
+        .skip(1)
+        .take(6)
+        .map(|dir| dir.join(&cli_name))
+        .find(|path| path.is_file())
+    {
+        let prefix = prefix_for(&path);
+        return Ok((path, prefix));
+    }
     if let Some(path) = std::env::var_os("CARGO_BIN_EXE_numera-core-engine-host")
         .map(PathBuf::from)
         .filter(|path| path.is_file())
     {
-        return Ok(path);
+        let prefix = prefix_for(&path);
+        return Ok((path, prefix));
     }
-    let exe = std::env::current_exe()?;
-    let name = format!("numera-core-engine-host{}", std::env::consts::EXE_SUFFIX);
-    exe.ancestors()
-        .skip(1)
-        .take(6)
-        .map(|dir| dir.join(&name))
-        .find(|path| path.is_file())
-        .ok_or_else(|| {
-            io::Error::other(
-                "Build numera-core-engine-host before running Manager acceptance tests.",
-            )
-            .into()
-        })
+    Err(
+        io::Error::other("Build Numera-Browser-core-cli before running Manager acceptance tests.")
+            .into(),
+    )
+}
+
+fn loopback_socket_addr(authority: &str) -> TestResult<std::net::SocketAddr> {
+    let addr: std::net::SocketAddr = authority.parse()?;
+    if !addr.ip().is_loopback() {
+        return Err(io::Error::other("Expected a loopback test socket address.").into());
+    }
+    Ok(addr)
+}
+
+fn contained_file(root: &Path, relative: &str) -> TestResult<PathBuf> {
+    let mut candidate = root.to_path_buf();
+    for part in relative.split('/') {
+        if part.is_empty()
+            || part == "."
+            || part == ".."
+            || part.contains(['\\', ':'])
+            || part.chars().any(char::is_control)
+        {
+            return Err(io::Error::other("Unsafe relative path in test bundle.").into());
+        }
+        candidate.push(part);
+    }
+    let canon_root = root.canonicalize()?;
+    let canon_file = candidate.canonicalize()?;
+    if !canon_file.starts_with(&canon_root) || !canon_file.is_file() {
+        return Err(io::Error::other("Bundle file escapes repository root.").into());
+    }
+    Ok(canon_file)
 }
 
 fn decode<T>(reply: Result<SuccessEnvelope, ErrorEnvelope>) -> TestResult<T>
@@ -400,9 +454,10 @@ async fn automation_attach_never_puts_credentials_in_url() -> TestResult {
             .broker_token_for_ref(ADMIN, &worker.session_id, &attachment.attachment_ref)
             .is_none()
     );
+    let loopback = loopback_socket_addr(authority)?;
     timeout(Duration::from_secs(3), async {
         loop {
-            match TcpStream::connect(authority).await {
+            match TcpStream::connect(loopback).await {
                 Err(error) if error.kind() == io::ErrorKind::ConnectionRefused => {
                     return Ok::<_, io::Error>(());
                 }
@@ -416,8 +471,9 @@ async fn automation_attach_never_puts_credentials_in_url() -> TestResult {
 }
 
 async fn automation_http(authority: &str, bearer: Option<&str>) -> TestResult<(String, String)> {
+    let loopback = loopback_socket_addr(authority)?;
     let response = timeout(Duration::from_secs(3), async {
-        let mut stream = TcpStream::connect(authority).await?;
+        let mut stream = TcpStream::connect(loopback).await?;
         let mut request =
             format!("GET /json/version HTTP/1.1\r\nHost: {authority}\r\nConnection: close\r\n");
         if let Some(bearer) = bearer {
@@ -488,7 +544,8 @@ fn conformance_bundle_verifies_exact_revision() -> TestResult {
     );
     let mut bundle_hash = Sha256::new();
     for (path, checksum) in &files {
-        let actual = hex::encode(Sha256::digest(fs::read(root.join(path))?));
+        let safe_path = contained_file(&root, path)?;
+        let actual = hex::encode(Sha256::digest(fs::read(safe_path)?));
         assert_eq!(actual, *checksum, "Contract checksum mismatch: {path}");
         bundle_hash.update(format!("{path}:{actual}\n"));
     }

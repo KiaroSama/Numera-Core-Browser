@@ -121,6 +121,46 @@
       "regression_fixture": "tests/fixtures/identity/worker-drift-negative.json",
       "rebase_condition": "Rebase on every Chromium milestone update when WorkerNavigator interfaces change.",
       "status": "cataloged"
+    },
+    {
+      "id": "blink-canvas-blob-webgl-params",
+      "rationale": "Guards F16/float canvas toBlob/convertToBlob readbacks and applies optional profile-scoped WebGL2 MAX_VIEWPORT_DIMS, MAX_TEXTURE_MAX_ANISOTROPY_EXT, shader precision, and extensions allowlist overrides via numera_identity.",
+      "upstream_version": "158.0.8127.88,159.0.8154.34",
+      "license": "BSD-3-Clause",
+      "affected_surface": "third_party/blink/renderer/core/html/canvas/html_canvas_element.cc,third_party/blink/renderer/core/offscreencanvas/offscreen_canvas.cc,third_party/blink/renderer/modules/webgl/webgl_rendering_context_base.cc",
+      "regression_fixture": "tests/fixtures/identity/desktop-windows-coherent.json",
+      "rebase_condition": "Rebase on every Chromium milestone update when Canvas blob or WebGL2 parameter accessors change.",
+      "status": "applied"
+    },
+    {
+      "id": "content-http-client-hints-headers",
+      "rationale": "Applies optional profile-scoped Accept-Language, Sec-CH-UA*, and User-Agent HTTP request header consistency with strict CR/LF and control-character rejection.",
+      "upstream_version": "158.0.8127.88,159.0.8154.34",
+      "license": "BSD-3-Clause",
+      "affected_surface": "content/browser/loader/navigation_url_loader_impl.cc",
+      "regression_fixture": "tests/fixtures/identity/desktop-windows-coherent.json",
+      "rebase_condition": "Rebase on every Chromium milestone update when NavigationURLLoaderImpl header composition changes.",
+      "status": "applied"
+    },
+    {
+      "id": "blink-audio-profile-media-codecs",
+      "rationale": "Applies optional profile-scoped AudioContext sampleRate/baseLatency overrides and HTMLMediaElement.canPlayType / MediaSource.isTypeSupported codec allowlist filtering.",
+      "upstream_version": "158.0.8127.88,159.0.8154.34",
+      "license": "BSD-3-Clause",
+      "affected_surface": "third_party/blink/renderer/modules/webaudio/audio_context.cc,third_party/blink/renderer/core/html/media/html_media_element.cc,third_party/blink/renderer/modules/mediasource/media_source.cc",
+      "regression_fixture": "tests/fixtures/identity/desktop-windows-coherent.json",
+      "rebase_condition": "Rebase on every Chromium milestone update when AudioContext or media codec support queries change.",
+      "status": "applied"
+    },
+    {
+      "id": "blink-battery-connection-matchmedia-orientation",
+      "rationale": "Applies optional profile-scoped BatteryManager, NetworkInformation, CSS matchMedia preference, screen.orientation, and devicePixelRatio overrides via numera_identity.",
+      "upstream_version": "158.0.8127.88,159.0.8154.34",
+      "license": "BSD-3-Clause",
+      "affected_surface": "third_party/blink/renderer/modules/battery/battery_manager.cc,third_party/blink/renderer/modules/netinfo/network_information.cc,third_party/blink/renderer/core/css/media_query_evaluator.cc,third_party/blink/renderer/modules/screen_orientation/screen_orientation.cc",
+      "regression_fixture": "tests/fixtures/identity/desktop-windows-coherent.json",
+      "rebase_condition": "Rebase on every Chromium milestone update when BatteryManager, NetworkInformation, MediaQueryEvaluator, or ScreenOrientation change.",
+      "status": "applied"
     }
   ]
 }

@@ -1,6 +1,5 @@
-//! Navigation sidebar rail with brand mark, daemon status, views, and engine pills.
+//! Navigation sidebar rail (236px) with brand mark, custom SVG icons, and daemon state.
 
-use core_domain::EngineFamily;
 use iced::{
     Alignment, ContentFit, Element, Length,
     widget::{Column, container, space, svg},
@@ -8,178 +7,98 @@ use iced::{
 
 use crate::{
     LauncherApp, LauncherMessage,
-    components::{
-        badge_pill, dir_align, dir_row, divider, muted_text, nav_button, styled_button, tech_badge,
-        ui_text,
+    components::{badge_pill, divider, hrow, muted_text, nav_button, ui_text},
+    icons::{
+        BRAND_LOGO_SVG, NAV_CACHE_SVG, NAV_DIAGNOSTICS_SVG, NAV_DONATE_SVG, NAV_RUNTIME_SVG,
+        NAV_UPDATES_SVG,
     },
-    state::{CORE_VERSION, FocusTarget, UiView, translate},
-    theme::{BadgeTone, ButtonVariant, rail_style},
+    state::{CORE_VERSION, FocusTarget, UiView},
+    theme::{BadgeTone, rail_style},
 };
-
-const LOGO_SVG: &[u8] = include_bytes!("../../../../assets/branding/logo.svg");
 
 impl LauncherApp {
     pub(crate) fn sidebar_view(&self) -> Element<'_, LauncherMessage> {
-        let locale = self.locale();
         let palette = self.palette();
-        let align = dir_align(locale);
         let active_view = self.active_view();
 
-        let logo = svg(svg::Handle::from_memory(LOGO_SVG))
+        let logo = svg(svg::Handle::from_memory(BRAND_LOGO_SVG))
             .width(28)
             .height(28)
             .content_fit(ContentFit::Contain);
-        let brand = dir_row(
-            locale,
+        let brand = hrow(
             10.0,
             vec![
                 logo.into(),
                 Column::new()
                     .spacing(2)
-                    .align_x(align)
-                    .push(ui_text(locale, "Numera Core Browser").size(14))
-                    .push(tech_badge(
-                        palette,
-                        format!("v{CORE_VERSION}"),
-                        BadgeTone::Accent,
-                    ))
+                    .push(ui_text("Numera Core").size(14))
+                    .push(muted_text(palette, format!("Runtime v{CORE_VERSION}")))
                     .into(),
             ],
         );
 
         let daemon_badge = if self.daemon_connected() {
-            badge_pill(
-                palette,
-                locale,
-                translate(locale, "Connected", "\u{200f}\u{2067}متصل\u{2069}"),
-                BadgeTone::Ok,
-            )
+            badge_pill(palette, "Connected", BadgeTone::Ok)
         } else {
-            badge_pill(
-                palette,
-                locale,
-                translate(locale, "Offline", "\u{200f}\u{2067}آفلاین\u{2069}"),
-                BadgeTone::Warn,
-            )
+            badge_pill(palette, "Standby", BadgeTone::Warn)
         };
-        let status_row = dir_row(
-            locale,
+        let status_row = hrow(
             8.0,
             vec![
-                muted_text(
-                    palette,
-                    locale,
-                    translate(locale, "Daemon", "\u{200f}\u{2067}سرویس\u{2069}"),
-                )
-                .into(),
-                daemon_badge,
+                muted_text(palette, "NCB-2 daemon").into(),
                 space().width(Length::Fill).into(),
+                daemon_badge,
             ],
         );
-        let refresh_btn = styled_button(
-            palette,
-            locale,
-            translate(
-                locale,
-                "Reconnect / Refresh",
-                "\u{200f}\u{2067}اتصال مجدد و تازه‌سازی\u{2069}",
-            ),
-            LauncherMessage::RefreshFromDaemon,
-            ButtonVariant::Secondary,
-            false,
-        );
 
-        let mut nav = Column::new().spacing(6).width(Length::Fill);
+        let mut nav = Column::new().spacing(4).width(Length::Fill);
         for view in UiView::ALL {
-            let is_active = view == active_view;
+            let icon = match view {
+                UiView::Runtime => NAV_RUNTIME_SVG,
+                UiView::Updates => NAV_UPDATES_SVG,
+                UiView::Cache => NAV_CACHE_SVG,
+                UiView::Diagnostics => NAV_DIAGNOSTICS_SVG,
+                UiView::Donate => NAV_DONATE_SVG,
+            };
             let focused = match view {
+                UiView::Runtime => self.focused_target() == FocusTarget::LaunchProfile,
                 UiView::Updates => self.focused_target() == FocusTarget::CheckUpdates,
                 UiView::Cache => self.focused_target() == FocusTarget::InspectCache,
                 UiView::Diagnostics => self.focused_target() == FocusTarget::ExportDiagnostics,
                 UiView::Donate => self.focused_target() == FocusTarget::ToggleDonate,
-                UiView::Profiles => false,
             };
             nav = nav.push(nav_button(
                 palette,
-                locale,
-                view.label(locale),
+                icon,
+                view.label(),
                 LauncherMessage::SelectView(view),
-                is_active,
+                view == active_view,
                 focused,
             ));
         }
 
-        let engine_heading = muted_text(
-            palette,
-            locale,
-            translate(
-                locale,
-                "Engine filter",
-                "\u{200f}\u{2067}فیلتر موتور\u{2069}",
-            ),
-        );
-        let engine_pills = dir_row(
-            locale,
-            8.0,
-            vec![
-                styled_button(
-                    palette,
-                    locale,
-                    "Chromium",
-                    LauncherMessage::SelectEngine(EngineFamily::Chromium),
-                    if self.selected_engine() == EngineFamily::Chromium {
-                        ButtonVariant::PillActive
-                    } else {
-                        ButtonVariant::PillIdle
-                    },
-                    self.focused_target() == FocusTarget::EnginePicker
-                        && self.selected_engine() == EngineFamily::Chromium,
-                ),
-                styled_button(
-                    palette,
-                    locale,
-                    "Firefox",
-                    LauncherMessage::SelectEngine(EngineFamily::Firefox),
-                    if self.selected_engine() == EngineFamily::Firefox {
-                        ButtonVariant::PillActive
-                    } else {
-                        ButtonVariant::PillIdle
-                    },
-                    self.focused_target() == FocusTarget::EnginePicker
-                        && self.selected_engine() == EngineFamily::Firefox,
-                ),
-            ],
-        );
-
         let rail_content = Column::new()
-            .spacing(12)
-            .padding(14)
+            .spacing(14)
+            .padding(16)
             .align_x(Alignment::Start)
             .width(Length::Fill)
+            .height(Length::Fill)
             .push(brand)
             .push(divider(palette))
             .push(status_row)
-            .push(refresh_btn)
             .push(divider(palette))
+            .push(muted_text(palette, "WORKSPACE"))
             .push(nav)
-            .push(divider(palette))
-            .push(engine_heading)
-            .push(engine_pills)
             .push(space().height(Length::Fill))
             .push(badge_pill(
                 palette,
-                locale,
-                translate(
-                    locale,
-                    "Website theme isolated",
-                    "\u{200f}\u{2067}پوستهٔ سایت‌ها ایزوله است\u{2069}",
-                ),
+                "Website theme isolated",
                 BadgeTone::Neutral,
             ));
 
         let style = rail_style(palette);
         container(rail_content)
-            .width(248)
+            .width(236)
             .height(Length::Fill)
             .style(move |_| style)
             .into()

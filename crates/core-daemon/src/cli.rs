@@ -1,15 +1,17 @@
+//! Library-hosted CLI entry point for the local daemon runtime.
 #![forbid(unsafe_code)]
 
-use clap::Parser;
-use core_daemon::{
+use crate::{
     ipc::{Authentication, serve},
     journal::Journal,
     service::{DaemonConfig, DaemonService},
 };
+use clap::{Parser, error::ErrorKind};
 use core_domain::PackageDigest;
-use std::{io, path::PathBuf, process::ExitCode, sync::Arc};
+use std::{ffi::OsString, io, path::PathBuf, process::ExitCode, sync::Arc};
 
 #[derive(Debug, Parser)]
+#[command(name = "numera-core-daemon", version)]
 struct Args {
     #[arg(long)]
     db: PathBuf,
@@ -33,9 +35,23 @@ struct Args {
     firefox_digest: Option<PackageDigest>,
 }
 
-#[tokio::main]
-async fn main() -> ExitCode {
-    match run(Args::parse()).await {
+/// Runs the daemon using an explicit argument vector (`argv[0]` included).
+pub fn run_main(args: Vec<OsString>) -> ExitCode {
+    let parsed = match Args::try_parse_from(args) {
+        Ok(parsed) => parsed,
+        Err(error) => return parse_failure(error),
+    };
+    let runtime = match tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+    {
+        Ok(runtime) => runtime,
+        Err(error) => {
+            eprintln!("numera-core-daemon: {error}");
+            return ExitCode::from(5);
+        }
+    };
+    match runtime.block_on(run(parsed)) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             eprintln!("numera-core-daemon: {error}");
@@ -44,16 +60,42 @@ async fn main() -> ExitCode {
     }
 }
 
+fn parse_failure(error: clap::Error) -> ExitCode {
+    match error.kind() {
+        ErrorKind::DisplayHelp | ErrorKind::DisplayVersion => {
+            if error.print().is_ok() {
+                ExitCode::SUCCESS
+            } else {
+                ExitCode::from(5)
+            }
+        }
+        _ => {
+            let _ = error.print();
+            ExitCode::from(2)
+        }
+    }
+}
+
 async fn run(args: Args) -> Result<(), Box<dyn std::error::Error>> {
     let token = std::env::var(args.auth_token_env)
         .map_err(|_| io::Error::other("Local authentication token is unavailable."))?;
     let auth = Authentication::new("local", &token)?;
-    let engine_host_bin = match args.engine_host {
-        Some(path) => path,
-        None => std::env::current_exe()?.with_file_name(format!(
-            "numera-core-engine-host{}",
-            std::env::consts::EXE_SUFFIX
-        )),
+    let current_exe = std::env::current_exe()?;
+    let (engine_host_bin, engine_host_prefix_args) = match args.engine_host {
+        Some(path) => {
+            let same_exe = path
+                .canonicalize()
+                .ok()
+                .zip(current_exe.canonicalize().ok())
+                .is_some_and(|(a, b)| a == b);
+            let prefix = if same_exe {
+                vec!["__engine-host".to_string()]
+            } else {
+                Vec::new()
+            };
+            (path, prefix)
+        }
+        None => (current_exe, vec!["__engine-host".to_string()]),
     };
     let chromium_digest = if args.test_worker {
         Some(PackageDigest::parse(format!("sha256:{}", "0".repeat(64)))?)
@@ -63,6 +105,7 @@ async fn run(args: Args) -> Result<(), Box<dyn std::error::Error>> {
     let config = DaemonConfig {
         profile_root: args.profile_root,
         engine_host_bin,
+        engine_host_prefix_args,
         test_worker: args.test_worker,
         chromium_bin: args.chromium_exe,
         chromium_digest,
@@ -78,8 +121,8 @@ async fn run(args: Args) -> Result<(), Box<dyn std::error::Error>> {
     let daemon = Arc::new(daemon);
     daemon.sessions.reconcile_all()?;
     tokio::select! {
-        result=serve(&args.endpoint,auth,daemon)=>result?,
-        result=tokio::signal::ctrl_c()=>result?,
+        result = serve(&args.endpoint, auth, daemon) => result?,
+        result = tokio::signal::ctrl_c() => result?,
     }
     Ok(())
 }

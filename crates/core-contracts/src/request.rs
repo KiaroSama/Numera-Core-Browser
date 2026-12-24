@@ -210,6 +210,22 @@ pub struct IdentityRequest {
     pub max_touch_points: Option<u8>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ua_client_hints: Option<UserAgentClientHintsRequest>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub http_client_hints: Option<crate::HttpClientHintsRequest>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub webgl_params: Option<crate::WebGlParamsRequest>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub audio_profile: Option<crate::AudioProfileRequest>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub media_codecs: Option<crate::MediaCodecsRequest>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub battery: Option<crate::BatteryRequest>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub network_info: Option<crate::NetworkInfoRequest>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub match_media: Option<crate::MatchMediaRequest>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub screen_orientation: Option<crate::ScreenOrientationRequest>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]

@@ -19,6 +19,12 @@ const main = `<!doctype html><meta charset="utf-8"><title>Numera E2E fixture</ti
 
 const fingerprint = `<!doctype html><meta charset="utf-8"><title>Fixture fingerprint</title>
 <pre id="probe-json"></pre><script type="module">
+function fnv1a(bytes) {
+  let hash = 2166136261;
+  for (const byte of bytes) hash = Math.imul(hash ^ byte, 16777619);
+  return (hash >>> 0).toString(16).padStart(8, '0');
+}
+
 async function optionalProbe(read) {
   let timer;
   try {
@@ -54,28 +60,84 @@ async function workerFingerprint() {
   }
 }
 
+async function canvasBlobHash(target) {
+  return await optionalProbe(async () => {
+    const blob = await new Promise((resolve) => target.toBlob(resolve, 'image/png'));
+    if (!blob) return null;
+    return fnv1a(new Uint8Array(await blob.arrayBuffer()));
+  });
+}
+
+async function offscreenBlobHash() {
+  return await optionalProbe(async () => {
+    if (typeof OffscreenCanvas !== 'function') return null;
+    const offscreen = new OffscreenCanvas(48, 32);
+    const ctx = offscreen.getContext('2d');
+    if (!ctx) return null;
+    ctx.fillStyle = '#13579b';
+    ctx.fillRect(1, 2, 40, 30);
+    ctx.fillText('Numera', 4, 12);
+    const blob = await offscreen.convertToBlob({ type: 'image/png' });
+    return fnv1a(new Uint8Array(await blob.arrayBuffer()));
+  });
+}
+
+async function audioProfile() {
+  return await optionalProbe(async () => {
+    const Ctor = globalThis.AudioContext || globalThis.webkitAudioContext;
+    if (typeof Ctor !== 'function') return null;
+    const audio = new Ctor();
+    try {
+      const sampleRate = Number.isFinite(audio.sampleRate) ? audio.sampleRate : null;
+      const baseLatency = Number.isFinite(audio.baseLatency) ? audio.baseLatency : null;
+      return { sampleRate, baseLatency };
+    } finally {
+      await audio.close().catch(() => {});
+    }
+  });
+}
+
 const canvas = document.createElement('canvas');
 const context = canvas.getContext('2d');
 context.fillStyle = '#13579b';
 context.fillRect(1, 2, 40, 30);
 context.fillText('Numera', 4, 12);
-let hash = 2166136261;
-for (const byte of context.getImageData(0, 0, 48, 32).data) hash = Math.imul(hash ^ byte, 16777619);
+const canvasHash = fnv1a(context.getImageData(0, 0, 48, 32).data);
 const webgl = document.createElement('canvas').getContext('webgl');
 const debug = webgl?.getExtension('WEBGL_debug_renderer_info');
+const webgl2 = document.createElement('canvas').getContext('webgl2');
+const aniso = webgl2?.getExtension('EXT_texture_filter_anisotropy');
+const rawViewportDims = webgl2?.getParameter(webgl2.MAX_VIEWPORT_DIMS);
+const webgl2MaxViewportDims = rawViewportDims && rawViewportDims.length >= 2
+  ? [Number(rawViewportDims[0]), Number(rawViewportDims[1])]
+  : null;
 const intl = globalThis.Intl?.DateTimeFormat?.().resolvedOptions();
-const [worker, mediaDevicesCount, speechVoicesCount] = await Promise.all([
-  workerFingerprint(),
-  optionalProbe(async () => (await navigator.mediaDevices?.enumerateDevices?.())?.length ?? null),
-  optionalProbe(() => window.speechSynthesis?.getVoices?.().length ?? null),
-]);
+const video = document.createElement('video');
+const audioEl = document.createElement('audio');
+const conn = navigator.connection;
+const [worker, mediaDevicesCount, speechVoicesCount, canvasToBlobHash, offscreenCanvasToBlobHash, audio, battery] =
+  await Promise.all([
+    workerFingerprint(),
+    optionalProbe(async () => (await navigator.mediaDevices?.enumerateDevices?.())?.length ?? null),
+    optionalProbe(() => window.speechSynthesis?.getVoices?.().length ?? null),
+    canvasBlobHash(canvas),
+    offscreenBlobHash(),
+    audioProfile(),
+    optionalProbe(async () => {
+      if (typeof navigator.getBattery !== 'function') return null;
+      const bat = await navigator.getBattery();
+      return { charging: Boolean(bat.charging), level: Number.isFinite(bat.level) ? bat.level : null };
+    }),
+  ]);
 document.querySelector('#probe-json').textContent = JSON.stringify({
   userAgent: navigator.userAgent, platform: navigator.platform,
   hardwareConcurrency: navigator.hardwareConcurrency, maxTouchPoints: navigator.maxTouchPoints,
   screenWidth: screen.width, screenHeight: screen.height,
   webglVendor: webgl?.getParameter(debug?.UNMASKED_VENDOR_WEBGL ?? webgl.VENDOR) ?? null,
   webglRenderer: webgl?.getParameter(debug?.UNMASKED_RENDERER_WEBGL ?? webgl.RENDERER) ?? null,
-  canvasHash: (hash >>> 0).toString(16).padStart(8, '0'),
+  canvasHash,
+  canvasToBlobHash,
+  offscreenCanvasToBlobHash,
   timezone: intl?.timeZone ?? null, locale: intl?.locale ?? null,
   languages: Array.from(navigator.languages || []),
   screenColorDepth: screen.colorDepth,
@@ -85,6 +147,26 @@ document.querySelector('#probe-json').textContent = JSON.stringify({
   screenX: window.screenX, screenY: window.screenY,
   deviceMemory: typeof navigator.deviceMemory === 'number' ? navigator.deviceMemory : null,
   webglMaxTextureSize: webgl?.getParameter(webgl.MAX_TEXTURE_SIZE) ?? null,
+  webgl2MaxViewportDims,
+  webgl2MaxTextureAnisotropy: aniso ? (webgl2?.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT) ?? null) : null,
+  webgl2ExtensionsCount: webgl2?.getSupportedExtensions?.()?.length ?? null,
+  audioSampleRate: audio?.sampleRate ?? null,
+  audioBaseLatency: audio?.baseLatency ?? null,
+  mediaCodecs: {
+    h264: video.canPlayType('video/mp4; codecs="avc1.42E01E"'),
+    vp9: video.canPlayType('video/webm; codecs="vp9"'),
+    aac: audioEl.canPlayType('audio/mp4; codecs="mp4a.40.2"'),
+    opus: audioEl.canPlayType('audio/ogg; codecs="opus"'),
+  },
+  batteryCharging: battery?.charging ?? null,
+  batteryLevel: battery?.level ?? null,
+  connectionEffectiveType: typeof conn?.effectiveType === 'string' ? conn.effectiveType : null,
+  connectionDownlink: typeof conn?.downlink === 'number' && Number.isFinite(conn.downlink) ? conn.downlink : null,
+  connectionRtt: typeof conn?.rtt === 'number' && Number.isFinite(conn.rtt) ? conn.rtt : null,
+  prefersColorSchemeDark: globalThis.matchMedia?.('(prefers-color-scheme: dark)')?.matches ?? null,
+  prefersReducedMotion: globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches ?? null,
+  screenOrientationType: screen.orientation?.type ?? null,
+  devicePixelRatio: Number.isFinite(window.devicePixelRatio) ? window.devicePixelRatio : null,
   workerHardwareConcurrency: worker?.hardwareConcurrency ?? null,
   workerTimezone: worker?.timezone ?? null,
   mediaDevicesCount, speechVoicesCount,
@@ -142,8 +224,9 @@ export async function startFixtures(): Promise<Fixtures> {
   let tunneledPageHits = 0;
   const tunnelPorts = new Set<number>();
 
-  // Loopback-only HTTP server (127.0.0.1) so browsers can exercise HTTP proxy routing
-  // without self-signed TLS certificate warnings during local E2E runs.
+  // Intentionally HTTP on loopback (127.0.0.1) only (Snyk javascript/HttpToHttps/test):
+  // self-signed TLS requires driver-specific insecure-cert flags across Chromium, Firefox,
+  // and Selenium, which would alter browser security posture and complicate HTTP proxy E2E.
   const server = createServer((req: IncomingMessage, res) => {
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
@@ -166,6 +249,19 @@ export async function startFixtures(): Promise<Fixtures> {
       case '/fingerprint':
         res.end(fingerprint);
         break;
+      case '/headers': {
+        const safeHeaders = new Map<string, string>();
+        for (const [key, value] of Object.entries(req.headers)) {
+          const text = Array.isArray(value) ? value.join(', ') : (value ?? '');
+          safeHeaders.set(key, text);
+        }
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        res.end(
+          JSON.stringify({ headers: Object.fromEntries(safeHeaders) }).replaceAll('<', '\\u003c'),
+        );
+        break;
+      }
       case '/proxy': {
         const remotePort = req.socket.remotePort;
         if (remotePort !== undefined && tunnelPorts.has(remotePort)) {

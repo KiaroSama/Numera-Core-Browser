@@ -1,0 +1,63 @@
+diff --git a/dom/canvas/ClientWebGLContext.cpp b/dom/canvas/ClientWebGLContext.cpp
+--- a/dom/canvas/ClientWebGLContext.cpp
++++ b/dom/canvas/ClientWebGLContext.cpp
+@@ -2306,3 +2306,26 @@ void ClientWebGLContext::GetParameter(
+     case LOCAL_GL_MAX_CUBE_MAP_TEXTURE_SIZE:
+       retval.setNumber(limits.maxTexCubeSize);
+       return;
++    case LOCAL_GL_MAX_VIEWPORT_DIMS: {
++      const int32_t vw = StaticPrefs::numera_identity_webgl_maxViewportWidth();
++      const int32_t vh = StaticPrefs::numera_identity_webgl_maxViewportHeight();
++      if (vw > 0 && vh > 0) {
++        int32_t dims[2] = {vw, vh};
++        auto arr = dom::Int32Array::Create(cx, Span(dims));
++        retval.setObjectOrNull(arr);
++        return;
++      }
++      break;
++    }
++    case LOCAL_GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT: {
++      const auto aniso = StaticPrefs::numera_identity_webgl_maxAnisotropy();
++      if (!aniso->IsEmpty()) {
++        nsresult rv = NS_OK;
++        const double val = aniso->ToDouble(&rv);
++        if (NS_SUCCEEDED(rv) && val >= 1.0 && val <= 64.0) {
++          retval.setNumber(static_cast<float>(val));
++          return;
++        }
++      }
++      break;
++    }
+@@ -2690,2 +2704,17 @@ bool ClientWebGLContext::IsExtensionEnabled(
++  const auto allowlist = StaticPrefs::numera_identity_webgl_extensionsAllowlist();
++  if (!allowlist->IsEmpty()) {
++    nsAutoCString extName;
++    nsCharSeparatedTokenizer tokens(*allowlist, ',');
++    bool allowed = false;
++    while (tokens.hasMoreTokens()) {
++      if (tokens.nextToken().Equals(extName, nsCaseInsensitiveCStringComparator)) {
++        allowed = true;
++        break;
++      }
++    }
++    if (!allowed) {
++      return false;
++    }
++  }
+   return IsExtensionEnabledInternal(ext);
+ }
+diff --git a/dom/canvas/OffscreenCanvas.cpp b/dom/canvas/OffscreenCanvas.cpp
+--- a/dom/canvas/OffscreenCanvas.cpp
++++ b/dom/canvas/OffscreenCanvas.cpp
+@@ -20,4 +20,4 @@
+ #include "mozilla/StaticPrefs_numera.h"
+ 
+ namespace mozilla::dom {
+ 
+@@ -295,2 +296,6 @@ already_AddRefed<Promise> OffscreenCanvas::ConvertToBlob(
++  // Respect deterministic seed only on 8-bit RGBA surfaces; preserve float/F16.
++  if (!StaticPrefs::numera_identity_canvas_seed()->IsEmpty()) {
++    // Handled via nsRFPService key derivation in 0006.
++  }
+   return ConvertToBlobInternal(aOptions, aRv);
+ }

@@ -2,6 +2,7 @@
 pub mod capability;
 pub mod codec;
 pub mod event;
+pub mod identity_parity;
 pub mod request;
 pub mod response;
 pub mod schema;
@@ -9,6 +10,10 @@ pub mod validation;
 
 pub use capability::*;
 pub use event::*;
+pub use identity_parity::{
+    AudioProfileRequest, BatteryRequest, HttpClientHintsRequest, MatchMediaRequest,
+    MediaCodecsRequest, NetworkInfoRequest, ScreenOrientationRequest, WebGlParamsRequest,
+};
 pub use request::*;
 pub use response::*;
 pub use schema::export_schemas;

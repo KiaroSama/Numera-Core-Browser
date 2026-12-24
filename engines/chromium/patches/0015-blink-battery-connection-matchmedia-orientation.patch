@@ -1,0 +1,150 @@
+diff --git a/third_party/blink/renderer/modules/battery/battery_manager.cc b/third_party/blink/renderer/modules/battery/battery_manager.cc
+--- a/third_party/blink/renderer/modules/battery/battery_manager.cc
++++ b/third_party/blink/renderer/modules/battery/battery_manager.cc
+@@ -12,4 +12,5 @@
+ #include "third_party/blink/renderer/core/dom/events/event.h"
++#include "third_party/blink/renderer/platform/numera_identity.h"
+ 
+ namespace blink {
+ 
+@@ -42,2 +43,31 @@ bool BatteryManager::charging() {
++  if (const std::optional<bool> v =
++          ReadNumeraBool("numera-battery-charging", "NUMERA_BATTERY_CHARGING");
++      v.has_value()) {
++    return *v;
++  }
+   return battery_state_.Charging();
+ }
++double BatteryManager::chargingTime() {
++  if (const std::optional<double> v = ReadNumeraDouble(
++          "numera-battery-charging-time", "NUMERA_BATTERY_CHARGING_TIME");
++      v.has_value() && *v >= 0.0) {
++    return *v;
++  }
++  return battery_state_.ChargingTime().InSecondsF();
++}
++double BatteryManager::dischargingTime() {
++  if (const std::optional<double> v = ReadNumeraDouble(
++          "numera-battery-discharging-time", "NUMERA_BATTERY_DISCHARGING_TIME");
++      v.has_value() && *v >= 0.0) {
++    return *v;
++  }
++  return battery_state_.DischargingTime().InSecondsF();
++}
++double BatteryManager::level() {
++  if (const std::optional<double> v =
++          ReadNumeraDouble("numera-battery-level", "NUMERA_BATTERY_LEVEL");
++      v.has_value() && *v >= 0.0 && *v <= 1.0) {
++    return *v;
++  }
++  return battery_state_.Level();
++}
+diff --git a/third_party/blink/renderer/modules/netinfo/network_information.cc b/third_party/blink/renderer/modules/netinfo/network_information.cc
+--- a/third_party/blink/renderer/modules/netinfo/network_information.cc
++++ b/third_party/blink/renderer/modules/netinfo/network_information.cc
+@@ -18,4 +18,5 @@
+ #include "third_party/blink/renderer/platform/network/network_state_notifier.h"
++#include "third_party/blink/renderer/platform/numera_identity.h"
+ 
+ namespace blink {
+ 
+@@ -135,2 +136,31 @@ String NetworkInformation::effectiveType() const {
++  const std::string et = ReadNumeraSetting(
++      "numera-network-effective-type", "NUMERA_NETWORK_EFFECTIVE_TYPE");
++  if (!et.empty()) {
++    return String::FromUtf8(et);
++  }
+   return EffectiveConnectionTypeToString(effective_type_);
+ }
++double NetworkInformation::downlink() const {
++  if (const std::optional<double> dl = ReadNumeraDouble(
++          "numera-network-downlink-mbps", "NUMERA_NETWORK_DOWNLINK_MBPS");
++      dl.has_value() && *dl >= 0.0) {
++    return *dl;
++  }
++  return downlink_;
++}
++uint32_t NetworkInformation::rtt() const {
++  if (const std::optional<int> rtt_ms =
++          ReadNumeraInt("numera-network-rtt-ms", "NUMERA_NETWORK_RTT_MS");
++      rtt_ms.has_value() && *rtt_ms >= 0 && *rtt_ms <= 60000) {
++    return static_cast<uint32_t>(*rtt_ms);
++  }
++  return rtt_msec_;
++}
++bool NetworkInformation::saveData() const {
++  if (const std::optional<bool> sd =
++          ReadNumeraBool("numera-network-save-data", "NUMERA_NETWORK_SAVE_DATA");
++      sd.has_value()) {
++    return *sd;
++  }
++  return save_data_;
++}
+diff --git a/third_party/blink/renderer/core/css/media_query_evaluator.cc b/third_party/blink/renderer/core/css/media_query_evaluator.cc
+--- a/third_party/blink/renderer/core/css/media_query_evaluator.cc
++++ b/third_party/blink/renderer/core/css/media_query_evaluator.cc
+@@ -28,4 +28,5 @@
+ #include "third_party/blink/renderer/core/css/media_values.h"
++#include "third_party/blink/renderer/platform/numera_identity.h"
+ 
+ namespace blink {
+ 
+@@ -420,0 +421,25 @@ bool NumeraEvalMediaFeature(std::string_view feature,
++                            std::string_view expected) {
++  const auto matches = [&](const char* sw, const char* env) {
++    const std::string val = ReadNumeraSetting(sw, env);
++    return val.empty() ? std::nullopt : std::optional<bool>(val == expected);
++  };
++  if (feature == "prefers-color-scheme") {
++    return matches("numera-media-color-scheme", "NUMERA_MEDIA_COLOR_SCHEME").value_or(false);
++  }
++  if (feature == "pointer") {
++    return matches("numera-media-pointer", "NUMERA_MEDIA_POINTER").value_or(false);
++  }
++  if (feature == "hover") {
++    return matches("numera-media-hover", "NUMERA_MEDIA_HOVER").value_or(false);
++  }
++  if (feature == "color-gamut") {
++    return matches("numera-media-color-gamut", "NUMERA_MEDIA_COLOR_GAMUT").value_or(false);
++  }
++  if (feature == "dynamic-range") {
++    return matches("numera-media-dynamic-range", "NUMERA_MEDIA_DYNAMIC_RANGE").value_or(false);
++  }
++  if (feature == "prefers-reduced-motion") {
++    return matches("numera-media-reduced-motion", "NUMERA_MEDIA_REDUCED_MOTION").value_or(false);
++  }
++  return false;
++}
+diff --git a/third_party/blink/renderer/modules/screen_orientation/screen_orientation.cc b/third_party/blink/renderer/modules/screen_orientation/screen_orientation.cc
+--- a/third_party/blink/renderer/modules/screen_orientation/screen_orientation.cc
++++ b/third_party/blink/renderer/modules/screen_orientation/screen_orientation.cc
+@@ -16,4 +16,5 @@
+ #include "third_party/blink/renderer/core/frame/local_dom_window.h"
++#include "third_party/blink/renderer/platform/numera_identity.h"
+ 
+ namespace blink {
+ 
+@@ -95,2 +96,23 @@ String ScreenOrientation::type() const {
++  const std::string kind = ReadNumeraSetting(
++      "numera-screen-orientation-type", "NUMERA_SCREEN_ORIENTATION_TYPE");
++  if (!kind.empty()) {
++    return String::FromUtf8(kind);
++  }
+   return OrientationTypeToString(type_);
+ }
++uint16_t ScreenOrientation::angle() const {
++  if (const std::optional<int> angle = ReadNumeraInt(
++          "numera-screen-orientation-angle", "NUMERA_SCREEN_ORIENTATION_ANGLE");
++      angle.has_value() && (*angle == 0 || *angle == 90 || *angle == 180 || *angle == 270)) {
++    return static_cast<uint16_t>(*angle);
++  }
++  return angle_;
++}
++double LocalDOMWindowDevicePixelRatioOverride(double fallback) {
++  if (const std::optional<double> dpr =
++          ReadNumeraDouble("numera-screen-dpr", "NUMERA_SCREEN_DPR");
++      dpr.has_value() && *dpr >= 0.5 && *dpr <= 5.0) {
++    return *dpr;
++  }
++  return fallback;
++}

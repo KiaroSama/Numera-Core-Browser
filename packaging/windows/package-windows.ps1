@@ -24,14 +24,16 @@ $guiSourceName = if (Test-Path -LiteralPath (Join-Path $bin 'numera-core-gui.exe
     throw "Missing Windows binary: numera-core-gui.exe (or $guiStagedName)"
 }
 
-$copyMap = @(
+$msiCopyMap = @(
     @{ Source = $guiSourceName; Dest = $guiStagedName },
     @{ Source = $cliName; Dest = $cliName },
-    @{ Source = 'numera-core-daemon.exe'; Dest = 'numera-core-daemon.exe' },
-    @{ Source = 'numera-core-engine-host.exe'; Dest = 'numera-core-engine-host.exe' },
     @{ Source = 'uninstall.exe'; Dest = 'uninstall.exe' }
 )
-foreach ($entry in $copyMap) {
+$portableCopyMap = @(
+    @{ Source = $guiSourceName; Dest = $guiStagedName },
+    @{ Source = $cliName; Dest = $cliName }
+)
+foreach ($entry in $msiCopyMap) {
     if (-not (Test-Path -LiteralPath (Join-Path $bin $entry.Source) -PathType Leaf)) {
         throw "Missing Windows binary: $($entry.Source)"
     }
@@ -54,19 +56,24 @@ if ($null -eq $wix) {
 }
 
 $work = Join-Path $output ('.numera-package-' + [Guid]::NewGuid().ToString('N'))
-$stage = Join-Path $work 'stage'
-$null = [IO.Directory]::CreateDirectory($stage)
+$msiStage = Join-Path $work 'msi-stage'
+$portableStage = Join-Path $work 'portable-stage'
+$null = [IO.Directory]::CreateDirectory($msiStage)
+$null = [IO.Directory]::CreateDirectory($portableStage)
 try {
-    foreach ($entry in $copyMap) {
-        Copy-Item -LiteralPath (Join-Path $bin $entry.Source) -Destination (Join-Path $stage $entry.Dest)
+    foreach ($entry in $msiCopyMap) {
+        Copy-Item -LiteralPath (Join-Path $bin $entry.Source) -Destination (Join-Path $msiStage $entry.Dest)
     }
-    [IO.Compression.ZipFile]::CreateFromDirectory($stage, (Join-Path $work $zip))
+    foreach ($entry in $portableCopyMap) {
+        Copy-Item -LiteralPath (Join-Path $bin $entry.Source) -Destination (Join-Path $portableStage $entry.Dest)
+    }
+    [IO.Compression.ZipFile]::CreateFromDirectory($portableStage, (Join-Path $work $zip))
     & $wix.Source build (Join-Path $PSScriptRoot 'numera-core.wxs') -arch $Arch `
-        -d "StageDir=$stage" -d "BrandingDir=$branding" -d "PackageVersion=$Version" -o (Join-Path $work $msi)
+        -d "StageDir=$msiStage" -d "BrandingDir=$branding" -d "PackageVersion=$Version" -o (Join-Path $work $msi)
     if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath (Join-Path $work $msi) -PathType Leaf)) {
         throw 'WiX did not produce a Windows installer.'
     }
-    Copy-Item -LiteralPath (Join-Path $stage $cliName) -Destination (Join-Path $work $cliStandalone)
+    Copy-Item -LiteralPath (Join-Path $msiStage $cliName) -Destination (Join-Path $work $cliStandalone)
     $artifacts = @($zip, $msi, $cliStandalone)
     $entries = foreach ($name in $artifacts) {
         $file = Get-Item -LiteralPath (Join-Path $work $name)

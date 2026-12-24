@@ -3,6 +3,8 @@
 
 pub mod bootstrap;
 pub mod ownership;
+pub mod runner;
 pub mod worker_protocol;
 
+pub use runner::run_main;
 pub use worker_protocol::{WorkerCommand, WorkerReady, WorkerReply, send_worker_command};

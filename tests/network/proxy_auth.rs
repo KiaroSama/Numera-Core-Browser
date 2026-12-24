@@ -18,46 +18,64 @@ use tokio::{
 };
 
 type TestResult<T = ()> = Result<T, Box<dyn Error>>;
-const USERNAME: &str = "fixture-proxy-user";
-const ACCEPTED_PROBE: &str = "numera_probe_accept_alpha_99";
-const REJECTED_PROBE: &str = "numera_probe_reject_beta_42";
 const PRINCIPAL: &str = "fixture-principal";
 const DESTINATION: &str = "auth-only.invalid";
 const LIMITATION: &str = "proxy_password_auth_unencrypted_leg";
 
-fn safe(text: &str) {
+struct TestCreds {
+    username: String,
+    accepted: String,
+    rejected: String,
+}
+
+impl TestCreds {
+    fn ephemeral() -> Self {
+        Self {
+            username: format!("u-{}", uuid::Uuid::new_v4().simple()),
+            accepted: format!("ok-{}", uuid::Uuid::new_v4().simple()),
+            rejected: format!("no-{}", uuid::Uuid::new_v4().simple()),
+        }
+    }
+}
+
+fn safe(text: &str, creds: &TestCreds) {
     assert!(
-        ![ACCEPTED_PROBE, REJECTED_PROBE, USERNAME]
-            .into_iter()
-            .any(|probe| text.contains(probe)),
+        ![
+            creds.accepted.as_str(),
+            creds.rejected.as_str(),
+            creds.username.as_str(),
+        ]
+        .into_iter()
+        .any(|probe| text.contains(probe)),
         "Fixture credentials appeared in diagnostic output."
     );
-    for probe in [ACCEPTED_PROBE, REJECTED_PROBE] {
+    for probe in [creds.accepted.as_str(), creds.rejected.as_str()] {
         assert!(
-            !text.contains(&STANDARD.encode(format!("{USERNAME}:{probe}"))),
+            !text.contains(&STANDARD.encode(format!("{}:{probe}", creds.username))),
             "Encoded fixture credentials appeared in diagnostic output."
         );
     }
 }
 
-fn safe_error<T>(result: Result<T, CoreError>, code: ErrorCode) -> TestResult {
+fn safe_error<T>(result: Result<T, CoreError>, code: ErrorCode, creds: &TestCreds) -> TestResult {
     let Err(error) = result else {
         return Err(io::Error::other("Expected a proxy policy error.").into());
     };
     assert_eq!(error.code, code);
-    safe(&error.message);
-    safe(&format!("{:?}", error.safe_details));
-    safe(&serde_json::to_string(&error)?);
+    safe(&error.message, creds);
+    safe(&format!("{:?}", error.safe_details), creds);
+    safe(&serde_json::to_string(&error)?, creds);
     Ok(())
 }
 
 fn credentials(
     session_id: &SessionId,
     secret_ref: &SecretRef,
+    creds: &TestCreds,
     password: &str,
 ) -> TestResult<Arc<MemoryCredentialStore>> {
-    let credential = ProtectedCredential::new(USERNAME, password)?;
-    safe(&format!("{credential:?}"));
+    let credential = ProtectedCredential::new(&creds.username, password)?;
+    safe(&format!("{credential:?}"), creds);
     let store = Arc::new(MemoryCredentialStore::new());
     store.insert(
         CredentialLease {
@@ -67,11 +85,16 @@ fn credentials(
         },
         credential,
     )?;
-    safe(&format!("{store:?}"));
+    safe(&format!("{store:?}"), creds);
     Ok(store)
 }
 
-async fn fixture_http(mut client: TcpStream, accepted: bool) -> io::Result<()> {
+async fn fixture_http(
+    mut client: TcpStream,
+    accepted: bool,
+    username: String,
+    expected_probe: String,
+) -> io::Result<()> {
     let mut bytes = Vec::new();
     while !bytes.ends_with(b"\r\n\r\n") {
         if bytes.len() == 4096 {
@@ -83,12 +106,7 @@ async fn fixture_http(mut client: TcpStream, accepted: bool) -> io::Result<()> {
     }
     let request = String::from_utf8(bytes).map_err(io::Error::other)?;
     assert!(request.starts_with(&format!("CONNECT {DESTINATION}:443 HTTP/1.1\r\n")));
-    let expected_probe = if accepted {
-        ACCEPTED_PROBE
-    } else {
-        REJECTED_PROBE
-    };
-    let encoded = STANDARD.encode(format!("{USERNAME}:{expected_probe}"));
+    let encoded = STANDARD.encode(format!("{username}:{expected_probe}"));
     assert!(
         request
             .lines()
@@ -107,7 +125,12 @@ async fn fixture_http(mut client: TcpStream, accepted: bool) -> io::Result<()> {
     client.write_all(response.as_bytes()).await
 }
 
-async fn fixture_socks(mut client: TcpStream, accepted: bool) -> io::Result<()> {
+async fn fixture_socks(
+    mut client: TcpStream,
+    accepted: bool,
+    expected_user: String,
+    expected_probe: String,
+) -> io::Result<()> {
     let mut greeting = [0; 3];
     client.read_exact(&mut greeting).await?;
     assert_eq!(greeting, [5, 1, 2]);
@@ -116,16 +139,11 @@ async fn fixture_socks(mut client: TcpStream, accepted: bool) -> io::Result<()> 
     let username = read_socks_field(&mut client).await?;
     let password = read_socks_field(&mut client).await?;
     assert!(
-        username == USERNAME.as_bytes(),
+        username == expected_user.as_bytes(),
         "SOCKS sent a different fixture username."
     );
-    let expected = if accepted {
-        ACCEPTED_PROBE
-    } else {
-        REJECTED_PROBE
-    };
     assert!(
-        password == expected.as_bytes(),
+        password == expected_probe.as_bytes(),
         "SOCKS sent a different fixture password."
     );
     client.write_all(&[1, u8::from(!accepted)]).await?;
@@ -146,7 +164,7 @@ async fn read_socks_field(client: &mut TcpStream) -> io::Result<Vec<u8>> {
     Ok(field)
 }
 
-async fn authenticated_proxy(scheme: ProxyScheme, accepted: bool) -> TestResult {
+async fn authenticated_proxy(scheme: ProxyScheme, accepted: bool, creds: &TestCreds) -> TestResult {
     let upstream = TcpListener::bind("127.0.0.1:0").await?;
     let address = upstream.local_addr()?;
     let session_id = SessionId::new_v4();
@@ -162,20 +180,23 @@ async fn authenticated_proxy(scheme: ProxyScheme, accepted: bool) -> TestResult 
     safe_error(
         validate_proxy_spec(&spec, UnencryptedAuthPolicy::Reject),
         ErrorCode::InvalidConfiguration,
+        creds,
     )?;
     let probe = if accepted {
-        ACCEPTED_PROBE
+        creds.accepted.as_str()
     } else {
-        REJECTED_PROBE
+        creds.rejected.as_str()
     };
-    let store = credentials(&session_id, &reference, probe)?;
+    let store = credentials(&session_id, &reference, creds, probe)?;
     safe_error(
         store.resolve("another-principal", &session_id, &reference),
         ErrorCode::AuthorizationDenied,
+        creds,
     )?;
     safe_error(
         store.resolve(PRINCIPAL, &SessionId::new_v4(), &reference),
         ErrorCode::AuthorizationDenied,
+        creds,
     )?;
     let relay = prepare_network(
         &spec,
@@ -186,13 +207,15 @@ async fn authenticated_proxy(scheme: ProxyScheme, accepted: bool) -> TestResult 
         None,
     )
     .await?;
+    let expected_user = creds.username.clone();
+    let expected_probe = probe.to_owned();
     let mut tasks = JoinSet::new();
     tasks.spawn(async move {
         let (client, _) = upstream.accept().await?;
         if scheme == ProxyScheme::Http {
-            fixture_http(client, accepted).await
+            fixture_http(client, accepted, expected_user, expected_probe).await
         } else {
-            fixture_socks(client, accepted).await
+            fixture_socks(client, accepted, expected_user, expected_probe).await
         }
     });
     let prepared = relay.prepared();
@@ -221,19 +244,20 @@ async fn authenticated_proxy(scheme: ProxyScheme, accepted: bool) -> TestResult 
         evidence_json,
     ];
     for diagnostic in diagnostics {
-        safe(&diagnostic);
+        safe(&diagnostic, creds);
         let mut rendered = Vec::new();
         write_diagnostic(
             &LogRecord::new(LogLevel::Debug, "proxy-fixture", diagnostic),
             &mut rendered,
         )?;
-        safe(&String::from_utf8(rendered)?);
+        safe(&String::from_utf8(rendered)?, creds);
     }
     relay.shutdown().await;
     store.revoke_session(&session_id);
     safe_error(
         store.resolve(PRINCIPAL, &session_id, &reference),
         ErrorCode::AuthenticationFailed,
+        creds,
     )?;
     Ok(())
 }
@@ -244,9 +268,10 @@ fn nonzero(port: u16) -> io::Result<NonZeroU16> {
 
 #[tokio::test]
 async fn credentials_never_reach_logs() -> TestResult {
+    let creds = TestCreds::ephemeral();
     for scheme in [ProxyScheme::Http, ProxyScheme::Socks5, ProxyScheme::Socks5h] {
-        authenticated_proxy(scheme, true).await?;
-        authenticated_proxy(scheme, false).await?;
+        authenticated_proxy(scheme, true, &creds).await?;
+        authenticated_proxy(scheme, false, &creds).await?;
     }
     Ok(())
 }

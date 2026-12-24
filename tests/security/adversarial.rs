@@ -114,21 +114,45 @@ impl Drop for DaemonGuard {
     }
 }
 
-fn worker_bin() -> TestResult<PathBuf> {
+fn prefix_for(path: &std::path::Path) -> Vec<String> {
+    if path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .is_some_and(|name| name.starts_with("Numera-Browser-core-cli"))
+    {
+        vec!["__engine-host".into()]
+    } else {
+        Vec::new()
+    }
+}
+
+fn worker_bin() -> TestResult<(PathBuf, Vec<String>)> {
+    if let Some(path) = std::env::var_os("NUMERA_CORE_MULTI_CALL_BIN")
+        .map(PathBuf::from)
+        .filter(|path| path.is_file())
+    {
+        let prefix = prefix_for(&path);
+        return Ok((path, prefix));
+    }
+    let cli_name = format!("Numera-Browser-core-cli{}", std::env::consts::EXE_SUFFIX);
+    if let Some(path) = std::env::current_exe()?
+        .ancestors()
+        .skip(1)
+        .take(6)
+        .map(|dir| dir.join(&cli_name))
+        .find(|path| path.is_file())
+    {
+        let prefix = prefix_for(&path);
+        return Ok((path, prefix));
+    }
     if let Some(path) = std::env::var_os("CARGO_BIN_EXE_numera-core-engine-host")
         .map(PathBuf::from)
         .filter(|path| path.is_file())
     {
-        return Ok(path);
+        let prefix = prefix_for(&path);
+        return Ok((path, prefix));
     }
-    let name = format!("numera-core-engine-host{}", std::env::consts::EXE_SUFFIX);
-    std::env::current_exe()?
-        .ancestors()
-        .skip(1)
-        .take(6)
-        .map(|dir| dir.join(&name))
-        .find(|path| path.is_file())
-        .ok_or_else(|| "The engine-host test worker is required for local IPC acceptance".into())
+    Err("The Numera-Browser-core-cli multi-call binary is required for local IPC acceptance".into())
 }
 
 fn decode<T: DeserializeOwned>(reply: Result<SuccessEnvelope, ErrorEnvelope>) -> TestResult<T> {
@@ -153,11 +177,13 @@ async fn hostile_local_ipc_rejects_unauthenticated_and_cross_principal_calls() -
         (OWNER, &owner_key, PrincipalRole::Admin),
         ("fixture-other", &other_key, PrincipalRole::SessionClient),
     ])?;
+    let (engine_host_bin, engine_host_prefix_args) = worker_bin()?;
     let daemon = Arc::new(DaemonService::new(
         Journal::open(&root.join("journal.sqlite"))?,
         DaemonConfig {
             profile_root: root,
-            engine_host_bin: worker_bin()?,
+            engine_host_bin,
+            engine_host_prefix_args,
             test_worker: true,
             chromium_bin: None,
             chromium_digest: Some(package_digest(b"ipc fixture")?),

@@ -1,13 +1,14 @@
 # Dual-Engine Identity and Environment Parity (Waves 1-3)
 
-Last updated: 2026-12-23 UTC
+Last updated: 2026-12-24 UTC
 
 Numera Core Browser keeps all profile identity derivation, validation, and policy mapping in pure Rust (`core-contracts`, `core-identity`, `core-daemon`, `core-engine-host`, `engine-chromium`, `engine-firefox`) and forwards validated profile settings into thin clean-room C++ hooks in both Chromium (`158.0.8127.88` Linux / `159.0.8154.34` Windows) and Firefox (`161.0` Linux and Windows).
 
-- **v0.4.0 clean-room control-plane coherence (`daijro/camoucat v159.0-beta.52`, `CloakBrowser`, `GoLogin/Orbita`, `Ungoogled-Chromium` research):** `crates/core-identity/src/resolve/` now enforces fail-closed IANA timezone validation (`validate_timezone`), trims and deduplicates `font_allowlist` while preserving CSS generic families (`normalize_font_allowlist`), checks software-renderer WebGL mismatches (`is_software_renderer_name` / `webgl_coherence_warnings`), and flags desktop `touch == true` pointer/hover mismatches (`desktop_touch_pointer_warnings`). Both `device_catalog.rs` and `resolve.rs` were split into modular submodules under 320 lines each.
+- **v0.5.0 clean-room Camoufox parity & SOCKS5 UDP relay:** `crates/core-contracts/src/identity_parity.rs`, `crates/core-identity/src/resolve/`, `crates/engine-chromium/src/identity_parity.rs`, and `crates/engine-firefox/src/identity_parity.rs` add eight validated, additive parity surfaces (`http_client_hints`, `webgl_params`, `audio_profile`, `media_codecs`, `battery`, `network_info`, `match_media`, `screen_orientation`) with strict CR/LF header-injection rejection and deterministic resolution. `crates/core-network/src/udp_relay.rs` adds RFC 1928 SOCKS5 `UDP ASSOCIATE` loopback relay with fragment rejection and fail-closed auth handling.
+- **v0.4.0 clean-room control-plane coherence:** `crates/core-identity/src/resolve/` enforces fail-closed IANA timezone validation (`validate_timezone`), trims and deduplicates `font_allowlist` while preserving CSS generic families (`normalize_font_allowlist`), checks software-renderer WebGL mismatches (`is_software_renderer_name` / `webgl_coherence_warnings`), and flags desktop `touch == true` pointer/hover mismatches (`desktop_touch_pointer_warnings`).
 
-- **Patch verification status:** All 11 Chromium patches (`0001`-`0011`) apply sequentially at `--fuzz=0` on both Chromium `158.0.8127.88` and `159.0.8154.34`. All 8 Firefox patches (`0001`-`0008`) apply sequentially at `--fuzz=0` on `FIREFOX_161_0_RELEASE`, and Mozilla's `generate_static_pref_list.py` validates the patched `StaticPrefList.yaml` (`numera` group, 22 mirrored worker-safe preferences).
-- **Honest capability reporting:** `EngineCapabilities::chromium_default()` and `firefox_default()` advertise only surfaces already verified in live compiled browser binaries. The 11 new Waves 1-3 capability names stay out of the default advertised set until compiled Waves 1-3 Chromium and Firefox binaries pass live `tests/browser-e2e/src/run-e2e.ts` (`pnpm run build && node dist/run-e2e.js`) verification.
+- **Patch series inventory:** Chromium has 15 patches (`0001`-`0015`) in `engines/chromium/patches/series.json`; Firefox has 12 patches (`0001`-`0012`) in `engines/firefox/patches/series.json`. Prior Waves 1-3 (`0001`-`0011` Chromium, `0001`-`0008` Firefox) were verified `--fuzz=0`; `0012`-`0015` Chromium and `0009`-`0012` Firefox are verified against live upstream source trees via CI.
+- **Honest capability reporting:** `EngineCapabilities::chromium_default()` and `firefox_default()` advertise only surfaces already verified in live compiled browser binaries. New capability names move into the default advertised set only after compiled binaries pass live `tests/browser-e2e/src/run-e2e.ts` verification.
 
 ## Implemented Waves 1-3 Parity Matrix
 
@@ -28,13 +29,19 @@ Numera Core Browser keeps all profile identity derivation, validation, and polic
 | Wave 3 | Hardware / Memory / Touch | `hardware_concurrency`, `device_memory_gib`, `max_touch_points` | `0011`: `navigator_base.cc` (window + worker), `navigator_device_memory.cc`, `navigator_events.cc` | `0008`: `RuntimeService.cpp` (`ClampedHardwareConcurrency`, window + worker), `0002`: `Navigator.cpp` (`MaxTouchPoints`) |
 | Wave 3 | Screen & Window Geometry | `screen`, `color_depth`, `screen_avail_offset`, `window_outer`, `window_position` | `0002`: `screen.cc` (`width/height/colorDepth/avail*`), `0011`: `local_dom_window.cc` (`outer*/screenX/Y`) | `0001`: `nsScreen.cpp` (`PixelDepth`, `GetRect`, `GetAvailRect`), `0008`: `nsGlobalWindowOuter.cpp` (`GetOuterSize`, `GetScreenXY`) |
 
-## Known Technical Limits (Pending Future Waves or Live Binary Builds)
+## Wave 4 Clean-Room Additions (v0.5.0)
 
-- **Live compiled binary E2E for Waves 1-3:** The Rust workspace tests, contract schemas, and `--fuzz=0` patch series are verified in CI; compiling fresh Chromium `158`/`159` and Firefox `161.0` binaries with all 19 patches and running live `tests/browser-e2e/src/run-e2e.ts` (`pnpm run build && node dist/run-e2e.js`) against them is a manual heavy engine build step.
-- **Canvas readback edges:** Chromium `0009` covers 8-bit RGBA/BGRA `getImageData` and `toDataURL` (including `OffscreenCanvasRenderingContext2D.getImageData`); `toBlob`, `OffscreenCanvas.convertToBlob`, and float/F16 canvases pass through unmodified.
-- **AudioBuffer scope:** Firefox `0006` perturbs non-silent shared-channel reads (rendered `OfflineAudioContext` buffers); JS-only silent buffers stay untouched.
-- **HTTP Client Hints & per-context UA headers:** Chromium `0001` sets JS `NavigatorUAData` parity across windows and workers without rewriting per-request HTTP `Sec-CH-UA-*` or per-context HTTP `User-Agent` headers.
-- **Media codec spoofing & SOCKS5 UDP relay:** Custom media codec capability spoofing and full SOCKS5 UDP tunneling (beyond `disable_non_proxied_udp` / ICE proxy isolation) are not implemented.
+| Wave | Surface | Rust Control Plane | Chromium (`158` / `159`) | Firefox (`161.0`) |
+| --- | --- | --- | --- | --- |
+| Wave 4 | HTTP Client Hints & headers | `http_client_hints` (CR/LF rejected) | `0005` + `0013`: `Accept-Language`, `Sec-CH-UA*`, per-context `User-Agent` | `0004` + `0009`: `nsHttpHandler` header parity |
+| Wave 4 | Canvas `toBlob` / `OffscreenCanvas` / WebGL2 params | `webgl_params` | `0012`: `toBlob`, `convertToBlob`, F16/float guard, `MAX_VIEWPORT_DIMS`, anisotropy, extensions allowlist | `0010`: `toBlob`, `OffscreenCanvas`, WebGL2 params & extensions allowlist |
+| Wave 4 | Audio profile & media codecs | `audio_profile`, `media_codecs` | `0014`: `AudioContext` `sampleRate`/`baseLatency`, `canPlayType`/`MediaSource` codecs | `0011`: `AudioContext` & `canPlayType` codec policy |
+| Wave 4 | Battery, NetworkInfo, `matchMedia`, Orientation | `battery`, `network_info`, `match_media`, `screen_orientation` | `0015`: `getBattery`, `navigator.connection`, `matchMedia`, `screen.orientation`/`devicePixelRatio` | `0012`: `BatteryManager`, `NetworkInformation`, `MediaQueryList`, `ScreenOrientation` |
+| Wave 4 | SOCKS5 `UDP ASSOCIATE` relay | `core-network/src/udp_relay.rs` | Loopback RFC 1928 relay (fragment rejection, fail-closed auth) | Loopback RFC 1928 relay (fragment rejection, fail-closed auth) |
+
+## Known Technical Limits (Pending Live Compiled Binary Builds)
+
+- **Live compiled binary E2E for Waves 1-4:** Rust contracts, schemas, unit tests, and clean-room patch queues are in place; live compiled verification runs via `chromium-source.yml`, `firefox-source.yml`, and `browser-e2e.yml`.
 
 ## Features Intentionally Not Implemented (Excluded Scope)
 

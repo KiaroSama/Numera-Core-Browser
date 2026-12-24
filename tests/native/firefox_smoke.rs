@@ -89,6 +89,7 @@ fn daemon(root: &Path, data: &Path, firefox: bool) -> TestResult<DaemonService> 
     let config = DaemonConfig {
         profile_root: root.to_path_buf(),
         engine_host_bin: root.join("unused-engine-host"),
+        engine_host_prefix_args: Vec::new(),
         test_worker: false,
         chromium_bin: None,
         chromium_digest: Some(digest("4")?),

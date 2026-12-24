@@ -161,6 +161,14 @@ pub fn resolve_identity(
                 || request.screen_avail_offset.is_some(),
         ),
         ("ua_client_hints", request.ua_client_hints.is_some()),
+        ("http_client_hints", request.http_client_hints.is_some()),
+        ("webgl_params", request.webgl_params.is_some()),
+        ("audio_profile", request.audio_profile.is_some()),
+        ("media_codecs", request.media_codecs.is_some()),
+        ("battery", request.battery.is_some()),
+        ("network_info", request.network_info.is_some()),
+        ("match_media", request.match_media.is_some()),
+        ("screen_orientation", request.screen_orientation.is_some()),
     ];
     for (field, present) in configured {
         if present {
@@ -202,6 +210,14 @@ pub fn resolve_identity(
         window_position: request.window_position,
         max_touch_points: request.max_touch_points,
         ua_client_hints: request.ua_client_hints.clone(),
+        http_client_hints: request.http_client_hints.clone(),
+        webgl_params: request.webgl_params.clone(),
+        audio_profile: request.audio_profile.clone(),
+        media_codecs: request.media_codecs.clone(),
+        battery: request.battery.clone(),
+        network_info: request.network_info.clone(),
+        match_media: request.match_media.clone(),
+        screen_orientation: request.screen_orientation.clone(),
     })
 }
 

@@ -97,6 +97,7 @@ impl Planner {
         let config = DaemonConfig {
             profile_root: root.clone(),
             engine_host_bin: root.join("unused-worker"),
+            engine_host_prefix_args: Vec::new(),
             test_worker: true,
             chromium_bin: None,
             chromium_digest: Some(PackageDigest::parse(format!("sha256:{}", "4".repeat(64)))?),

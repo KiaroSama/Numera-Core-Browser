@@ -7,10 +7,6 @@ license.workspace = true
 repository.workspace = true
 publish.workspace = true
 
-[[bin]]
-name = "numera-core-daemon"
-path = "src/main.rs"
-
 [dependencies]
 core-domain.workspace = true
 core-identity.workspace = true
@@ -31,9 +27,6 @@ hex.workspace = true
 tokio.workspace = true
 uuid.workspace = true
 zeroize.workspace = true
-
-[build-dependencies]
-embed-resource.workspace = true
 
 [dev-dependencies]
 core-client.workspace = true

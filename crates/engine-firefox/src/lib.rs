@@ -3,6 +3,7 @@
 
 pub mod automation;
 pub mod identity;
+mod identity_parity;
 pub mod launch;
 pub mod mobile;
 pub mod network;

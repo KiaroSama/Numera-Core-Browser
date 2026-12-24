@@ -5,7 +5,7 @@ name: Release Acceptance
     inputs:
       version:
         type: string
-        default: "0.4.0"
+        default: "0.5.0"
       metadata_version:
         type: string
         default: ""
@@ -72,7 +72,7 @@ jobs:
           RUSTUP_TOOLCHAIN: ${{ steps.rust.outputs.channel }}-${{ matrix.rust_host }}
         run: |
           if ((rustc -vV) -cnotcontains "host: ${{ matrix.rust_host }}") { throw "Unexpected Rust host toolchain." }
-          cargo build --release --locked -p core-cli --bin Numera-Browser-core-cli -p core-daemon --bin numera-core-daemon -p core-engine-host --bin numera-core-engine-host -p core-gui --bin numera-core-gui -p core-uninstaller --bin uninstall
+          cargo build --release --locked -p core-cli --bin Numera-Browser-core-cli -p core-gui --bin numera-core-gui -p core-uninstaller --bin uninstall
       - name: Package Windows binaries
         env:
           VERSION: ${{ steps.version.outputs.version }}
@@ -89,6 +89,11 @@ jobs:
         with:
           name: numera-core-windows-${{ matrix.arch }}
           path: dist/windows-${{ matrix.arch }}
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: numera-core-windows-uninstaller-${{ matrix.arch }}
+          path: target/release/uninstall.exe
           if-no-files-found: error
 
   build-linux:
@@ -132,7 +137,7 @@ jobs:
           RUSTUP_TOOLCHAIN: ${{ steps.rust.outputs.channel }}-${{ matrix.rust_host }}
         run: |
           rustc -vV | grep -Fx 'host: ${{ matrix.rust_host }}'
-          cargo build --release --locked -p core-cli --bin Numera-Browser-core-cli -p core-daemon --bin numera-core-daemon -p core-engine-host --bin numera-core-engine-host -p core-gui --bin numera-core-gui
+          cargo build --release --locked -p core-cli --bin Numera-Browser-core-cli -p core-gui --bin numera-core-gui
       - name: Resolve version and package Linux binaries
         env:
           INPUT_VERSION: ${{ inputs.version }}
@@ -242,8 +247,16 @@ jobs:
           path: incoming/windows-x64
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
+          name: numera-core-windows-uninstaller-x64
+          path: incoming/windows-x64-uninstaller
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
           name: numera-core-windows-arm64
           path: incoming/windows-arm64
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: numera-core-windows-uninstaller-arm64
+          path: incoming/windows-arm64-uninstaller
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: numera-core-linux-x86_64
@@ -326,7 +339,8 @@ jobs:
               $cliStandalone = "Numera-Browser-core-cli-$env:VERSION-windows-$arch.exe"
               $bin = Join-Path $scratch "bin-$arch"
               Expand-Archive -LiteralPath "incoming/windows-$arch/$portable" -DestinationPath $bin
-              foreach ($exe in @('Numera core Browser.exe', 'Numera-Browser-core-cli.exe', 'numera-core-daemon.exe', 'numera-core-engine-host.exe', 'uninstall.exe')) {
+              Copy-Item -LiteralPath "incoming/windows-$arch-uninstaller/uninstall.exe" -Destination (Join-Path $bin 'uninstall.exe')
+              foreach ($exe in @('Numera core Browser.exe', 'Numera-Browser-core-cli.exe', 'uninstall.exe')) {
                 Sign-Authenticode (Join-Path $bin $exe)
               }
               if ($arch -eq 'x64') {
@@ -425,8 +439,8 @@ jobs:
             }
             $nextVersion = $requested
           }
-          if ($env:VERSION -cne '0.1.0' -and $env:VERSION -cne '0.2.0' -and $env:VERSION -cne '0.3.0' -and $nextVersion -lt 3) {
-            throw "Release $env:VERSION requires monotonic TUF metadata version >= 3 (observed previous=$previousVersion)."
+          if ($env:VERSION -cne '0.1.0' -and $env:VERSION -cne '0.2.0' -and $env:VERSION -cne '0.3.0' -and $env:VERSION -cne '0.4.0' -and $nextVersion -lt 4) {
+            throw "Release $env:VERSION requires monotonic TUF metadata version >= 4 (observed previous=$previousVersion)."
           }
           Write-Host "Resolved monotonic TUF metadata version: $nextVersion (previous=$previousVersion)"
           "metadata_version=$nextVersion" >> $env:GITHUB_OUTPUT

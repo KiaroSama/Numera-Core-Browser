@@ -199,7 +199,7 @@ pub fn tool_definitions() -> Vec<ToolDefinition> {
         },
         ToolDefinition {
             name: "doctor",
-            description: "Inspect CLI health, host hints, device catalog, and engine presence offline.",
+            description: "Inspect CLI health, host hints, device catalog, v0.5.0 identity parity surfaces, and engine presence offline.",
             input_schema: json!({
                 "type": "object",
                 "properties": {
@@ -295,7 +295,7 @@ pub fn tool_definitions() -> Vec<ToolDefinition> {
         },
         ToolDefinition {
             name: "launch_plan",
-            description: "Compute a verified launch plan for a LaunchSnapshot (NCB-2 launch.plan).",
+            description: "Compute a verified launch plan for a LaunchSnapshot including v0.5.0 identity parity fields (http_client_hints, webgl_params, audio_profile, media_codecs, battery, network_info, match_media, screen_orientation).",
             input_schema: open_object_schema(
                 "NCB-2 LaunchSnapshot object.",
                 &[

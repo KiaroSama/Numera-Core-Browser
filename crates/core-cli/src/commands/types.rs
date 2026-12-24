@@ -65,7 +65,7 @@ pub const CLI_COMMANDS: &[&str] = &[
     name = BINARY_NAME,
     bin_name = BINARY_NAME,
     version,
-    about = "Numera Core Browser command line and stdio MCP server"
+    about = "Numera Core Browser multi-call CLI (__daemon, __engine-host internal, mcp 33 tools)"
 )]
 pub(crate) struct Cli {
     /// Write command results as JSON.
@@ -136,7 +136,7 @@ pub(crate) enum Command {
         #[arg(long)]
         extension: Option<PathBuf>,
     },
-    /// Run a stdio JSON-RPC 2.0 MCP server (2026-07-28 + 2025-11-25).
+    /// Run a stdio JSON-RPC 2.0 MCP server (2026-07-28 + 2025-11-25, 33 tools).
     Mcp {
         /// Name of the environment variable holding the daemon bearer credential.
         #[arg(long)]
@@ -263,7 +263,7 @@ pub(crate) enum Cache {
 
 #[derive(Debug, Subcommand)]
 pub(crate) enum Daemon {
-    /// Start the sibling numera-core-daemon executable in the background.
+    /// Start the multi-call daemon entrypoint (`__daemon`) in the background.
     Start {
         #[arg(long)]
         db: PathBuf,
@@ -274,7 +274,7 @@ pub(crate) enum Daemon {
     Status,
     /// Request daemon shutdown when supported by the protocol.
     Stop,
-    /// Run the sibling numera-core-daemon executable in the foreground.
+    /// Run the multi-call daemon entrypoint (`__daemon`) in the foreground.
     Run {
         #[arg(long, value_name = "ABSOLUTE_PATH")]
         data_root: PathBuf,

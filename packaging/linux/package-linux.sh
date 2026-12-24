@@ -4,7 +4,7 @@ set -euo pipefail
 repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd -P)
 bin_dir="$repo/bin"
 out_dir="$repo/build-work/linux-packaging"
-version=0.4.0
+version=0.5.0
 arch=x86_64
 while (( $# )); do
     if (( $# < 2 )); then printf 'Missing value for %s\n' "$1" >&2; exit 2; fi
@@ -26,7 +26,7 @@ case "$arch" in
     aarch64) deb_arch=arm64 ;;
     *) printf 'Expected --arch x86_64 or aarch64.\n' >&2; exit 2 ;;
 esac
-headless=(Numera-Browser-core-cli numera-core-daemon numera-core-engine-host)
+headless=(Numera-Browser-core-cli)
 gui_src="numera-core-gui"
 gui_dest="Numera core Browser"
 for binary in "${headless[@]}" "$gui_src"; do

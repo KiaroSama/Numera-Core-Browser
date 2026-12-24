@@ -61,7 +61,7 @@ foreach ($line in Get-Content -LiteralPath $checksums -Encoding utf8) {
 
 # Match the published release version and Windows architecture (x64 or arm64).
 # For Linux, replace $assets with the exact DEB and tarball filenames.
-$version = '0.4.0'
+$version = '0.5.0'
 $arch = 'x64'
 $zipName = "numera-core-$version-windows-$arch-portable.zip"
 $msiName = "numera-core-$version-windows-$arch.msi"
@@ -81,7 +81,7 @@ foreach ($name in $assets) {
 
 ## 2. Verify Windows Authenticode and timestamp
 
-For Windows x64 or Windows arm64, verify the five executables inside the signed ZIP and the MSI for the same architecture. In a disposable Windows VM, run the following from an elevated PowerShell 7 session with Windows SDK SignTool on `PATH`. Run section 1 in that session first. The block temporarily trusts only the already pinned certificate and removes the entry in `finally`. If cleanup fails, discard the VM. Do not install this certificate into the root store on a daily-use machine.
+For Windows x64 or Windows arm64, verify the two executables inside the signed portable ZIP plus the MSI (which also bundles signed `uninstall.exe`) for the same architecture. In a disposable Windows VM, run the following from an elevated PowerShell 7 session with Windows SDK SignTool on `PATH`. Run section 1 in that session first. The block temporarily trusts only the already pinned certificate and removes the entry in `finally`. If cleanup fails, discard the VM. Do not install this certificate into the root store on a daily-use machine.
 
 ```powershell
 if ($zipName -cnotin $assets -or $msiName -cnotin $assets) {
@@ -94,7 +94,7 @@ Expand-Archive -LiteralPath $zip -DestinationPath $expanded
 $signTool = (Get-Command signtool.exe -CommandType Application -ErrorAction Stop).Source
 $trustPath = "Cert:\LocalMachine\Root\$($cert.Thumbprint)"
 if (Test-Path -LiteralPath $trustPath) { throw 'Use a VM with no existing publisher trust entry.' }
-$exeNames = @('Numera core Browser.exe', 'Numera-Browser-core-cli.exe', 'numera-core-daemon.exe', 'numera-core-engine-host.exe', 'uninstall.exe')
+$exeNames = @('Numera core Browser.exe', 'Numera-Browser-core-cli.exe')
 $windowsFiles = @($exeNames | ForEach-Object { Join-Path $expanded $_ }) + @($msi)
 try {
     Import-Certificate -FilePath $certPath -CertStoreLocation 'Cert:\LocalMachine\Root' | Out-Null
@@ -146,7 +146,7 @@ Run this PowerShell 7 block from the trusted checkout root in a GitHub Actions j
 
 ```powershell
 $ErrorActionPreference = 'Stop'
-$tag = 'v0.4.0'
+$tag = 'v0.5.0'
 $bundleDir = Join-Path ([IO.Path]::GetTempPath()) ('numera-tuf-' + [Guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $bundleDir | Out-Null
 gh release download $tag --repo KiaroSama/Numera-Core-Browser --dir $bundleDir
@@ -158,4 +158,4 @@ if ($LASTEXITCODE -ne 0) { throw "TUF verification failed: $tag" }
 
 `tuf-verify` needs no private keys. It uses canonical JSON to check the Ed25519 signatures in the trust chain, checks expiration dates for `tuf-targets.json`, `tuf-snapshot.json`, and `tuf-timestamp.json`, and verifies each listed artifact's exact byte length and SHA-256 digest. Its in-memory tests exercise rejection of bad signatures, digest mismatches, and metadata below the trusted version floor. They do not compare this download with a previously verified release. Stop if any check fails.
 
-The release metadata started at version `1` for `v0.2.0`, moved to `2` for `v0.3.0`, and increments monotonically to version `3` for `v0.4.0`. Later releases must continue increasing the metadata versions monotonically.
+The release metadata started at version `1` for `v0.2.0`, moved to `2` for `v0.3.0`, moved to `3` for `v0.4.0`, and increments monotonically to version `4` for `v0.5.0`. Later releases must continue increasing the metadata versions monotonically.

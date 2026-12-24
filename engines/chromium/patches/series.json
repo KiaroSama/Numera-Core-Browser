@@ -55,7 +55,7 @@
       "regression_fixture": "tests/fixtures/identity/desktop-windows-coherent.json",
       "rebase_condition": "Rebase on every Chromium milestone update when RenderProcessHostImpl switch lists or platform BUILD.gn change.",
       "path": "engines/chromium/patches/0005-content-numera-switch-propagation.patch",
-      "sha256": "31a0bd1c66b4c767c30066d96325e2a5b8ccdbc6903d40a36d31dbdb7f9caef9"
+      "sha256": "e85f1efc671e577faf3e188b400806432c6564a43e85f508f74d71c4d2c09b54"
     },
     {
       "id": "blink-timezone-locale-override",
@@ -122,6 +122,50 @@
       "rebase_condition": "Rebase on every Chromium milestone update when NavigatorBase or LocalDOMWindow geometry accessors change.",
       "path": "engines/chromium/patches/0011-blink-navigator-hardware-window-parity.patch",
       "sha256": "4f3ccbc57d7b28293035aebb028bb309f91bff79426dd9175dc968b705749c3b"
+    },
+    {
+      "id": "blink-canvas-blob-webgl-params",
+      "rationale": "Guards F16/float canvas toBlob/convertToBlob readbacks and applies optional profile-scoped WebGL2 MAX_VIEWPORT_DIMS, MAX_TEXTURE_MAX_ANISOTROPY_EXT, shader precision, and extensions allowlist overrides via numera_identity.",
+      "upstream_version": "158.0.8127.88,159.0.8154.34",
+      "license": "BSD-3-Clause",
+      "affected_surface": "third_party/blink/renderer/core/html/canvas/html_canvas_element.cc,third_party/blink/renderer/core/offscreencanvas/offscreen_canvas.cc,third_party/blink/renderer/modules/webgl/webgl_rendering_context_base.cc",
+      "regression_fixture": "tests/fixtures/identity/desktop-windows-coherent.json",
+      "rebase_condition": "Rebase on every Chromium milestone update when Canvas blob or WebGL2 parameter accessors change.",
+      "path": "engines/chromium/patches/0012-blink-canvas-blob-webgl-params.patch",
+      "sha256": "ef4b74037a0898619f41e14a2e8f070f735c715f6adeb912372a40abf54664bf"
+    },
+    {
+      "id": "content-http-client-hints-headers",
+      "rationale": "Applies optional profile-scoped Accept-Language, Sec-CH-UA*, and User-Agent HTTP request header consistency with strict CR/LF and control-character rejection.",
+      "upstream_version": "158.0.8127.88,159.0.8154.34",
+      "license": "BSD-3-Clause",
+      "affected_surface": "content/browser/loader/navigation_url_loader_impl.cc",
+      "regression_fixture": "tests/fixtures/identity/desktop-windows-coherent.json",
+      "rebase_condition": "Rebase on every Chromium milestone update when NavigationURLLoaderImpl header composition changes.",
+      "path": "engines/chromium/patches/0013-content-http-client-hints-headers.patch",
+      "sha256": "0a6fcafa166d990beeb2b790ed1b7b69169f297e51920a2cead6b1843b2f176a"
+    },
+    {
+      "id": "blink-audio-profile-media-codecs",
+      "rationale": "Applies optional profile-scoped AudioContext sampleRate/baseLatency overrides and HTMLMediaElement.canPlayType / MediaSource.isTypeSupported codec allowlist filtering.",
+      "upstream_version": "158.0.8127.88,159.0.8154.34",
+      "license": "BSD-3-Clause",
+      "affected_surface": "third_party/blink/renderer/modules/webaudio/audio_context.cc,third_party/blink/renderer/core/html/media/html_media_element.cc,third_party/blink/renderer/modules/mediasource/media_source.cc",
+      "regression_fixture": "tests/fixtures/identity/desktop-windows-coherent.json",
+      "rebase_condition": "Rebase on every Chromium milestone update when AudioContext or media codec support queries change.",
+      "path": "engines/chromium/patches/0014-blink-audio-profile-media-codecs.patch",
+      "sha256": "45a026baa89b433f589618858082d7a5e6ff27a79a2af5d436af87c139a0f0ed"
+    },
+    {
+      "id": "blink-battery-connection-matchmedia-orientation",
+      "rationale": "Applies optional profile-scoped BatteryManager, NetworkInformation, CSS matchMedia preference, screen.orientation, and devicePixelRatio overrides via numera_identity.",
+      "upstream_version": "158.0.8127.88,159.0.8154.34",
+      "license": "BSD-3-Clause",
+      "affected_surface": "third_party/blink/renderer/modules/battery/battery_manager.cc,third_party/blink/renderer/modules/netinfo/network_information.cc,third_party/blink/renderer/core/css/media_query_evaluator.cc,third_party/blink/renderer/modules/screen_orientation/screen_orientation.cc",
+      "regression_fixture": "tests/fixtures/identity/desktop-windows-coherent.json",
+      "rebase_condition": "Rebase on every Chromium milestone update when BatteryManager, NetworkInformation, MediaQueryEvaluator, or ScreenOrientation change.",
+      "path": "engines/chromium/patches/0015-blink-battery-connection-matchmedia-orientation.patch",
+      "sha256": "cd3b5eb20737d51876524ab9250fd44b6c4686eb221e8489c70afc185ad22a5a"
     }
   ]
 }

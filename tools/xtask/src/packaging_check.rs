@@ -22,7 +22,21 @@ pub fn verify_packaging_and_theme_contracts(root: &Path) -> Result<Vec<String>, 
     require_text(
         root,
         "packaging/windows/numera-core.wxs",
-        &["Scope=\"perUser\"", "numera-core.ico", "uninstall.exe"],
+        &[
+            "Scope=\"perUser\"",
+            "MajorUpgrade",
+            "CoreCliFeature",
+            "GuiFeature",
+            "Numera-Browser-core-cli.exe",
+            "Numera core Browser.exe",
+            "numera-core.ico",
+            "uninstall.exe",
+        ],
+    )?;
+    forbid_text(
+        root,
+        "packaging/windows/numera-core.wxs",
+        &["numera-core-daemon.exe", "numera-core-engine-host.exe"],
     )?;
     require_text(
         root,
@@ -33,6 +47,11 @@ pub fn verify_packaging_and_theme_contracts(root: &Path) -> Result<Vec<String>, 
             "windows_x86_64",
             "windows_aarch64",
         ],
+    )?;
+    forbid_text(
+        root,
+        "packaging/windows/package-windows.ps1",
+        &["numera-core-daemon.exe", "numera-core-engine-host.exe"],
     )?;
     let desktop_path = "packaging/linux/numera-core.desktop";
     let desktop = read_text(root, desktop_path)?;
@@ -51,14 +70,19 @@ pub fn verify_packaging_and_theme_contracts(root: &Path) -> Result<Vec<String>, 
             "Numera-Browser-core-cli-linux-${arch}.tar.gz",
         ],
     )?;
+    forbid_text(
+        root,
+        "packaging/linux/package-linux.sh",
+        &["numera-core-daemon", "numera-core-engine-host"],
+    )?;
     require_text(root, "docs/media-and-extensions.md", &[])?;
 
     let theme_path = "contracts/ncb-2/theme-tokens-v1.json";
     let theme: Value = serde_json::from_str(&read_text(root, theme_path)?)
         .map_err(|err| format!("{theme_path}: {err}"))?;
     if theme["policy"]["website_appearance_isolated"].as_bool() != Some(true)
-        || theme["dark"]["focus-ring"].as_str() != Some("#B7ADFF")
-        || theme["light"]["focus-ring"].as_str() != Some("#5A48D6")
+        || theme["dark"]["focus-ring"].as_str() != Some("#b7adff")
+        || theme["light"]["focus-ring"].as_str() != Some("#5b4be0")
     {
         return Err(format!(
             "{theme_path} must preserve focus colors and website appearance isolation"
@@ -92,6 +116,16 @@ fn require_text(root: &Path, path: &str, required: &[&str]) -> Result<(), String
     Ok(())
 }
 
+fn forbid_text(root: &Path, path: &str, forbidden: &[&str]) -> Result<(), String> {
+    let text = read_text(root, path)?;
+    for value in forbidden {
+        if text.contains(value) {
+            return Err(format!("{path} must not contain removed entry {value}"));
+        }
+    }
+    Ok(())
+}
+
 fn verify_headless_cli(root: &Path) -> Result<(), String> {
     let path = "crates/core-cli/Cargo.toml";
     let manifest: toml::Table =
@@ -100,7 +134,9 @@ fn verify_headless_cli(root: &Path) -> Result<(), String> {
         "clap",
         "core-client",
         "core-contracts",
+        "core-daemon",
         "core-domain",
+        "core-engine-host",
         "core-identity",
         "hex",
         "jiff",

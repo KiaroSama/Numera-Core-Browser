@@ -1,9 +1,9 @@
-//! Responsive Ink-Violet shell combining sidebar rail, header bar, body, and status bar.
+//! Responsive shell combining sidebar rail, header with Sun/Moon toggle, view body, and status bar.
 
 pub mod cache_view;
 pub mod diagnostics_view;
 pub mod donate_view;
-pub mod profiles_view;
+pub mod runtime_view;
 pub mod sidebar;
 pub mod updates_view;
 
@@ -14,88 +14,71 @@ use iced::{
 
 use crate::{
     LauncherApp, LauncherMessage,
-    components::{badge_pill, dir_row, divider, muted_text, styled_button, tech_badge, ui_text},
-    state::{CORE_VERSION, FocusTarget, UiLocale, UiView, theme_mode_label, translate},
-    theme::{BadgeTone, ButtonVariant, page_style},
+    components::{badge_pill, divider, hrow, icon_button, muted_text, ui_text},
+    icons::{MOON_ICON_SVG, REFRESH_ICON_SVG, SUN_ICON_SVG},
+    state::{CORE_VERSION, FocusTarget, UiView},
+    theme::{BadgeTone, ResolvedChromeMode, page_style},
 };
 
 impl LauncherApp {
     pub fn view(&self) -> Element<'_, LauncherMessage> {
-        let locale = self.locale();
         let palette = self.palette();
+        let active_title = self.active_view().label();
 
-        let active_title = self.active_view().label(locale);
-        let theme_btn = styled_button(
+        // Dark mode shows Sun (click -> Light); Light mode shows Moon (click -> Dark).
+        let theme_icon = match palette.resolved_mode {
+            ResolvedChromeMode::Dark => SUN_ICON_SVG,
+            ResolvedChromeMode::Light => MOON_ICON_SVG,
+        };
+        let theme_btn = icon_button(
             palette,
-            locale,
-            theme_mode_label(locale, self.chrome_theme().mode),
+            theme_icon,
             self.message_for(FocusTarget::SwitchTheme),
-            ButtonVariant::Secondary,
             self.focused_target() == FocusTarget::SwitchTheme,
         );
-        let locale_btn = styled_button(
+        let refresh_btn = icon_button(
             palette,
-            locale,
-            match locale {
-                UiLocale::EnglishLtr => "\u{200f}\u{2067}فارسی\u{2069}",
-                UiLocale::PersianRtl => "English",
-            },
-            LauncherMessage::SetLocale(match locale {
-                UiLocale::EnglishLtr => UiLocale::PersianRtl,
-                UiLocale::PersianRtl => UiLocale::EnglishLtr,
-            }),
-            ButtonVariant::Ghost,
-            false,
-        );
-        let refresh_btn = styled_button(
-            palette,
-            locale,
-            translate(locale, "Refresh", "\u{200f}\u{2067}تازه‌سازی\u{2069}"),
+            REFRESH_ICON_SVG,
             LauncherMessage::RefreshFromDaemon,
-            ButtonVariant::Ghost,
             false,
         );
 
-        let header = dir_row(
-            locale,
+        let header = hrow(
             10.0,
             vec![
-                ui_text(locale, active_title).size(20).into(),
-                tech_badge(palette, format!("v{CORE_VERSION}"), BadgeTone::Accent),
+                ui_text(active_title).size(19).into(),
+                badge_pill(palette, format!("v{CORE_VERSION}"), BadgeTone::Accent),
                 space().width(Length::Fill).into(),
                 refresh_btn,
                 theme_btn,
-                locale_btn,
             ],
         );
 
         let active_body = match self.active_view() {
-            UiView::Profiles => self.profiles_view(),
+            UiView::Runtime => self.runtime_view(),
             UiView::Updates => self.updates_view(),
             UiView::Cache => self.cache_view(),
             UiView::Diagnostics => self.diagnostics_view(),
             UiView::Donate => self.donate_section(),
         };
 
-        let status_bar = dir_row(
-            locale,
+        let status_bar = hrow(
             10.0,
             vec![
-                muted_text(palette, locale, self.last_status())
+                muted_text(palette, self.last_status())
                     .width(Length::Fill)
                     .into(),
                 badge_pill(
                     palette,
-                    locale,
-                    self.focused_target().accessible_label(locale),
+                    self.focused_target().accessible_label(),
                     BadgeTone::Neutral,
                 ),
             ],
         );
 
         let main_column = Column::new()
-            .spacing(14)
-            .padding(20)
+            .spacing(16)
+            .padding(22)
             .width(Length::Fill)
             .height(Length::Fill)
             .push(header)
@@ -111,9 +94,7 @@ impl LauncherApp {
             .style(move |_| main_style)
             .into();
 
-        let sidebar = self.sidebar_view();
-        let shell = dir_row(locale, 0.0, vec![sidebar, main_pane]);
-
+        let shell = hrow(0.0, vec![self.sidebar_view(), main_pane]);
         container(shell)
             .width(Length::Fill)
             .height(Length::Fill)

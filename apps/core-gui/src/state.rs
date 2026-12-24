@@ -1,20 +1,14 @@
-//! UI navigation, locale, focus order, modular setup, cache state, and RTL helpers.
+//! English-only UI navigation, focus order, modular setup, and cache panel state.
 
 use core_contracts::{CacheCategory, CacheInspectionReport, CachePurgeReport, CoreError};
 use core_domain::{ChromeThemeMode, EngineFamily, ErrorCode, RetryHint, WebsiteAppearance};
 
 pub const CORE_VERSION: &str = env!("CARGO_PKG_VERSION");
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum UiLocale {
-    EnglishLtr,
-    PersianRtl,
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum UiView {
     #[default]
-    Profiles,
+    Runtime,
     Updates,
     Cache,
     Diagnostics,
@@ -23,30 +17,20 @@ pub enum UiView {
 
 impl UiView {
     pub const ALL: [Self; 5] = [
-        Self::Profiles,
+        Self::Runtime,
         Self::Updates,
         Self::Cache,
         Self::Diagnostics,
         Self::Donate,
     ];
 
-    pub fn label(&self, locale: UiLocale) -> &'static str {
+    pub const fn label(&self) -> &'static str {
         match self {
-            Self::Profiles => translate(locale, "Profiles", "\u{200f}\u{2067}پروفایل‌ها\u{2069}"),
-            Self::Updates => translate(locale, "Updates", "\u{200f}\u{2067}به‌روزرسانی‌ها\u{2069}"),
-            Self::Cache => translate(
-                locale,
-                "Storage & Cache",
-                "\u{200f}\u{2067}حافظه و کش\u{2069}",
-            ),
-            Self::Diagnostics => {
-                translate(locale, "Diagnostics", "\u{200f}\u{2067}عیب‌یابی\u{2069}")
-            }
-            Self::Donate => translate(
-                locale,
-                "Support & Donate",
-                "\u{200f}\u{2067}حمایت و دونیت\u{2069}",
-            ),
+            Self::Runtime => "Runtime",
+            Self::Updates => "Engines & Updates",
+            Self::Cache => "Storage & Cache",
+            Self::Diagnostics => "Diagnostics",
+            Self::Donate => "Support & Donate",
         }
     }
 }
@@ -73,41 +57,15 @@ impl FocusTarget {
         Self::ToggleDonate,
     ];
 
-    pub fn accessible_label(&self, locale: UiLocale) -> &'static str {
+    pub const fn accessible_label(&self) -> &'static str {
         match self {
-            Self::EnginePicker => translate(
-                locale,
-                "Switch engine",
-                "\u{200f}\u{2067}تغییر موتور مرورگر\u{2069}",
-            ),
-            Self::LaunchProfile => translate(
-                locale,
-                "Launch profile",
-                "\u{200f}\u{2067}اجرای پروفایل\u{2069}",
-            ),
-            Self::SwitchTheme => translate(
-                locale,
-                "Switch launcher theme",
-                "\u{200f}\u{2067}تغییر پوستهٔ برنامه\u{2069}",
-            ),
-            Self::CheckUpdates => translate(
-                locale,
-                "Check for updates",
-                "\u{200f}\u{2067}بررسی به‌روزرسانی\u{2069}",
-            ),
-            Self::InspectCache => {
-                translate(locale, "Scan cache", "\u{200f}\u{2067}اسکن کش\u{2069}")
-            }
-            Self::ExportDiagnostics => translate(
-                locale,
-                "Save diagnostics",
-                "\u{200f}\u{2067}ذخیرهٔ گزارش عیب‌یابی\u{2069}",
-            ),
-            Self::ToggleDonate => translate(
-                locale,
-                "Support & Donate",
-                "\u{200f}\u{2067}حمایت و دونیت\u{2069}",
-            ),
+            Self::EnginePicker => "Switch engine",
+            Self::LaunchProfile => "Launch browser engine",
+            Self::SwitchTheme => "Toggle light or dark theme",
+            Self::CheckUpdates => "Check for updates",
+            Self::InspectCache => "Scan cache",
+            Self::ExportDiagnostics => "Export diagnostics",
+            Self::ToggleDonate => "Support & Donate",
         }
     }
 }
@@ -123,53 +81,25 @@ pub enum InstallComponent {
 impl InstallComponent {
     pub const ALL: [Self; 4] = [Self::Cli, Self::Gui, Self::Chromium, Self::Firefox];
 
-    pub fn label(&self, locale: UiLocale) -> &'static str {
+    pub const fn label(&self) -> &'static str {
         match self {
-            Self::Cli => translate(
-                locale,
-                "CLI runtime",
-                "\u{200f}\u{2067}ابزار خط فرمان\u{2069}",
-            ),
-            Self::Gui => translate(locale, "Desktop GUI", "\u{200f}\u{2067}رابط دسکتاپ\u{2069}"),
-            Self::Chromium => translate(
-                locale,
-                "Chromium engine",
-                "\u{200f}\u{2067}موتور \u{2066}Chromium\u{2069}\u{2069}",
-            ),
-            Self::Firefox => translate(
-                locale,
-                "Firefox engine",
-                "\u{200f}\u{2067}موتور \u{2066}Firefox\u{2069}\u{2069}",
-            ),
+            Self::Cli => "CLI runtime",
+            Self::Gui => "Desktop GUI",
+            Self::Chromium => "Chromium engine",
+            Self::Firefox => "Firefox engine",
         }
     }
 
-    pub fn description(&self, locale: UiLocale) -> &'static str {
+    pub const fn description(&self) -> &'static str {
         match self {
-            Self::Cli => translate(
-                locale,
-                "Daemon, CLI commands, and local MCP server.",
-                "\u{200f}\u{2067}سرویس مرکزی، دستورات خط فرمان و سرور \u{2066}MCP\u{2069} محلی.\u{2069}",
-            ),
-            Self::Gui => translate(
-                locale,
-                "Native Ink-Violet launcher window.",
-                "\u{200f}\u{2067}پنجرهٔ بومی لانچر با پوستهٔ بنفش.\u{2069}",
-            ),
-            Self::Chromium => translate(
-                locale,
-                "Optional Chromium engine download.",
-                "\u{200f}\u{2067}دانلود اختیاری موتور \u{2066}Chromium\u{2069}.\u{2069}",
-            ),
-            Self::Firefox => translate(
-                locale,
-                "Optional Firefox engine download.",
-                "\u{200f}\u{2067}دانلود اختیاری موتور \u{2066}Firefox\u{2069}.\u{2069}",
-            ),
+            Self::Cli => "Daemon, multi-call CLI commands, and local MCP server.",
+            Self::Gui => "Native Orbita-style runtime console.",
+            Self::Chromium => "Optional Chromium engine download.",
+            Self::Firefox => "Optional Firefox engine download.",
         }
     }
 
-    /// Truthful rough download size estimate in bytes until a manifest is fetched.
+    /// Rough download size estimate in bytes until a verified manifest is fetched.
     pub const fn estimated_bytes(&self) -> u64 {
         const MIB: u64 = 1024 * 1024;
         match self {
@@ -201,7 +131,7 @@ impl Default for ModularSetupState {
 }
 
 impl ModularSetupState {
-    pub fn is_selected(&self, component: InstallComponent) -> bool {
+    pub const fn is_selected(&self, component: InstallComponent) -> bool {
         match component {
             InstallComponent::Cli => self.cli,
             InstallComponent::Gui => self.gui,
@@ -235,73 +165,36 @@ pub struct CachePanelState {
     pub status_message: String,
 }
 
-pub fn cache_category_label(locale: UiLocale, category: CacheCategory) -> &'static str {
+pub const fn cache_category_label(category: CacheCategory) -> &'static str {
     match category {
-        CacheCategory::StagedOldPackages => translate(
-            locale,
-            "Old Packages",
-            "\u{200f}\u{2067}بسته‌های قدیمی\u{2069}",
-        ),
-        CacheCategory::StaleDownloads => translate(
-            locale,
-            "Stale Downloads",
-            "\u{200f}\u{2067}دانلودهای مانده\u{2069}",
-        ),
-        CacheCategory::TempScratch => translate(
-            locale,
-            "Temp Scratch",
-            "\u{200f}\u{2067}فایل‌های موقت\u{2069}",
-        ),
-        CacheCategory::OldLogs => {
-            translate(locale, "Old Logs", "\u{200f}\u{2067}گزارش‌های قدیمی\u{2069}")
-        }
-        CacheCategory::OrphanedSnapshots => translate(
-            locale,
-            "Orphaned Snapshots",
-            "\u{200f}\u{2067}اسنپ‌شات‌های بی‌صاحب\u{2069}",
-        ),
+        CacheCategory::StagedOldPackages => "Old Versions",
+        CacheCategory::StaleDownloads => "Stale Downloads",
+        CacheCategory::TempScratch => "Temp",
+        CacheCategory::OldLogs => "Logs",
+        CacheCategory::OrphanedSnapshots => "Staged Updates",
     }
 }
 
-pub fn format_rtl_isolated(persian_label: &str, technical_value: &str) -> String {
-    format!("\u{200f}\u{2067}{persian_label} \u{2066}{technical_value}\u{2069}\u{2069}")
-}
-
-pub fn translate(locale: UiLocale, english: &'static str, persian: &'static str) -> &'static str {
-    match locale {
-        UiLocale::EnglishLtr => english,
-        UiLocale::PersianRtl => persian,
-    }
-}
-
-pub fn engine_label(engine: EngineFamily) -> &'static str {
+pub const fn engine_label(engine: EngineFamily) -> &'static str {
     match engine {
         EngineFamily::Chromium => "Chromium",
         EngineFamily::Firefox => "Firefox",
     }
 }
 
-pub fn theme_mode_label(locale: UiLocale, mode: ChromeThemeMode) -> &'static str {
+pub const fn theme_mode_label(mode: ChromeThemeMode) -> &'static str {
     match mode {
-        ChromeThemeMode::Dark => translate(locale, "Dark", "\u{200f}\u{2067}تاریک\u{2069}"),
-        ChromeThemeMode::Light => translate(locale, "Light", "\u{200f}\u{2067}روشن\u{2069}"),
-        ChromeThemeMode::System => translate(locale, "System", "\u{200f}\u{2067}سیستم\u{2069}"),
+        ChromeThemeMode::Dark => "Dark",
+        ChromeThemeMode::Light => "Light",
+        ChromeThemeMode::System => "System",
     }
 }
 
-pub fn appearance_label(locale: UiLocale, appearance: WebsiteAppearance) -> &'static str {
+pub const fn appearance_label(appearance: WebsiteAppearance) -> &'static str {
     match appearance {
-        WebsiteAppearance::Light => {
-            translate(locale, "Site: Light", "\u{200f}\u{2067}سایت: روشن\u{2069}")
-        }
-        WebsiteAppearance::Dark => {
-            translate(locale, "Site: Dark", "\u{200f}\u{2067}سایت: تاریک\u{2069}")
-        }
-        WebsiteAppearance::FollowProfileDefault => translate(
-            locale,
-            "Site: Profile default",
-            "\u{200f}\u{2067}سایت: پیش‌فرض پروفایل\u{2069}",
-        ),
+        WebsiteAppearance::Light => "Site: Light",
+        WebsiteAppearance::Dark => "Site: Dark",
+        WebsiteAppearance::FollowProfileDefault => "Site: Profile default",
     }
 }
 
@@ -310,8 +203,7 @@ pub fn truncate_commitment(commitment: &str) -> String {
     if trimmed.is_empty() {
         return "none".into();
     }
-    let count = trimmed.chars().count();
-    if count <= 12 {
+    if trimmed.chars().count() <= 12 {
         trimmed.to_owned()
     } else {
         let prefix: String = trimmed.chars().take(12).collect();

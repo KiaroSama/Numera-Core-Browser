@@ -12,14 +12,49 @@ diff --git a/modules/libpref/moz.build b/modules/libpref/moz.build
 diff --git a/modules/libpref/init/StaticPrefList.yaml b/modules/libpref/init/StaticPrefList.yaml
 --- a/modules/libpref/init/StaticPrefList.yaml
 +++ b/modules/libpref/init/StaticPrefList.yaml
-@@ -17874,6 +17874,120 @@
+@@ -17874,6 +17874,295 @@
    mirror: always
  
  #---------------------------------------------------------------------------
 +# Prefs starting with "numera."
 +#---------------------------------------------------------------------------
 +
++- name: numera.identity.audio.baseLatencyMs
++  type: DataMutexString
++  value: ""
++  mirror: always
++
++- name: numera.identity.audio.channelCount
++  type: RelaxedAtomicInt32
++  value: 0
++  mirror: always
++
++- name: numera.identity.audio.sampleRate
++  type: RelaxedAtomicInt32
++  value: 0
++  mirror: always
++
 +- name: numera.identity.audio.seed
++  type: DataMutexString
++  value: ""
++  mirror: always
++
++- name: numera.identity.battery.charging
++  type: RelaxedAtomicInt32
++  value: -1
++  mirror: always
++
++- name: numera.identity.battery.chargingTimeSecs
++  type: DataMutexString
++  value: ""
++  mirror: always
++
++- name: numera.identity.battery.dischargingTimeSecs
++  type: DataMutexString
++  value: ""
++  mirror: always
++
++- name: numera.identity.battery.level
 +  type: DataMutexString
 +  value: ""
 +  mirror: always
@@ -29,9 +64,59 @@ diff --git a/modules/libpref/init/StaticPrefList.yaml b/modules/libpref/init/Sta
 +  value: ""
 +  mirror: always
 +
++- name: numera.identity.codec.aac
++  type: RelaxedAtomicInt32
++  value: -1
++  mirror: always
++
++- name: numera.identity.codec.av1
++  type: RelaxedAtomicInt32
++  value: -1
++  mirror: always
++
++- name: numera.identity.codec.h264
++  type: RelaxedAtomicInt32
++  value: -1
++  mirror: always
++
++- name: numera.identity.codec.opus
++  type: RelaxedAtomicInt32
++  value: -1
++  mirror: always
++
++- name: numera.identity.codec.vp9
++  type: RelaxedAtomicInt32
++  value: -1
++  mirror: always
++
 +- name: numera.identity.hardwareConcurrency
 +  type: RelaxedAtomicInt32
 +  value: 0
++  mirror: always
++
++- name: numera.identity.http.acceptLanguage
++  type: DataMutexString
++  value: ""
++  mirror: always
++
++- name: numera.identity.http.secChUa
++  type: DataMutexString
++  value: ""
++  mirror: always
++
++- name: numera.identity.http.secChUaFullVersionList
++  type: DataMutexString
++  value: ""
++  mirror: always
++
++- name: numera.identity.http.secChUaMobile
++  type: RelaxedAtomicInt32
++  value: -1
++  mirror: always
++
++- name: numera.identity.http.secChUaPlatform
++  type: DataMutexString
++  value: ""
 +  mirror: always
 +
 +- name: numera.identity.locale
@@ -44,9 +129,59 @@ diff --git a/modules/libpref/init/StaticPrefList.yaml b/modules/libpref/init/Sta
 +  value: -1
 +  mirror: always
 +
++- name: numera.identity.media.colorGamut
++  type: DataMutexString
++  value: ""
++  mirror: always
++
++- name: numera.identity.media.colorScheme
++  type: DataMutexString
++  value: ""
++  mirror: always
++
++- name: numera.identity.media.dynamicRange
++  type: DataMutexString
++  value: ""
++  mirror: always
++
++- name: numera.identity.media.hover
++  type: DataMutexString
++  value: ""
++  mirror: always
++
++- name: numera.identity.media.pointer
++  type: DataMutexString
++  value: ""
++  mirror: always
++
++- name: numera.identity.media.reducedMotion
++  type: DataMutexString
++  value: ""
++  mirror: always
++
 +- name: numera.identity.mediaDevices.mode
 +  type: DataMutexString
 +  value: ""
++  mirror: always
++
++- name: numera.identity.network.downlinkMbps
++  type: DataMutexString
++  value: ""
++  mirror: always
++
++- name: numera.identity.network.effectiveType
++  type: DataMutexString
++  value: ""
++  mirror: always
++
++- name: numera.identity.network.rttMs
++  type: RelaxedAtomicInt32
++  value: -1
++  mirror: always
++
++- name: numera.identity.network.saveData
++  type: RelaxedAtomicInt32
++  value: -1
 +  mirror: always
 +
 +- name: numera.identity.screen.availHeight
@@ -74,9 +209,24 @@ diff --git a/modules/libpref/init/StaticPrefList.yaml b/modules/libpref/init/Sta
 +  value: 0
 +  mirror: always
 +
++- name: numera.identity.screen.dpr
++  type: DataMutexString
++  value: ""
++  mirror: always
++
 +- name: numera.identity.screen.height
 +  type: RelaxedAtomicInt32
 +  value: 0
++  mirror: always
++
++- name: numera.identity.screen.orientationAngle
++  type: RelaxedAtomicInt32
++  value: -1
++  mirror: always
++
++- name: numera.identity.screen.orientationType
++  type: DataMutexString
++  value: ""
 +  mirror: always
 +
 +- name: numera.identity.screen.width
@@ -94,7 +244,27 @@ diff --git a/modules/libpref/init/StaticPrefList.yaml b/modules/libpref/init/Sta
 +  value: ""
 +  mirror: always
 +
++- name: numera.identity.webgl.extensionsAllowlist
++  type: DataMutexString
++  value: ""
++  mirror: always
++
++- name: numera.identity.webgl.maxAnisotropy
++  type: DataMutexString
++  value: ""
++  mirror: always
++
 +- name: numera.identity.webgl.maxTextureSize
++  type: RelaxedAtomicInt32
++  value: 0
++  mirror: always
++
++- name: numera.identity.webgl.maxViewportHeight
++  type: RelaxedAtomicInt32
++  value: 0
++  mirror: always
++
++- name: numera.identity.webgl.maxViewportWidth
 +  type: RelaxedAtomicInt32
 +  value: 0
 +  mirror: always
@@ -102,6 +272,11 @@ diff --git a/modules/libpref/init/StaticPrefList.yaml b/modules/libpref/init/Sta
 +- name: numera.identity.webgl.renderer
 +  type: DataMutexString
 +  value: ""
++  mirror: always
++
++- name: numera.identity.webgl.shaderPrecisionHighFloat
++  type: RelaxedAtomicInt32
++  value: 0
 +  mirror: always
 +
 +- name: numera.identity.webgl.vendor

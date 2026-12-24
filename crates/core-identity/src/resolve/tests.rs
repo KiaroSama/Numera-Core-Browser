@@ -1,6 +1,8 @@
 use core_contracts::{
-    CoreError, GeolocationRequest, IdentityRequest, ScreenPositionRequest, ScreenRequest,
-    UserAgentClientHintsRequest,
+    AudioProfileRequest, BatteryRequest, CoreError, GeolocationRequest, HttpClientHintsRequest,
+    IdentityRequest, MatchMediaRequest, MediaCodecsRequest, NetworkInfoRequest,
+    ScreenOrientationRequest, ScreenPositionRequest, ScreenRequest, UserAgentClientHintsRequest,
+    WebGlParamsRequest,
 };
 use core_domain::{HostPlatform, IdentitySeed};
 
@@ -46,6 +48,14 @@ fn request(seed: u8) -> IdentityRequest {
         device_memory_gib: None,
         max_touch_points: None,
         ua_client_hints: None,
+        http_client_hints: None,
+        webgl_params: None,
+        audio_profile: None,
+        media_codecs: None,
+        battery: None,
+        network_info: None,
+        match_media: None,
+        screen_orientation: None,
     }
 }
 
@@ -103,6 +113,14 @@ fn unset_wave_fields_add_no_json_keys() -> Result<(), Box<dyn std::error::Error>
         "window_position",
         "max_touch_points",
         "ua_client_hints",
+        "http_client_hints",
+        "webgl_params",
+        "audio_profile",
+        "media_codecs",
+        "battery",
+        "network_info",
+        "match_media",
+        "screen_orientation",
     ] {
         assert!(!object.contains_key(key), "{key} leaked");
     }
@@ -262,4 +280,97 @@ fn coherence_warnings_flag_software_webgl_and_touch_conflicts() {
     assert_eq!(webgl_coherence_warnings(&r, &sw_host).len(), 2);
     assert_eq!(desktop_touch_pointer_warnings(&r).len(), 1);
     assert_eq!(identity_coherence_warnings(&r, &sw_host).len(), 3);
+}
+
+#[test]
+fn v050_parity_fields_resolve_and_reject_invalid() -> Result<(), CoreError> {
+    let mut r = request(9);
+    r.http_client_hints = Some(HttpClientHintsRequest {
+        accept_language: Some("en-US,en;q=0.9".into()),
+        sec_ch_ua: Some("\"Chromium\";v=\"158\"".into()),
+        sec_ch_ua_mobile: Some(false),
+        sec_ch_ua_platform: Some("\"Windows\"".into()),
+        sec_ch_ua_full_version_list: None,
+    });
+    r.webgl_params = Some(WebGlParamsRequest {
+        max_viewport_dims: Some([16384, 16384]),
+        max_anisotropy: Some(16.0),
+        shader_precision_high_float: Some(23),
+        extensions_allowlist: Some(vec!["OES_texture_float".into()]),
+    });
+    r.audio_profile = Some(AudioProfileRequest {
+        sample_rate: Some(48_000),
+        channel_count: Some(2),
+        base_latency_ms: Some(10.0),
+    });
+    r.media_codecs = Some(MediaCodecsRequest {
+        h264: Some(true),
+        vp9: Some(true),
+        av1: Some(false),
+        aac: Some(true),
+        opus: Some(true),
+    });
+    r.battery = Some(BatteryRequest {
+        charging: Some(true),
+        charging_time_secs: Some(0.0),
+        discharging_time_secs: Some(3600.0),
+        level: Some(0.9),
+    });
+    r.network_info = Some(NetworkInfoRequest {
+        effective_type: Some("4g".into()),
+        downlink_mbps: Some(25.0),
+        rtt_ms: Some(40),
+        save_data: Some(false),
+    });
+    r.match_media = Some(MatchMediaRequest {
+        color_scheme: Some("dark".into()),
+        pointer: Some("fine".into()),
+        hover: Some("hover".into()),
+        color_gamut: Some("srgb".into()),
+        dynamic_range: Some("standard".into()),
+        reduced_motion: Some("no-preference".into()),
+    });
+    r.screen_orientation = Some(ScreenOrientationRequest {
+        orientation_type: Some("landscape-primary".into()),
+        angle: Some(0),
+        device_pixel_ratio: Some(2.0),
+    });
+    let resolved = resolve(&r)?;
+    assert_eq!(resolved, resolve(&r)?);
+    assert!(resolved.provenance.contains_key("http_client_hints"));
+    assert!(resolved.provenance.contains_key("screen_orientation"));
+
+    let mut bad = r.clone();
+    bad.http_client_hints = Some(HttpClientHintsRequest {
+        accept_language: Some("en-US\r\nX-Evil: 1".into()),
+        ..Default::default()
+    });
+    assert!(resolve(&bad).is_err());
+
+    let mut bad_net = r.clone();
+    bad_net.network_info = Some(NetworkInfoRequest {
+        effective_type: Some("5g".into()),
+        ..Default::default()
+    });
+    assert!(resolve(&bad_net).is_err());
+
+    let mut bad_bat = r.clone();
+    bad_bat.battery = Some(BatteryRequest {
+        level: Some(1.5),
+        ..Default::default()
+    });
+    assert!(resolve(&bad_bat).is_err());
+
+    let mut conflict = r;
+    conflict.screen_orientation = Some(ScreenOrientationRequest {
+        orientation_type: Some("landscape-primary".into()),
+        angle: Some(90),
+        device_pixel_ratio: Some(1.0),
+    });
+    assert!(
+        identity_coherence_warnings(&conflict, &HostFacts::for_current_host())
+            .iter()
+            .any(|w| w.contains("screen_orientation"))
+    );
+    Ok(())
 }

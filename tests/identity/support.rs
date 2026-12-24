@@ -45,11 +45,13 @@ impl Harness {
     pub(crate) fn start() -> TestResult<Self> {
         let temp = tempfile::tempdir()?;
         let root = fs::canonicalize(temp.path())?;
+        let (engine_host_bin, engine_host_prefix_args) = worker_bin()?;
         let daemon = Arc::new(DaemonService::new(
             Journal::open(&root.join("journal.sqlite"))?,
             DaemonConfig {
                 profile_root: root.clone(),
-                engine_host_bin: worker_bin()?,
+                engine_host_bin,
+                engine_host_prefix_args,
                 test_worker: true,
                 chromium_bin: None,
                 chromium_digest: Some(PackageDigest::parse(format!("sha256:{}", "4".repeat(64)))?),
@@ -161,26 +163,49 @@ impl Drop for Harness {
     }
 }
 
-fn worker_bin() -> TestResult<PathBuf> {
+fn prefix_for(path: &Path) -> Vec<String> {
+    if path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .is_some_and(|name| name.starts_with("Numera-Browser-core-cli"))
+    {
+        vec!["__engine-host".into()]
+    } else {
+        Vec::new()
+    }
+}
+
+fn worker_bin() -> TestResult<(PathBuf, Vec<String>)> {
+    if let Some(path) = std::env::var_os("NUMERA_CORE_MULTI_CALL_BIN")
+        .map(PathBuf::from)
+        .filter(|path| path.is_file())
+    {
+        let prefix = prefix_for(&path);
+        return Ok((path, prefix));
+    }
+    let exe = std::env::current_exe()?;
+    let cli_name = format!("Numera-Browser-core-cli{}", std::env::consts::EXE_SUFFIX);
+    if let Some(path) = exe
+        .ancestors()
+        .skip(1)
+        .take(6)
+        .map(|dir| dir.join(&cli_name))
+        .find(|path| path.is_file())
+    {
+        let prefix = prefix_for(&path);
+        return Ok((path, prefix));
+    }
     if let Some(path) = std::env::var_os("CARGO_BIN_EXE_numera-core-engine-host")
         .map(PathBuf::from)
         .filter(|path| path.is_file())
     {
-        return Ok(path);
+        let prefix = prefix_for(&path);
+        return Ok((path, prefix));
     }
-    let exe = std::env::current_exe()?;
-    let name = format!("numera-core-engine-host{}", std::env::consts::EXE_SUFFIX);
-    exe.ancestors()
-        .skip(1)
-        .take(6)
-        .map(|dir| dir.join(&name))
-        .find(|path| path.is_file())
-        .ok_or_else(|| {
-            io::Error::other(
-                "Build numera-core-engine-host before running identity acceptance tests.",
-            )
-            .into()
-        })
+    Err(
+        io::Error::other("Build Numera-Browser-core-cli before running identity acceptance tests.")
+            .into(),
+    )
 }
 
 fn endpoint(root: &Path) -> LocalEndpoint {

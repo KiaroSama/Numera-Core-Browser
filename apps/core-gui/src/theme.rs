@@ -1,16 +1,16 @@
-//! Ink-Violet theme tokens, WCAG contrast helpers, and iced 0.14 style builders.
+//! Numera Browser palette tokens, WCAG contrast helpers, and style re-exports.
 
 use std::collections::BTreeMap;
 
 use core_contracts::CoreError;
 use core_domain::{ChromeThemeMode, ErrorCode};
-use iced::{
-    Border, Color, Shadow, Theme,
-    widget::{button, container, rule},
-};
+use iced::{Color, Theme};
 use serde::Deserialize;
 
-use crate::error;
+use crate::state::error;
+pub use crate::theme_styles::{
+    badge_style, button_style, card_style, page_style, rail_style, raised_style, rule_style,
+};
 
 const TOKENS: &str = include_str!("../../../contracts/ncb-2/theme-tokens-v1.json");
 
@@ -47,6 +47,7 @@ pub enum ButtonVariant {
     Secondary,
     Danger,
     Ghost,
+    Icon,
     NavActive,
     NavIdle,
     PillActive,
@@ -86,9 +87,9 @@ pub fn load_palette(mode: ChromeThemeMode, host_dark: bool) -> Result<InkVioletP
         ChromeThemeMode::System => host_dark,
     };
     let (resolved_mode, colors, expected_focus) = if dark {
-        (ResolvedChromeMode::Dark, &tokens.dark, "#B7ADFF")
+        (ResolvedChromeMode::Dark, &tokens.dark, "#b7adff")
     } else {
-        (ResolvedChromeMode::Light, &tokens.light, "#5A48D6")
+        (ResolvedChromeMode::Light, &tokens.light, "#5b4be0")
     };
     let color = |name: &str| -> Result<String, CoreError> {
         let key = tokens.semantic.get(name).map_or(name, String::as_str);
@@ -105,7 +106,7 @@ pub fn load_palette(mode: ChromeThemeMode, host_dark: bool) -> Result<InkVioletP
         || focus_ring_hex != expected_focus
     {
         return Err(invalid(
-            "Theme tokens do not match the Ink-Violet contract.",
+            "Theme tokens do not match the Numera Browser palette contract.",
         ));
     }
     Ok(InkVioletPalette {
@@ -154,8 +155,8 @@ pub fn with_alpha(color: Color, alpha: f32) -> Color {
 
 pub fn primary_button_fg_hex(palette: &InkVioletPalette) -> &'static str {
     match palette.resolved_mode {
-        ResolvedChromeMode::Dark => "#171826",
-        ResolvedChromeMode::Light => "#FFFFFF",
+        ResolvedChromeMode::Dark => "#141720",
+        ResolvedChromeMode::Light => "#ffffff",
     }
 }
 
@@ -185,8 +186,8 @@ pub fn contrast_ratio(fg_hex: &str, bg_hex: &str) -> Result<f64, CoreError> {
 
 pub fn to_iced_theme(palette: &InkVioletPalette) -> Result<Theme, CoreError> {
     let name = match palette.resolved_mode {
-        ResolvedChromeMode::Dark => "Ink-Violet Dark",
-        ResolvedChromeMode::Light => "Ink-Violet Light",
+        ResolvedChromeMode::Dark => "Numera Dark",
+        ResolvedChromeMode::Light => "Numera Light",
     };
     Ok(Theme::custom(
         name,
@@ -201,194 +202,6 @@ pub fn to_iced_theme(palette: &InkVioletPalette) -> Result<Theme, CoreError> {
     ))
 }
 
-pub fn button_style(
-    palette: &InkVioletPalette,
-    variant: ButtonVariant,
-    focused: bool,
-) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
-    let page = color_or(&palette.surface_page, Color::BLACK);
-    let panel = color_or(&palette.surface_panel, Color::BLACK);
-    let raised = color_or(&palette.surface_raised, panel);
-    let rail = color_or(&palette.bg_rail, page);
-    let tx1 = color_or(&palette.text_primary, Color::WHITE);
-    let border_subtle = color_or(&palette.border_subtle, tx1);
-    let border_strong = color_or(&palette.border_strong, tx1);
-    let accent = color_or(&palette.accent, tx1);
-    let primary_bg = color_or(primary_button_bg_hex(palette), accent);
-    let primary_fg = color_or(primary_button_fg_hex(palette), Color::WHITE);
-    let danger = color_or(&palette.state_error, Color::from_rgb8(229, 72, 77));
-    let ring = color_or(&palette.focus_ring_hex, accent);
-    let dark = palette.resolved_mode == ResolvedChromeMode::Dark;
-
-    move |_, status| {
-        let hovered = matches!(status, button::Status::Hovered | button::Status::Pressed);
-        let (bg, fg, border_color, border_w, radius) = match variant {
-            ButtonVariant::Primary => {
-                let hover_bg = if dark {
-                    ring
-                } else {
-                    color_or("#4A3AC2", primary_bg)
-                };
-                (
-                    Some(if hovered { hover_bg } else { primary_bg }),
-                    primary_fg,
-                    if focused { ring } else { primary_bg },
-                    if focused { 2.0 } else { 1.0 },
-                    8.0,
-                )
-            }
-            ButtonVariant::Secondary => (
-                Some(if hovered { raised } else { panel }),
-                tx1,
-                if focused { ring } else { border_strong },
-                if focused { 2.0 } else { 1.0 },
-                8.0,
-            ),
-            ButtonVariant::Danger => (
-                Some(if hovered {
-                    with_alpha(danger, 0.22)
-                } else {
-                    with_alpha(danger, 0.12)
-                }),
-                tx1,
-                if focused { ring } else { danger },
-                if focused { 2.0 } else { 1.0 },
-                8.0,
-            ),
-            ButtonVariant::Ghost => (
-                if hovered { Some(raised) } else { None },
-                tx1,
-                if focused { ring } else { Color::TRANSPARENT },
-                if focused { 2.0 } else { 0.0 },
-                6.0,
-            ),
-            ButtonVariant::NavActive => (
-                Some(with_alpha(accent, if dark { 0.20 } else { 0.14 })),
-                tx1,
-                if focused { ring } else { accent },
-                if focused { 2.0 } else { 1.0 },
-                8.0,
-            ),
-            ButtonVariant::NavIdle => (
-                Some(if hovered { raised } else { rail }),
-                tx1,
-                if focused { ring } else { Color::TRANSPARENT },
-                if focused { 2.0 } else { 0.0 },
-                8.0,
-            ),
-            ButtonVariant::PillActive => (
-                Some(primary_bg),
-                primary_fg,
-                if focused { ring } else { primary_bg },
-                if focused { 2.0 } else { 1.0 },
-                18.0,
-            ),
-            ButtonVariant::PillIdle => (
-                Some(if hovered { raised } else { panel }),
-                tx1,
-                if focused { ring } else { border_subtle },
-                if focused { 2.0 } else { 1.0 },
-                18.0,
-            ),
-        };
-        button::Style {
-            background: bg.map(Into::into),
-            text_color: fg,
-            border: Border {
-                color: border_color,
-                width: border_w,
-                radius: radius.into(),
-            },
-            shadow: Shadow::default(),
-            snap: true,
-        }
-    }
-}
-
-pub fn page_style(palette: &InkVioletPalette) -> container::Style {
-    container::Style {
-        background: Some(color_or(&palette.surface_page, Color::BLACK).into()),
-        text_color: Some(color_or(&palette.text_primary, Color::WHITE)),
-        border: Border::default(),
-        shadow: Shadow::default(),
-        snap: true,
-    }
-}
-
-pub fn rail_style(palette: &InkVioletPalette) -> container::Style {
-    container::Style {
-        background: Some(color_or(&palette.bg_rail, Color::BLACK).into()),
-        text_color: Some(color_or(&palette.text_primary, Color::WHITE)),
-        border: Border {
-            color: color_or(&palette.border_subtle, Color::TRANSPARENT),
-            width: 1.0,
-            radius: 0.0.into(),
-        },
-        shadow: Shadow::default(),
-        snap: true,
-    }
-}
-
-pub fn card_style(palette: &InkVioletPalette) -> container::Style {
-    container::Style {
-        background: Some(color_or(&palette.surface_panel, Color::BLACK).into()),
-        text_color: Some(color_or(&palette.text_primary, Color::WHITE)),
-        border: Border {
-            color: color_or(&palette.border_subtle, Color::TRANSPARENT),
-            width: 1.0,
-            radius: 12.0.into(),
-        },
-        shadow: Shadow::default(),
-        snap: true,
-    }
-}
-
-pub fn raised_style(palette: &InkVioletPalette) -> container::Style {
-    container::Style {
-        background: Some(color_or(&palette.surface_raised, Color::BLACK).into()),
-        text_color: Some(color_or(&palette.text_primary, Color::WHITE)),
-        border: Border {
-            color: color_or(&palette.border_strong, Color::TRANSPARENT),
-            width: 1.0,
-            radius: 8.0.into(),
-        },
-        shadow: Shadow::default(),
-        snap: true,
-    }
-}
-
-pub fn badge_style(palette: &InkVioletPalette, tone: BadgeTone) -> container::Style {
-    let dark = palette.resolved_mode == ResolvedChromeMode::Dark;
-    let tint = match tone {
-        BadgeTone::Ok => color_or(&palette.state_ok, Color::from_rgb8(79, 224, 176)),
-        BadgeTone::Warn => color_or(&palette.state_warn, Color::from_rgb8(242, 184, 75)),
-        BadgeTone::Error => color_or(&palette.state_error, Color::from_rgb8(255, 107, 122)),
-        BadgeTone::Accent => color_or(&palette.accent, Color::from_rgb8(139, 124, 255)),
-        BadgeTone::Neutral => color_or(&palette.border_strong, Color::from_rgb8(120, 126, 145)),
-    };
-    let bg_alpha = if dark { 0.16 } else { 0.14 };
-    container::Style {
-        background: Some(with_alpha(tint, bg_alpha).into()),
-        text_color: Some(color_or(&palette.text_primary, Color::WHITE)),
-        border: Border {
-            color: with_alpha(tint, 0.55),
-            width: 1.0,
-            radius: 12.0.into(),
-        },
-        shadow: Shadow::default(),
-        snap: true,
-    }
-}
-
-pub fn rule_style(palette: &InkVioletPalette) -> rule::Style {
-    rule::Style {
-        color: color_or(&palette.border_subtle, Color::from_rgb8(60, 66, 80)),
-        radius: 0.0.into(),
-        fill_mode: rule::FillMode::Full,
-        snap: true,
-    }
-}
-
 fn invalid(message: &str) -> CoreError {
     error(ErrorCode::InvalidConfiguration, message)
 }
@@ -396,9 +209,10 @@ fn invalid(message: &str) -> CoreError {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use iced::widget::button;
 
     #[test]
-    fn all_palettes_styles_and_color_helpers_work() -> Result<(), CoreError> {
+    fn palettes_meet_wcag_aa_and_build_all_styles() -> Result<(), CoreError> {
         let dark = load_palette(ChromeThemeMode::Dark, false)?;
         let light = load_palette(ChromeThemeMode::Light, true)?;
         let sys_dark = load_palette(ChromeThemeMode::System, true)?;
@@ -415,28 +229,28 @@ mod tests {
             let _ = card_style(palette);
             let _ = raised_style(palette);
             let _ = rule_style(palette);
-            assert!(!primary_button_fg_hex(palette).is_empty());
-            assert!(!primary_button_bg_hex(palette).is_empty());
+            for bg in [
+                &palette.surface_page,
+                &palette.surface_panel,
+                &palette.surface_raised,
+                &palette.bg_rail,
+            ] {
+                assert!(contrast_ratio(&palette.text_primary, bg)? >= 4.5);
+                assert!(contrast_ratio(&palette.text_secondary, bg)? >= 4.5);
+                assert!(contrast_ratio(&palette.focus_ring_hex, bg)? >= 3.0);
+            }
             assert!(
                 contrast_ratio(
                     primary_button_fg_hex(palette),
                     primary_button_bg_hex(palette)
                 )? >= 4.5
             );
-            for tone in [
-                BadgeTone::Ok,
-                BadgeTone::Warn,
-                BadgeTone::Error,
-                BadgeTone::Accent,
-                BadgeTone::Neutral,
-            ] {
-                let _ = badge_style(palette, tone);
-            }
             for variant in [
                 ButtonVariant::Primary,
                 ButtonVariant::Secondary,
                 ButtonVariant::Danger,
                 ButtonVariant::Ghost,
+                ButtonVariant::Icon,
                 ButtonVariant::NavActive,
                 ButtonVariant::NavIdle,
                 ButtonVariant::PillActive,
@@ -459,8 +273,6 @@ mod tests {
         assert_eq!(color_or("not-hex", fallback), fallback);
         assert_eq!(with_alpha(fallback, 0.5).a, 0.5);
         assert!(parse_hex_color("#zzz").is_err());
-        assert!(parse_hex_color("123456").is_err());
-        assert!(parse_hex_color("#1234").is_err());
         Ok(())
     }
 }

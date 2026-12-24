@@ -99,6 +99,13 @@ pub struct ValidatedProxySpec {
     pub limitations: Vec<String>,
 }
 
+impl ValidatedProxySpec {
+    /// Returns `true` when the upstream proxy scheme supports RFC 1928 `UDP ASSOCIATE`.
+    pub fn supports_udp_associate(&self) -> bool {
+        matches!(self.scheme, ProxyScheme::Socks5 | ProxyScheme::Socks5h)
+    }
+}
+
 pub fn validate_proxy_spec(
     spec: &ProxySpec,
     auth_policy: UnencryptedAuthPolicy,

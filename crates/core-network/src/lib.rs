@@ -6,6 +6,7 @@ pub mod dns;
 pub mod policy;
 pub mod relay;
 pub mod tls;
+pub mod udp_relay;
 
 pub use credentials::{
     CredentialLease, CredentialStore, MemoryCredentialStore, ProtectedCredential,
@@ -20,6 +21,10 @@ pub use relay::{
     classify_transport, prepare_network, verify_route,
 };
 pub use tls::{ProxyTlsConfig, build_proxy_tls_config};
+pub use udp_relay::{
+    MAX_DOMAIN_LEN, MAX_UDP_DATAGRAM_BYTES, Socks5UdpDatagram, UdpRelay, decode_udp_datagram,
+    encode_udp_datagram, ensure_loopback, start_socks5_udp_associate,
+};
 
 use core_contracts::CoreError;
 use core_domain::{ErrorCode, RetryHint};

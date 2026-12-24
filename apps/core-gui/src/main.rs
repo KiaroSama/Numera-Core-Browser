@@ -1,13 +1,22 @@
+#![cfg_attr(windows, windows_subsystem = "windows")]
 #![forbid(unsafe_code)]
 
-use core_gui::{CORE_VERSION, CoreClientActions, LauncherApp, LauncherMessage, host_theme_message};
-use iced::Task;
+use core_gui::{
+    CORE_VERSION, CoreClientActions, LauncherApp, LauncherMessage, WINDOW_ICON_PNG,
+    decode_window_icon_rgba, host_theme_message,
+};
+use iced::{Size, Task, window};
 use std::path::PathBuf;
 
 struct GuiRuntime {
     app: LauncherApp,
     actions: CoreClientActions,
     diagnostics_dir: PathBuf,
+}
+
+fn load_window_icon() -> Option<window::Icon> {
+    let (rgba, width, height) = decode_window_icon_rgba(WINDOW_ICON_PNG)?;
+    window::icon::from_rgba(rgba, width, height).ok()
 }
 
 fn main() {
@@ -66,8 +75,15 @@ fn main() {
         }
         (state, iced::system::theme().map(host_theme_message))
     };
+    let window_settings = window::Settings {
+        icon: load_window_icon(),
+        size: Size::new(1080.0, 740.0),
+        min_size: Some(Size::new(880.0, 600.0)),
+        ..Default::default()
+    };
     if let Err(error) = iced::application(boot, update, view)
         .title("Numera Core Browser")
+        .window(window_settings)
         .theme(|state: &GuiRuntime| state.app.theme())
         .subscription(|state: &GuiRuntime| state.app.subscription())
         .run()

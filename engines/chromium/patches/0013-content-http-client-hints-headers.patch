@@ -1,0 +1,43 @@
+diff --git a/content/browser/loader/navigation_url_loader_impl.cc b/content/browser/loader/navigation_url_loader_impl.cc
+--- a/content/browser/loader/navigation_url_loader_impl.cc
++++ b/content/browser/loader/navigation_url_loader_impl.cc
+@@ -120,5 +120,6 @@
+ #include "net/http/http_request_headers.h"
+ #include "services/network/public/cpp/resource_request.h"
++#include "third_party/blink/renderer/platform/numera_identity.h"
+ 
+ namespace content {
+ 
+@@ -260,1 +261,32 @@ void ApplyNumeraHttpClientHints(net::HttpRequestHeaders* headers) {
++  if (!headers) {
++    return;
++  }
++  const auto set_if_valid = [&](const char* header_name,
++                                const char* switch_name,
++                                const char* env_name) {
++    const std::string value = blink::ReadNumeraSetting(switch_name, env_name);
++    if (!value.empty() && blink::NumeraIsValidHeaderValue(value)) {
++      headers->SetHeader(header_name, value);
++    }
++  };
++  set_if_valid(net::HttpRequestHeaders::kAcceptLanguage,
++               "numera-http-accept-language",
++               "NUMERA_HTTP_ACCEPT_LANGUAGE");
++  set_if_valid("Sec-CH-UA", "numera-sec-ch-ua", "NUMERA_SEC_CH_UA");
++  set_if_valid("Sec-CH-UA-Platform", "numera-sec-ch-ua-platform",
++               "NUMERA_SEC_CH_UA_PLATFORM");
++  set_if_valid("Sec-CH-UA-Full-Version-List",
++               "numera-sec-ch-ua-full-version-list",
++               "NUMERA_SEC_CH_UA_FULL_VERSION_LIST");
++  if (const std::optional<bool> mobile = blink::ReadNumeraBool(
++          "numera-sec-ch-ua-mobile", "NUMERA_SEC_CH_UA_MOBILE");
++      mobile.has_value()) {
++    headers->SetHeader("Sec-CH-UA-Mobile", *mobile ? "?1" : "?0");
++  }
++  const std::string ua = blink::ReadNumeraSetting("user-agent", "");
++  if (!ua.empty() && blink::NumeraIsValidHeaderValue(ua)) {
++    headers->SetHeader(net::HttpRequestHeaders::kUserAgent, ua);
++  }
++}
++
+ }  // namespace content

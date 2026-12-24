@@ -37,8 +37,8 @@ jobs:
         uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
         with:
           toolchain: '1.100.1'
-      - name: Build CLI, daemon, engine host, and xtask
-        run: cargo build --locked -p core-cli -p core-daemon -p core-engine-host -p xtask
+      - name: Build CLI and xtask
+        run: cargo build --locked -p core-cli -p xtask
       - name: Check source artifact run IDs
         env:
           GH_TOKEN: ${{ github.token }}
@@ -149,7 +149,7 @@ jobs:
           xvfb-run -a node tests/browser-e2e/dist/run-e2e.js \
             --chromium "$E2E_CHROMIUM" --chromium-origin "$E2E_CHROMIUM_ORIGIN" \
             --firefox "$E2E_FIREFOX" --firefox-origin "$E2E_FIREFOX_ORIGIN" \
-            --daemon-bin target/debug/numera-core-daemon --cli-bin target/debug/Numera-Browser-core-cli \
+            --daemon-bin target/debug/Numera-Browser-core-cli --cli-bin target/debug/Numera-Browser-core-cli \
             --output dist/e2e/e2e-report.json
       - name: Collect raw Chromium and Firefox timings
         if: ${{ !cancelled() && steps.browser.outcome != 'skipped' && env.E2E_CHROMIUM != '' }}

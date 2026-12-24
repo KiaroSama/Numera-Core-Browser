@@ -478,19 +478,23 @@ fn build_daemon_command(
     endpoint: &LocalEndpoint,
     credential: &CredentialRef,
 ) -> Result<Process, Failure> {
-    let executable = std::env::current_exe()
-        .map_err(|_| Failure::unavailable("Could not locate the daemon executable."))?;
-    let daemon = executable.with_file_name(format!(
-        "numera-core-daemon{}",
-        std::env::consts::EXE_SUFFIX
-    ));
-    if !daemon.is_file() {
+    let current = std::env::current_exe()
+        .map_err(|_| Failure::unavailable("Could not locate Numera-Browser-core-cli."))?;
+    let daemon = current
+        .canonicalize()
+        .map_err(|_| Failure::unavailable("Could not resolve Numera-Browser-core-cli."))?;
+    let valid_name = daemon
+        .file_stem()
+        .and_then(|stem| stem.to_str())
+        .is_some_and(|stem| stem == "Numera-Browser-core-cli");
+    if !daemon.is_absolute() || !daemon.is_file() || !valid_name {
         return Err(Failure::unavailable(
-            "The sibling numera-core-daemon executable is unavailable.",
+            "Daemon self-invocation requires Numera-Browser-core-cli.",
         ));
     }
     let mut command = Process::new(daemon);
     command
+        .arg("__daemon")
         .arg("--db")
         .arg(db)
         .arg("--endpoint")

@@ -162,6 +162,29 @@ fn ncb2_operations_map_one_to_one_to_cli_and_mcp() -> TestResult {
     let defs = tool_definitions();
     let def_names: Vec<&str> = defs.iter().map(|def| def.name).collect();
     assert_eq!(def_names.as_slice(), MCP_TOOL_NAMES);
+
+    let report = core_cli::doctor::inspect(None);
+    for surface in [
+        "http_client_hints",
+        "webgl_params",
+        "audio_profile",
+        "media_codecs",
+        "battery",
+        "network_info",
+        "match_media",
+        "screen_orientation",
+    ] {
+        assert!(
+            report.identity_parity_surfaces.contains(&surface),
+            "doctor missing identity parity surface '{surface}'"
+        );
+    }
+    let launch_def = defs
+        .iter()
+        .find(|d| d.name == "launch_plan")
+        .ok_or("missing launch_plan definition")?;
+    assert!(launch_def.description.contains("http_client_hints"));
+    assert!(launch_def.description.contains("screen_orientation"));
     Ok(())
 }
 
