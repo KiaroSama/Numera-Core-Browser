@@ -703,7 +703,7 @@ checksum = "be95d4a884358a21a199689323c29e9256b4a1b315e22f183d155422041d3a9a"
 
 [[package]]
 name = "core-acceptance"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "base64 0.23.1",
  "core-cli",
@@ -735,12 +735,14 @@ dependencies = [
 
 [[package]]
 name = "core-cli"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "clap",
  "core-client",
  "core-contracts",
+ "core-daemon",
  "core-domain",
+ "core-engine-host",
  "core-identity",
  "embed-resource",
  "hex",
@@ -755,7 +757,7 @@ dependencies = [
 
 [[package]]
 name = "core-client"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "core-contracts",
  "core-domain",
@@ -767,7 +769,7 @@ dependencies = [
 
 [[package]]
 name = "core-contracts"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "core-domain",
  "proptest",
@@ -778,7 +780,7 @@ dependencies = [
 
 [[package]]
 name = "core-daemon"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "clap",
  "core-client",
@@ -789,7 +791,6 @@ dependencies = [
  "core-network",
  "core-profiles",
  "core-updater",
- "embed-resource",
  "engine-chromium",
  "engine-firefox",
  "hex",
@@ -806,7 +807,7 @@ dependencies = [
 
 [[package]]
 name = "core-domain"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "hex",
  "schemars",
@@ -819,14 +820,13 @@ dependencies = [
 
 [[package]]
 name = "core-engine-host"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "clap",
  "core-contracts",
  "core-domain",
  "core-network",
  "core-profiles",
- "embed-resource",
  "engine-chromium",
  "engine-firefox",
  "serde",
@@ -878,7 +878,7 @@ dependencies = [
 
 [[package]]
 name = "core-gui"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "core-client",
  "core-contracts",
@@ -886,6 +886,7 @@ dependencies = [
  "core-updater",
  "embed-resource",
  "iced",
+ "png",
  "serde",
  "serde_json",
  "tokio",
@@ -893,7 +894,7 @@ dependencies = [
 
 [[package]]
 name = "core-identity"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "core-contracts",
  "core-domain",
@@ -905,7 +906,7 @@ dependencies = [
 
 [[package]]
 name = "core-network"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "base64 0.23.1",
  "core-contracts",
@@ -923,7 +924,7 @@ dependencies = [
 
 [[package]]
 name = "core-profiles"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "core-contracts",
  "core-domain",
@@ -937,7 +938,7 @@ dependencies = [
 
 [[package]]
 name = "core-uninstaller"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "clap",
  "core-contracts",
@@ -949,7 +950,7 @@ dependencies = [
 
 [[package]]
 name = "core-updater"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "core-contracts",
  "core-domain",
@@ -1252,7 +1253,7 @@ checksum = "66b7e2430c6dff6a955451e2cfc438f09cea1965a9d6f87f7e3b90decc014099"
 
 [[package]]
 name = "engine-chromium"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "core-contracts",
  "core-domain",
@@ -1266,7 +1267,7 @@ dependencies = [
 
 [[package]]
 name = "engine-firefox"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "core-contracts",
  "core-domain",
@@ -5019,7 +5020,7 @@ checksum = "ec7a2a501ed189703dba8b08142f057e887dfc4b2cc4db2d343ac6376ba3e0b9"
 
 [[package]]
 name = "xtask"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "clap",
  "core-contracts",
