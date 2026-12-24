@@ -1,4 +1,4 @@
-//! Responsive shell combining sidebar rail, header with Sun/Moon toggle, view body, and status bar.
+//! Responsive shell with single top header, compact Sun/Moon toggle, and Glimm silver theme sweep.
 
 pub mod cache_view;
 pub mod diagnostics_view;
@@ -14,16 +14,32 @@ use iced::{
 
 use crate::{
     LauncherApp, LauncherMessage,
-    components::{badge_pill, divider, hrow, icon_button, muted_text, ui_text},
+    components::{badge_pill, divider, heading_text, hrow, icon_button, muted_text},
     icons::{MOON_ICON_SVG, REFRESH_ICON_SVG, SUN_ICON_SVG},
-    state::{CORE_VERSION, FocusTarget, UiView},
-    theme::{BadgeTone, ResolvedChromeMode, page_style},
+    state::{FocusTarget, UiView},
+    theme::{BadgeTone, InkVioletPalette, ResolvedChromeMode, page_style},
+    theme_sweep::ThemeSweepOverlay,
 };
 
 impl LauncherApp {
     pub fn view(&self) -> Element<'_, LauncherMessage> {
-        let palette = self.palette();
-        let active_title = self.active_view().label();
+        let new_view = self.render_shell(self.palette());
+        if let (Some(sweep), Some(old_palette)) = (self.active_sweep(), self.previous_palette()) {
+            let old_view = self.render_shell(old_palette);
+            return ThemeSweepOverlay::new(old_view, new_view, sweep, self.sweep_now).into();
+        }
+        new_view
+    }
+
+    fn render_shell<'a>(&'a self, palette: &'a InkVioletPalette) -> Element<'a, LauncherMessage> {
+        let active = self.active_view();
+        let subtitle = match active {
+            UiView::Runtime => "Choose a device preset and launch Chromium or Firefox.",
+            UiView::Updates => "Update components independently without interrupting sessions.",
+            UiView::Cache => "Inspect and clean disposable files safely.",
+            UiView::Diagnostics => "Inspect parity status and export redacted diagnostics.",
+            UiView::Donate => "Project links and supported donation addresses.",
+        };
 
         // Dark mode shows Sun (click -> Light); Light mode shows Moon (click -> Dark).
         let theme_icon = match palette.resolved_mode {
@@ -44,22 +60,25 @@ impl LauncherApp {
         );
 
         let header = hrow(
-            10.0,
+            12.0,
             vec![
-                ui_text(active_title).size(19).into(),
-                badge_pill(palette, format!("v{CORE_VERSION}"), BadgeTone::Accent),
-                space().width(Length::Fill).into(),
+                Column::new()
+                    .spacing(2)
+                    .width(Length::Fill)
+                    .push(heading_text(active.label(), 20.0))
+                    .push(muted_text(palette, subtitle))
+                    .into(),
                 refresh_btn,
                 theme_btn,
             ],
         );
 
-        let active_body = match self.active_view() {
-            UiView::Runtime => self.runtime_view(),
-            UiView::Updates => self.updates_view(),
-            UiView::Cache => self.cache_view(),
-            UiView::Diagnostics => self.diagnostics_view(),
-            UiView::Donate => self.donate_section(),
+        let active_body = match active {
+            UiView::Runtime => self.runtime_view(palette),
+            UiView::Updates => self.updates_view(palette),
+            UiView::Cache => self.cache_view(palette),
+            UiView::Diagnostics => self.diagnostics_view(palette),
+            UiView::Donate => self.donate_section(palette),
         };
 
         let status_bar = hrow(
@@ -68,6 +87,7 @@ impl LauncherApp {
                 muted_text(palette, self.last_status())
                     .width(Length::Fill)
                     .into(),
+                space().width(0).into(),
                 badge_pill(
                     palette,
                     self.focused_target().accessible_label(),
@@ -78,7 +98,7 @@ impl LauncherApp {
 
         let main_column = Column::new()
             .spacing(16)
-            .padding(22)
+            .padding([18, 24])
             .width(Length::Fill)
             .height(Length::Fill)
             .push(header)
@@ -94,7 +114,7 @@ impl LauncherApp {
             .style(move |_| main_style)
             .into();
 
-        let shell = hrow(0.0, vec![self.sidebar_view(), main_pane]);
+        let shell = hrow(0.0, vec![self.sidebar_view_with(palette), main_pane]);
         container(shell)
             .width(Length::Fill)
             .height(Length::Fill)

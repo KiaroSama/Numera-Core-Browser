@@ -1,7 +1,7 @@
 diff --git a/modules/libpref/moz.build b/modules/libpref/moz.build
 --- a/modules/libpref/moz.build
 +++ b/modules/libpref/moz.build
-@@ -66,6 +66,7 @@
+@@ -66,6 +66,32 @@
      "mozilla",
      "network",
      "nglayout",
@@ -102,6 +102,31 @@ diff --git a/modules/libpref/init/StaticPrefList.yaml b/modules/libpref/init/Sta
 +- name: numera.identity.font.systemUi
 +  type: DataMutexString
 +  value: ""
++  mirror: always
++
++- name: numera.identity.font.emojiFallback
++  type: DataMutexString
++  value: ""
++  mirror: always
++
++- name: numera.identity.headless.frameInsetBottom
++  type: RelaxedAtomicInt32
++  value: 0
++  mirror: always
++
++- name: numera.identity.headless.frameInsetSide
++  type: RelaxedAtomicInt32
++  value: 0
++  mirror: always
++
++- name: numera.identity.headless.frameInsetTop
++  type: RelaxedAtomicInt32
++  value: 0
++  mirror: always
++
++- name: numera.identity.lineBreak.crlf
++  type: RelaxedAtomicInt32
++  value: -1
 +  mirror: always
 +
 +- name: numera.identity.hardwareConcurrency

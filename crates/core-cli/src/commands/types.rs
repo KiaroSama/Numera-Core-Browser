@@ -23,6 +23,8 @@ pub const CLI_COMMANDS: &[&str] = &[
     "daemon start",
     "daemon status",
     "daemon stop",
+    "device inspect",
+    "device list",
     "diagnostics collect",
     "doctor",
     "donate",
@@ -65,7 +67,7 @@ pub const CLI_COMMANDS: &[&str] = &[
     name = BINARY_NAME,
     bin_name = BINARY_NAME,
     version,
-    about = "Numera Core Browser multi-call CLI (__daemon, __engine-host internal, mcp 33 tools)"
+    about = "Numera Core Browser multi-call CLI (__daemon, __engine-host internal, mcp 35 tools)"
 )]
 pub(crate) struct Cli {
     /// Write command results as JSON.
@@ -136,7 +138,7 @@ pub(crate) enum Command {
         #[arg(long)]
         extension: Option<PathBuf>,
     },
-    /// Run a stdio JSON-RPC 2.0 MCP server (2026-07-28 + 2025-11-25, 33 tools).
+    /// Run a stdio JSON-RPC 2.0 MCP server (2026-07-28 + 2025-11-25, 35 tools).
     Mcp {
         /// Name of the environment variable holding the daemon bearer credential.
         #[arg(long)]
@@ -144,6 +146,8 @@ pub(crate) enum Command {
     },
     #[command(subcommand)]
     Cache(Cache),
+    #[command(subcommand)]
+    Device(Device),
     #[command(subcommand)]
     Daemon(Daemon),
     #[command(subcommand)]
@@ -246,6 +250,45 @@ impl From<CacheCategoryArg> for CacheCategory {
             CacheCategoryArg::OrphanedSnapshots => Self::OrphanedSnapshots,
         }
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub(crate) enum DeviceEngineArg {
+    Chromium,
+    Firefox,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub(crate) enum DeviceOrientationArg {
+    Portrait,
+    Landscape,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub(crate) enum DeviceStrictnessArg {
+    Strict,
+    #[value(name = "testing_only")]
+    TestingOnly,
+}
+
+#[derive(Debug, Subcommand)]
+pub(crate) enum Device {
+    /// List available OS and mobile simulation presets (offline).
+    List {
+        /// Filter by OS family (`windows`, `linux`, `macos`, `android`, `ios`).
+        #[arg(long)]
+        os: Option<String>,
+    },
+    /// Resolve one simulation preset against an engine build and orientation (offline).
+    Inspect {
+        preset_id: String,
+        #[arg(long, value_enum, default_value = "chromium")]
+        engine: DeviceEngineArg,
+        #[arg(long, value_enum)]
+        orientation: Option<DeviceOrientationArg>,
+        #[arg(long, value_enum, default_value = "testing_only")]
+        strictness: DeviceStrictnessArg,
+    },
 }
 
 #[derive(Debug, Subcommand)]
@@ -485,6 +528,8 @@ impl Command {
             Self::Mcp { .. } => "mcp",
             Self::Cache(Cache::Inspect) => "cache inspect",
             Self::Cache(Cache::Purge { .. }) => "cache purge",
+            Self::Device(Device::List { .. }) => "device list",
+            Self::Device(Device::Inspect { .. }) => "device inspect",
             Self::Daemon(Daemon::Start { .. }) => "daemon start",
             Self::Daemon(Daemon::Status) => "daemon status",
             Self::Daemon(Daemon::Stop) => "daemon stop",

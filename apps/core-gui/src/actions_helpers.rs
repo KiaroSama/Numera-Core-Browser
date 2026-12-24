@@ -7,6 +7,147 @@ use core_domain::{EngineFamily, ErrorCode, ProfileId, RequestId};
 
 use crate::{ProfileRow, state::error};
 
+pub(crate) fn apply_device_preset_args(
+    cmd: &mut std::process::Command,
+    engine: EngineFamily,
+    device: &crate::state::DeviceSimState,
+) {
+    let orient = if device.portrait {
+        core_identity::DeviceOrientation::Portrait
+    } else {
+        core_identity::DeviceOrientation::Landscape
+    };
+    let host =
+        core_domain::HostPlatform::current().unwrap_or(core_domain::HostPlatform::WindowsX8664);
+    let Ok(catalog) = core_identity::builtin_catalog() else {
+        return;
+    };
+    let Ok(id) = core_identity::DevicePresetId::parse(&device.preset_id) else {
+        return;
+    };
+    let build = core_identity::EngineBuild {
+        engine_family: engine,
+        engine_version: match engine {
+            EngineFamily::Chromium => "159.0.8154.34".into(),
+            EngineFamily::Firefox => "161.0".into(),
+        },
+        host_platform: host,
+    };
+    let Ok(resolved) = core_identity::resolve_device_with_overrides(
+        &catalog,
+        &id,
+        &build,
+        core_identity::DeviceStrictness::TestingOnly,
+        Some(orient),
+        None,
+    ) else {
+        return;
+    };
+    let crlf = usize::from(device.os_family == crate::state::OsFamilyFilter::Windows);
+    match engine {
+        EngineFamily::Chromium => {
+            cmd.arg(format!(
+                "--window-size={},{}",
+                resolved.geometry.viewport_width, resolved.geometry.viewport_height
+            ));
+            cmd.arg(format!(
+                "--numera-screen-width={}",
+                resolved.geometry.screen_width
+            ));
+            cmd.arg(format!(
+                "--numera-screen-height={}",
+                resolved.geometry.screen_height
+            ));
+            cmd.arg(format!(
+                "--numera-max-touch-points={}",
+                resolved.interaction.max_touch_points
+            ));
+            cmd.arg(format!(
+                "--numera-navigator-platform={}",
+                resolved.navigator_platform
+            ));
+            cmd.arg(format!(
+                "--numera-screen-orientation-type={}",
+                resolved.orientation.screen_orientation_type()
+            ));
+            cmd.arg(format!(
+                "--numera-screen-orientation-angle={}",
+                resolved.orientation.screen_orientation_angle()
+            ));
+            cmd.arg(format!(
+                "--numera-screen-dpr={:.2}",
+                resolved.geometry.device_pixel_ratio
+            ));
+            cmd.arg(format!(
+                "--force-device-scale-factor={:.2}",
+                resolved.geometry.device_pixel_ratio
+            ));
+            if let Some(p) = resolved.ua_ch_platform.as_deref() {
+                cmd.arg(format!("--numera-sec-ch-ua-platform={p}"));
+            }
+            if resolved.user_agent_mobile {
+                cmd.arg("--numera-sec-ch-ua-mobile=1");
+            }
+            cmd.arg(format!("--numera-line-break-crlf={crlf}"));
+            cmd.arg("--disable-background-networking");
+            cmd.arg("--disable-domain-reliability");
+            cmd.arg("--no-pings");
+        }
+        EngineFamily::Firefox => {
+            let safe_preset: String = id
+                .as_str()
+                .chars()
+                .filter(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == '-')
+                .collect();
+            if safe_preset.is_empty() {
+                return;
+            }
+            let base = std::env::temp_dir();
+            let dir_name = format!("numera-ff-{}-{safe_preset}", std::process::id());
+            if dir_name.contains("..") || dir_name.contains('/') || dir_name.contains('\\') {
+                return;
+            }
+            let dir = base.join(&dir_name);
+            if dir.parent() != Some(base.as_path()) {
+                return;
+            }
+            let _ = std::fs::create_dir_all(&dir);
+            let safe_platform: String = resolved
+                .navigator_platform
+                .chars()
+                .filter(|c| !matches!(c, '"' | '\\' | '\r' | '\n'))
+                .collect();
+            let prefs = format!(
+                "user_pref(\"numera.identity.screen.width\", {});\n\
+                 user_pref(\"numera.identity.screen.height\", {});\n\
+                 user_pref(\"numera.identity.screen.dpr\", \"{:.2}\");\n\
+                 user_pref(\"numera.identity.screen.orientationType\", \"{}\");\n\
+                 user_pref(\"numera.identity.screen.orientationAngle\", {});\n\
+                 user_pref(\"numera.identity.navigator.maxTouchPoints\", {});\n\
+                 user_pref(\"numera.identity.lineBreak.crlf\", {});\n\
+                 user_pref(\"general.platform.override\", \"{}\");\n\
+                 user_pref(\"toolkit.telemetry.reportingpolicy.firstRun\", false);\n\
+                 user_pref(\"datareporting.healthreport.uploadEnabled\", false);\n\
+                 user_pref(\"app.normandy.enabled\", false);\n",
+                resolved.geometry.screen_width,
+                resolved.geometry.screen_height,
+                resolved.geometry.device_pixel_ratio,
+                resolved.orientation.screen_orientation_type(),
+                resolved.orientation.screen_orientation_angle(),
+                resolved.interaction.max_touch_points,
+                crlf,
+                safe_platform,
+            );
+            let _ = std::fs::write(dir.join("user.js"), prefs);
+            cmd.arg("-profile").arg(dir);
+            cmd.arg("-width")
+                .arg(resolved.geometry.viewport_width.to_string());
+            cmd.arg("-height")
+                .arg(resolved.geometry.viewport_height.to_string());
+        }
+    }
+}
+
 pub(crate) fn find_installed_engine_binary(engine: EngineFamily) -> Option<PathBuf> {
     let env_key = match engine {
         EngineFamily::Chromium => "NUMERA_CORE_CHROMIUM_BIN",
@@ -21,19 +162,24 @@ pub(crate) fn find_installed_engine_binary(engine: EngineFamily) -> Option<PathB
     let candidates: &[&str] = match (engine, cfg!(windows)) {
         (EngineFamily::Chromium, true) => &[
             "engines/chromium/chrome.exe",
+            "engines/chromium/runtime/chrome.exe",
             "engines/chromium/numera-chromium.exe",
         ],
         (EngineFamily::Chromium, false) => &[
             "engines/chromium/chrome",
+            "engines/chromium/runtime/chrome",
             "engines/chromium/numera-chromium",
         ],
         (EngineFamily::Firefox, true) => &[
             "engines/firefox/firefox.exe",
+            "engines/firefox/runtime/firefox.exe",
             "engines/firefox/numera-firefox.exe",
         ],
-        (EngineFamily::Firefox, false) => {
-            &["engines/firefox/firefox", "engines/firefox/numera-firefox"]
-        }
+        (EngineFamily::Firefox, false) => &[
+            "engines/firefox/firefox",
+            "engines/firefox/runtime/firefox",
+            "engines/firefox/numera-firefox",
+        ],
     };
     candidates
         .iter()
@@ -63,7 +209,7 @@ pub(crate) fn default_snapshot(
         "profile_id": profile, "launch_id": RequestId::new_v4(), "idempotency_key": RequestId::new_v4(), "authority_ref": "local",
         "engine": engine, "build_policy": "approved_stable", "device_mode": "desktop", "required_capabilities": [],
         "identity": {"schema_revision": 1, "seed": material.repeat(2), "strict": false}, "startup_urls": [], "extension_refs": [],
-        "chrome_theme": {"token_revision": "1.0.0", "mode": "system"}, "website_appearance": "follow_profile_default",
+        "chrome_theme": {"token_revision": "1.1.0", "mode": "system"}, "website_appearance": "follow_profile_default",
         "resource_grant": profile, "network_policy": "direct", "lifetime_policy": "retain_until_explicit_stop"
     })).map_err(|_| error(ErrorCode::InvalidConfiguration, "Cannot construct launch settings for this profile."))
 }

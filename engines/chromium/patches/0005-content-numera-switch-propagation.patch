@@ -1,7 +1,7 @@
 diff --git a/content/browser/renderer_host/render_process_host_impl.cc b/content/browser/renderer_host/render_process_host_impl.cc
 --- a/content/browser/renderer_host/render_process_host_impl.cc
 +++ b/content/browser/renderer_host/render_process_host_impl.cc
-@@ -4087,6 +4087,82 @@ void RenderProcessHostImpl::PropagateBrowserCommandLineToRenderer(
+@@ -4087,6 +4087,85 @@ void RenderProcessHostImpl::PropagateBrowserCommandLineToRenderer(
  #if BUILDFLAG(IS_CHROMEOS)
        switches::kSchedulerBoostUrgent,
  #endif
@@ -81,6 +81,9 @@ diff --git a/content/browser/renderer_host/render_process_host_impl.cc b/content
 +      "numera-webauthn-uvpaa",
 +      "numera-bluetooth-available",
 +      "numera-storage-quota-mib",
++      "numera-line-break-crlf",
++      "numera-emoji-font",
++      "numera-headless-frame",
    };
    renderer_cmd->CopySwitchesFrom(browser_cmd, kSwitchNames);
  

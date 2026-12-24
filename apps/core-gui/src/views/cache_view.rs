@@ -9,23 +9,19 @@ use iced::{
 use crate::{
     LauncherApp, LauncherMessage,
     components::{
-        badge_pill, card_frame, empty_state_card, format_bytes, hrow, muted_text, section_header,
-        styled_button, ui_text,
+        badge_pill, card_frame, card_title, empty_state_card, format_bytes, hrow, mono_badge,
+        muted_text, styled_button, ui_medium,
     },
     state::{FocusTarget, cache_category_label},
-    theme::{BadgeTone, ButtonVariant},
+    theme::{BadgeTone, ButtonVariant, InkVioletPalette},
 };
 
 impl LauncherApp {
-    pub(crate) fn cache_view(&self) -> Element<'_, LauncherMessage> {
-        let palette = self.palette();
+    pub(crate) fn cache_view<'a>(
+        &'a self,
+        palette: &'a InkVioletPalette,
+    ) -> Element<'a, LauncherMessage> {
         let cache = self.cache_panel();
-
-        let header = section_header(
-            palette,
-            "Storage & Cache",
-            "Inspect and reclaim disposable files without touching active profiles or leased sessions.",
-        );
 
         let safety_card = card_frame(
             palette,
@@ -39,9 +35,9 @@ impl LauncherApp {
                     )
                     .width(Length::Fill)
                     .into(),
-                    badge_pill(
+                    mono_badge(
                         palette,
-                        format!("{} active leases", self.active_session_count()),
+                        format!("{} active", self.active_session_count()),
                         BadgeTone::Neutral,
                     ),
                 ],
@@ -49,18 +45,18 @@ impl LauncherApp {
         );
 
         let actions = hrow(
-            10.0,
+            8.0,
             vec![
                 styled_button(
                     palette,
-                    "Scan Cache",
+                    "Scan cache",
                     LauncherMessage::InspectCache,
                     ButtonVariant::Primary,
                     self.focused_target() == FocusTarget::InspectCache,
                 ),
                 styled_button(
                     palette,
-                    "Preview (Dry Run)",
+                    "Preview dry run",
                     LauncherMessage::PurgeCache {
                         categories: None,
                         dry_run: true,
@@ -70,7 +66,7 @@ impl LauncherApp {
                 ),
                 styled_button(
                     palette,
-                    "Clean Cache",
+                    "Clean cache",
                     LauncherMessage::PurgeCache {
                         categories: None,
                         dry_run: false,
@@ -84,15 +80,14 @@ impl LauncherApp {
         let mut list = Column::new()
             .spacing(14)
             .width(Length::Fill)
-            .push(header)
             .push(safety_card)
             .push(actions);
 
         if let Some(purge) = &cache.last_purge {
             let title = if purge.dry_run {
-                "Last preview (no files deleted)"
+                "Preview result (nothing deleted)"
             } else {
-                "Last cleanup summary"
+                "Cleanup summary"
             };
             let detail = format!(
                 "{} across {} files ({} locked skipped).",
@@ -104,7 +99,7 @@ impl LauncherApp {
                 palette,
                 Column::new()
                     .spacing(4)
-                    .push(ui_text(title).size(14))
+                    .push(card_title(title))
                     .push(muted_text(palette, detail)),
             ));
         }
@@ -112,8 +107,8 @@ impl LauncherApp {
         let Some(report) = &cache.report else {
             list = list.push(empty_state_card(
                 palette,
-                "No cache scan yet",
-                "Run Scan Cache to inspect reclaimable space across Temp, Stale Downloads, Staged Updates, Old Versions, and Logs.",
+                "No scan yet",
+                "Run Scan cache to check reclaimable space across Temp, Stale Downloads, Staged Updates, Old Versions, and Logs.",
             ));
             return list.into();
         };
@@ -123,19 +118,19 @@ impl LauncherApp {
             hrow(
                 10.0,
                 vec![
-                    badge_pill(
+                    mono_badge(
                         palette,
-                        format!("Total: {}", format_bytes(report.total_bytes)),
+                        format!("Total {}", format_bytes(report.total_bytes)),
                         BadgeTone::Accent,
                     ),
-                    badge_pill(
+                    mono_badge(
                         palette,
                         format!("{} files", report.file_count),
                         BadgeTone::Neutral,
                     ),
-                    badge_pill(
+                    mono_badge(
                         palette,
-                        format!("{} protected locked", report.skipped_locked_count),
+                        format!("{} locked", report.skipped_locked_count),
                         if report.skipped_locked_count > 0 {
                             BadgeTone::Warn
                         } else {
@@ -166,11 +161,11 @@ impl LauncherApp {
                 hrow(
                     10.0,
                     vec![
-                        ui_text(cache_category_label(category)).size(14).into(),
+                        ui_medium(cache_category_label(category)).size(13.5).into(),
                         space().width(Length::Fill).into(),
-                        badge_pill(palette, format_bytes(bytes), BadgeTone::Accent),
-                        badge_pill(palette, format!("{files} files"), BadgeTone::Neutral),
-                        badge_pill(
+                        mono_badge(palette, format_bytes(bytes), BadgeTone::Accent),
+                        mono_badge(palette, format!("{files} files"), BadgeTone::Neutral),
+                        mono_badge(
                             palette,
                             format!("{locked} locked"),
                             if locked > 0 {

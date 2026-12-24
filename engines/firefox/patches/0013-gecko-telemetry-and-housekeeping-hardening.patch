@@ -1,0 +1,58 @@
+diff --git a/browser/components/asrouter/modules/OnboardingMessageProvider.sys.mjs b/browser/components/asrouter/modules/OnboardingMessageProvider.sys.mjs
+--- a/browser/components/asrouter/modules/OnboardingMessageProvider.sys.mjs
++++ b/browser/components/asrouter/modules/OnboardingMessageProvider.sys.mjs
+@@ -3542,6 +3542,9 @@ export const OnboardingMessageProvider = {
+   },
+ 
+   async getMessages() {
++    if (Services.prefs.getBoolPref("browser.aboutwelcome.enabled", true) === false) {
++      return [];
++    }
+     const messages = await this.translateMessages(await ONBOARDING_MESSAGES());
+     OnboardingMessageProvider.getRestoredFromBackupMessage(messages);
+     return messages;
+diff --git a/toolkit/components/nimbus/ExperimentAPI.sys.mjs b/toolkit/components/nimbus/ExperimentAPI.sys.mjs
+--- a/toolkit/components/nimbus/ExperimentAPI.sys.mjs
++++ b/toolkit/components/nimbus/ExperimentAPI.sys.mjs
+@@ -255,6 +255,9 @@ export const ExperimentAPI = new (class {
+    *          Whether or not the ExperimentAPI was initialized.
+    */
+   async init({ extraContext, forceSync = false } = {}) {
++    if (!Services.prefs.getBoolPref("app.normandy.enabled", true)) {
++      return false;
++    }
+     if (this.#initializedPromise) {
+       // Either init has already finished, or it is in flight. Either way,
+       // chain off the promise so we only return once init is actually complete.
+diff --git a/browser/components/sessionstore/SessionStore.sys.mjs b/browser/components/sessionstore/SessionStore.sys.mjs
+--- a/browser/components/sessionstore/SessionStore.sys.mjs
++++ b/browser/components/sessionstore/SessionStore.sys.mjs
+@@ -2179,9 +2179,11 @@ class _SessionStore {
+       }
+ 
+       let restoreID = WINDOW_RESTORE_IDS.get(aWindow);
+-      this.#windows[this.#windowIds.get(aWindow)] =
+-        this.#statesToRestore[restoreID].windows[0];
+-      delete this.#statesToRestore[restoreID];
++      if (restoreID && this.#statesToRestore[restoreID]?.windows?.length) {
++        this.#windows[this.#windowIds.get(aWindow)] =
++          this.#statesToRestore[restoreID].windows[0];
++        delete this.#statesToRestore[restoreID];
++      }
+       WINDOW_RESTORE_IDS.delete(aWindow);
+     }
+ 
+diff --git a/ipc/chromium/src/base/set_process_title_linux.cc b/ipc/chromium/src/base/set_process_title_linux.cc
+--- a/ipc/chromium/src/base/set_process_title_linux.cc
++++ b/ipc/chromium/src/base/set_process_title_linux.cc
+@@ -230,6 +230,10 @@ void setproctitle_init(char** main_argv) {
+   for (size_t i = 0; environ[i]; ++i) {
+     environ[i] = strdup(environ[i]);
+   }
++  // Zero copied environment area before title updates to avoid exposing env values.
++  if (envp_end > argv_end) {
++    memset(argv_end, 0, static_cast<size_t>(envp_end - argv_end));
++  }
+ 
+   if (!argv[0]) {
+     return;

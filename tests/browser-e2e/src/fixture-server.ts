@@ -115,7 +115,7 @@ const intl = globalThis.Intl?.DateTimeFormat?.().resolvedOptions();
 const video = document.createElement('video');
 const audioEl = document.createElement('audio');
 const conn = navigator.connection;
-const [worker, mediaDevicesCount, speechVoicesCount, canvasToBlobHash, offscreenCanvasToBlobHash, audio, battery] =
+const [worker, mediaDevicesCount, speechVoicesCount, canvasToBlobHash, offscreenCanvasToBlobHash, audio, battery, blobNativeEol] =
   await Promise.all([
     workerFingerprint(),
     optionalProbe(async () => (await navigator.mediaDevices?.enumerateDevices?.())?.length ?? null),
@@ -128,6 +128,7 @@ const [worker, mediaDevicesCount, speechVoicesCount, canvasToBlobHash, offscreen
       const bat = await navigator.getBattery();
       return { charging: Boolean(bat.charging), level: Number.isFinite(bat.level) ? bat.level : null };
     }),
+    optionalProbe(async () => ((await new Blob(['a\nb'], { endings: 'native' }).text()).includes('\r\n') ? 'crlf' : 'lf')),
   ]);
 document.querySelector('#probe-json').textContent = JSON.stringify({
   userAgent: navigator.userAgent, platform: navigator.platform,
@@ -169,7 +170,7 @@ document.querySelector('#probe-json').textContent = JSON.stringify({
   devicePixelRatio: Number.isFinite(window.devicePixelRatio) ? window.devicePixelRatio : null,
   workerHardwareConcurrency: worker?.hardwareConcurrency ?? null,
   workerTimezone: worker?.timezone ?? null,
-  mediaDevicesCount, speechVoicesCount,
+  mediaDevicesCount, speechVoicesCount, blobNativeEol,
 });</script>`;
 
 export interface ProxyCounts {

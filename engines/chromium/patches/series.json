@@ -55,7 +55,7 @@
       "regression_fixture": "tests/fixtures/identity/desktop-windows-coherent.json",
       "rebase_condition": "Rebase on every Chromium milestone update when RenderProcessHostImpl switch lists or platform BUILD.gn change.",
       "path": "engines/chromium/patches/0005-content-numera-switch-propagation.patch",
-      "sha256": "1167d4419df68dad52c896475b824513b8700c45bfe12370ae96d80143a72230"
+      "sha256": "d0b75f42849185ab7de6cf980f6cde8365c9c5bdb4b3dab2304f937a90d3e278"
     },
     {
       "id": "blink-timezone-locale-override",
@@ -166,6 +166,28 @@
       "rebase_condition": "Rebase on every Chromium milestone update when BatteryManager, NetworkInformation, MediaQueryEvaluator, or ScreenOrientation change.",
       "path": "engines/chromium/patches/0015-blink-battery-connection-matchmedia-orientation.patch",
       "sha256": "3c01cd432587e919806c50870d2f29da4287ed2cf736eb3534a1fa7ccc56ba8b"
+    },
+    {
+      "id": "chromium-privacy-telemetry-hardening",
+      "rationale": "Disables background network-time query pings and background variations/field-trial telemetry fetches while preserving Chromium sandbox, site isolation, and HTTPS TLS validation.",
+      "upstream_version": "158.0.8127.88,159.0.8154.34",
+      "license": "BSD-3-Clause",
+      "affected_surface": "components/network_time/network_time_tracker.cc,components/variations/service/variations_service.cc",
+      "regression_fixture": "tests/fixtures/identity/desktop-windows-coherent.json",
+      "rebase_condition": "Rebase on every Chromium milestone update in engines/chromium/lock.json.",
+      "path": "engines/chromium/patches/0016-chromium-privacy-telemetry-hardening.patch",
+      "sha256": "cf4fd5699b6ca02732859f72b83a73d556344cfd90dd8a3cf0691897e965d07b"
+    },
+    {
+      "id": "blink-cross-os-persona-and-headless-parity",
+      "rationale": "Applies optional profile-scoped --numera-line-break-crlf override in BlobData::AppendText for bidirectional cross-OS CRLF/LF parity via numera_identity.",
+      "upstream_version": "158.0.8127.88,159.0.8154.34",
+      "license": "BSD-3-Clause",
+      "affected_surface": "third_party/blink/renderer/platform/blob/blob_data.cc",
+      "regression_fixture": "tests/fixtures/identity/desktop-windows-coherent.json",
+      "rebase_condition": "Rebase on every Chromium milestone update in engines/chromium/lock.json.",
+      "path": "engines/chromium/patches/0017-blink-cross-os-persona-and-headless-parity.patch",
+      "sha256": "9c5f57a0ab6e11cb49e5371ffc3f9609b6a345f817e4cbac55c5d32c066e4b44"
     }
   ]
 }

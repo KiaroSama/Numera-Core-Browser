@@ -183,6 +183,7 @@ export function fingerprint(text: string): FingerprintProbe {
     workerTimezone: readNullableString(data, 'workerTimezone'),
     mediaDevicesCount: readNullableInteger(data, 'mediaDevicesCount'),
     speechVoicesCount: readNullableInteger(data, 'speechVoicesCount'),
+    blobNativeEol: readNullableString(data, 'blobNativeEol'),
   };
 }
 
@@ -251,6 +252,7 @@ export async function blinkPatchProbe(executablePath: string, fixtures: Fixtures
     ['max-touch-points', expected.maxTouchPoints],
     ['window-outer-width', expected.outerWidth],
     ['window-outer-height', expected.outerHeight],
+    ['line-break-crlf', 1],
   ];
   const env: Record<string, string> = {};
   for (const [key, value] of Object.entries(process.env)) {
@@ -277,6 +279,7 @@ export async function blinkPatchProbe(executablePath: string, fixtures: Fixtures
     assert.equal(response.status(), 200);
     const probe = fingerprint(await page.locator(probeReady).innerText());
     assertPatchValues(probe, expected);
+    assert.equal(probe.blobNativeEol, 'crlf', 'blobNativeEol');
     assert.deepEqual(probe.languages, languages, 'languages');
     const headersResp = await page.goto(`${fixtures.origin}/headers`);
     assert(headersResp !== null && headersResp.status() === 200, 'Headers echo endpoint failed.');
@@ -473,8 +476,10 @@ export async function geckoPatchProbe(executablePath: string, fixtures: Fixtures
     'numera.identity.webgl.vendor': expected.webglVendor,
     'numera.identity.webgl.renderer': expected.webglRenderer,
     'numera.identity.webgl.maxTextureSize': expected.webglMaxTextureSize,
+    'numera.identity.lineBreak.crlf': 1,
   });
   assert(result.fingerprint, result.reason ?? 'Firefox patch probe did not produce a fingerprint.');
   assertPatchValues(result.fingerprint, expected);
+  assert.equal(result.fingerprint.blobNativeEol, 'crlf', 'blobNativeEol');
   return result;
 }

@@ -297,6 +297,26 @@ pub(crate) fn validate_parity_fields(
     Ok(())
 }
 
+/// Line-ending style exposed by cross-OS `native-line-break` persona parity.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum LineBreakStyle {
+    Lf,
+    Crlf,
+}
+
+/// Optional claimed outer chrome insets and screen bounds in headless/virtual-display mode.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct WindowFrameConfig {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub inset_top_px: Option<u16>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub inset_side_px: Option<u16>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub inset_bottom_px: Option<u16>,
+}
+
 /// Validates additive v0.5.0 extended 4-browser parity fields on an `IdentityRequest`.
 pub(crate) fn validate_extended_parity_fields(
     webrtc_public_ip: Option<&str>,
@@ -322,6 +342,36 @@ pub(crate) fn validate_extended_parity_fields(
         && !(16..=1_048_576).contains(&quota)
     {
         return Err("storage_quota_mib is out of range.".into());
+    }
+    Ok(())
+}
+
+/// Validates additive v0.6.0 privacy, headless, and cross-OS rendering parity fields.
+pub(crate) fn validate_v060_parity_fields(
+    emoji_fallback_font: Option<&str>,
+    headless_window_frame: &Option<WindowFrameConfig>,
+) -> Result<(), String> {
+    if let Some(font) = emoji_fallback_font {
+        header_text("emoji_fallback_font", font, 128)?;
+        if font.trim().is_empty() || font.contains([',', ';']) {
+            return Err("emoji_fallback_font is invalid.".into());
+        }
+    }
+    if let Some(frame) = headless_window_frame {
+        for (name, val) in [
+            ("headless_window_frame.inset_top_px", frame.inset_top_px),
+            ("headless_window_frame.inset_side_px", frame.inset_side_px),
+            (
+                "headless_window_frame.inset_bottom_px",
+                frame.inset_bottom_px,
+            ),
+        ] {
+            if let Some(px) = val
+                && px > 512
+            {
+                return Err(format!("{name} is out of range."));
+            }
+        }
     }
     Ok(())
 }

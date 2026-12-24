@@ -11,8 +11,9 @@ pub mod validation;
 pub use capability::*;
 pub use event::*;
 pub use identity_parity::{
-    AudioProfileRequest, BatteryRequest, HttpClientHintsRequest, MatchMediaRequest,
+    AudioProfileRequest, BatteryRequest, HttpClientHintsRequest, LineBreakStyle, MatchMediaRequest,
     MediaCodecsRequest, NetworkInfoRequest, ScreenOrientationRequest, WebGlParamsRequest,
+    WindowFrameConfig,
 };
 pub use request::*;
 pub use response::*;

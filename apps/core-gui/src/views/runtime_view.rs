@@ -1,84 +1,219 @@
-//! Orbita-style Browser Runtime Console for standalone Chromium and Firefox launching.
+//! Runtime Console with built-in OS/mobile device simulation (Windows, Linux, macOS, Android, iPhone).
 
 use core_domain::EngineFamily;
 use core_updater::UpdateComponent;
 use iced::{
-    Color, Element, Length,
+    Element, Length,
     widget::{Column, container, row, space},
 };
 
 use crate::{
     LauncherApp, LauncherMessage,
+    actions_helpers::find_installed_engine_binary,
     components::{
-        badge_pill, card_frame, divider, hrow, muted_text, section_header, styled_button, ui_text,
+        badge_pill, card_frame, card_title, compact_chip, divider, hrow, mono_text, muted_text,
+        styled_button, toggle_switch, ui_medium,
     },
     icons::{ENGINE_CHROMIUM_SVG, ENGINE_FIREFOX_SVG, tinted_icon},
-    state::{CORE_VERSION, FocusTarget},
-    theme::{BadgeTone, ButtonVariant, color_or, raised_style},
+    state::{FocusTarget, OsFamilyFilter},
+    theme::{BadgeTone, ButtonVariant, InkVioletPalette, raised_style},
 };
 
 impl LauncherApp {
-    pub(crate) fn runtime_view(&self) -> Element<'_, LauncherMessage> {
-        let palette = self.palette();
-
-        let header = section_header(
-            palette,
-            "Browser Runtime",
-            "Standalone engine launcher for Chromium and Firefox. Manage profiles in Numera Browser.",
-        );
+    pub(crate) fn runtime_view<'a>(
+        &'a self,
+        palette: &'a InkVioletPalette,
+    ) -> Element<'a, LauncherMessage> {
+        let sim_card = self.device_simulation_card(palette);
 
         let engine_cards = row![
             self.engine_card(
+                palette,
                 EngineFamily::Chromium,
                 UpdateComponent::Chromium,
                 ENGINE_CHROMIUM_SVG,
                 "Chromium",
                 "Launch Chromium",
-                "Chromium runtime for standalone browsing or NCB-2 sessions.",
+                "Blink runtime with identity, font, and privacy switches.",
             ),
             self.engine_card(
+                palette,
                 EngineFamily::Firefox,
                 UpdateComponent::Firefox,
                 ENGINE_FIREFOX_SVG,
                 "Firefox",
                 "Launch Firefox",
-                "Firefox runtime with Camoufox-parity surface support.",
+                "Gecko runtime with StaticPrefs and telemetry disabled.",
             ),
         ]
         .spacing(16)
         .width(Length::Fill);
 
-        let status_panel = self.connection_status_panel();
+        let status_panel = self.connection_status_panel(palette);
 
         Column::new()
-            .spacing(18)
+            .spacing(16)
             .width(Length::Fill)
-            .push(header)
+            .push(sim_card)
             .push(engine_cards)
             .push(status_panel)
-            .push(hrow(
-                8.0,
-                vec![
-                    badge_pill(palette, "Website theme isolated", BadgeTone::Neutral),
-                    space().width(Length::Fill).into(),
-                    muted_text(palette, format!("Core v{CORE_VERSION} · NCB-2")).into(),
-                ],
-            ))
             .into()
     }
 
-    fn engine_card(
-        &self,
+    fn device_simulation_card<'a>(
+        &'a self,
+        palette: &'a InkVioletPalette,
+    ) -> Element<'a, LauncherMessage> {
+        let sim = self.device_sim();
+        let catalog = core_identity::builtin_catalog().ok();
+        let os_presets = catalog
+            .as_ref()
+            .map(|c| c.presets_by_os_family(sim.os_family.as_key()))
+            .unwrap_or_default();
+        let active_preset = os_presets
+            .iter()
+            .find(|p| p.preset_id.as_str() == sim.preset_id)
+            .copied()
+            .or_else(|| os_presets.first().copied());
+
+        let os_tabs = hrow(
+            6.0,
+            OsFamilyFilter::ALL
+                .into_iter()
+                .map(|os| {
+                    compact_chip(
+                        palette,
+                        os.label(),
+                        LauncherMessage::SelectOsFamily(os),
+                        sim.os_family == os,
+                        false,
+                    )
+                })
+                .collect(),
+        );
+
+        let (honesty_label, honesty_tone) = match sim.os_family {
+            OsFamilyFilter::Windows | OsFamilyFilter::Linux => ("Native Desktop", BadgeTone::Ok),
+            OsFamilyFilter::Macos => ("OS Persona (Desktop Engine)", BadgeTone::Accent),
+            OsFamilyFilter::Android => ("Android Emulated", BadgeTone::Accent),
+            OsFamilyFilter::Ios => ("TestingOnly · Non-Safari", BadgeTone::Warn),
+        };
+
+        let preset_chips = hrow(
+            6.0,
+            os_presets
+                .iter()
+                .map(|preset| {
+                    let short = short_preset_label(preset.preset_id.as_str(), &preset.display_name);
+                    compact_chip(
+                        palette,
+                        short,
+                        LauncherMessage::SelectDevicePreset(preset.preset_id.to_string()),
+                        preset.preset_id.as_str() == sim.preset_id,
+                        false,
+                    )
+                })
+                .collect(),
+        );
+
+        let (viewport_txt, dpr_txt, platform_txt, touch_txt) = if let Some(preset) = active_preset {
+            let (mut vw, mut vh) = (
+                preset.geometry.viewport_width,
+                preset.geometry.viewport_height,
+            );
+            if (sim.portrait && vw > vh) || (!sim.portrait && vh > vw) {
+                std::mem::swap(&mut vw, &mut vh);
+            }
+            (
+                format!("{vw}x{vh}"),
+                format!("{:.2}x", preset.geometry.device_pixel_ratio),
+                preset.navigator_platform.clone(),
+                format!(
+                    "{}pt / {}",
+                    preset.interaction.max_touch_points,
+                    preset.interaction.pointer.as_css_keyword()
+                ),
+            )
+        } else {
+            ("--".into(), "--".into(), "--".into(), "--".into())
+        };
+
+        let mut controls = vec![preset_chips.into(), space().width(Length::Fill).into()];
+        if sim.is_mobile() {
+            controls.push(toggle_switch(
+                palette,
+                if sim.portrait {
+                    "Portrait"
+                } else {
+                    "Landscape"
+                },
+                sim.portrait,
+                LauncherMessage::ToggleDeviceOrientation,
+                false,
+            ));
+        }
+
+        let metrics = hrow(
+            10.0,
+            vec![
+                self.metric_cell(palette, "Viewport", &viewport_txt),
+                self.metric_cell(palette, "Scale (DPR)", &dpr_txt),
+                self.metric_cell(palette, "Platform", &platform_txt),
+                self.metric_cell(palette, "Touch / Pointer", &touch_txt),
+            ],
+        );
+
+        let note = match sim.os_family {
+            OsFamilyFilter::Ios => {
+                "Uses desktop Chromium or Firefox viewport, touch, and font persona. Not Apple Safari or WebKit."
+            }
+            OsFamilyFilter::Macos => {
+                "Applies MacIntel platform, Retina DPR, and macOS font persona on Windows or Linux."
+            }
+            OsFamilyFilter::Android => {
+                "Applies Android viewport, DPR, coarse touch, and mobile Client Hints."
+            }
+            OsFamilyFilter::Linux => {
+                "Applies Linux x86_64 desktop geometry and LF line-ending parity."
+            }
+            OsFamilyFilter::Windows => {
+                "Applies Windows Win32 desktop geometry and CRLF line-ending parity."
+            }
+        };
+
+        card_frame(
+            palette,
+            Column::new()
+                .spacing(12)
+                .width(Length::Fill)
+                .push(hrow(
+                    10.0,
+                    vec![
+                        card_title("Device & OS Simulation").into(),
+                        space().width(Length::Fill).into(),
+                        badge_pill(palette, honesty_label, honesty_tone),
+                    ],
+                ))
+                .push(os_tabs)
+                .push(hrow(8.0, controls))
+                .push(metrics)
+                .push(muted_text(palette, note)),
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn engine_card<'a>(
+        &'a self,
+        palette: &'a InkVioletPalette,
         engine: EngineFamily,
         component: UpdateComponent,
         icon_svg: &'static [u8],
         title: &'static str,
         launch_label: &'static str,
         subtitle: &'static str,
-    ) -> Element<'_, LauncherMessage> {
-        let palette = self.palette();
-        let accent = color_or(&palette.accent, Color::WHITE);
+    ) -> Element<'a, LauncherMessage> {
         let tile_style = raised_style(palette);
+        let installed_bin = find_installed_engine_binary(engine).is_some();
 
         let version = self
             .update_panel()
@@ -90,11 +225,12 @@ impl LauncherApp {
 
         let (pill_text, pill_tone) = match version {
             Some(ver) => (format!("v{ver}"), BadgeTone::Ok),
-            None if self.daemon_connected() => ("Connected".into(), BadgeTone::Accent),
-            None => ("On demand".into(), BadgeTone::Neutral),
+            None if installed_bin => ("Installed".into(), BadgeTone::Ok),
+            None if self.daemon_connected() => ("Managed".into(), BadgeTone::Accent),
+            None => ("Not installed".into(), BadgeTone::Neutral),
         };
 
-        let icon_tile = container(tinted_icon(icon_svg, 22.0, accent))
+        let icon_tile = container(tinted_icon(icon_svg, 22.0, palette.colors.accent))
             .width(42)
             .height(42)
             .align_x(iced::Alignment::Center)
@@ -105,7 +241,7 @@ impl LauncherApp {
             self.focused_target() == FocusTarget::LaunchProfile && self.selected_engine() == engine;
 
         let card_body = Column::new()
-            .spacing(14)
+            .spacing(12)
             .width(Length::Fill)
             .push(hrow(
                 12.0,
@@ -114,7 +250,7 @@ impl LauncherApp {
                     Column::new()
                         .spacing(2)
                         .width(Length::Fill)
-                        .push(ui_text(title).size(17))
+                        .push(card_title(title))
                         .push(muted_text(palette, subtitle))
                         .into(),
                     badge_pill(palette, pill_text, pill_tone),
@@ -122,7 +258,7 @@ impl LauncherApp {
             ))
             .push(divider(palette))
             .push(hrow(
-                10.0,
+                8.0,
                 vec![
                     styled_button(
                         palette,
@@ -135,7 +271,7 @@ impl LauncherApp {
                         palette,
                         "Check updates",
                         LauncherMessage::CheckComponentUpdate(component),
-                        ButtonVariant::Ghost,
+                        ButtonVariant::Secondary,
                         false,
                     ),
                 ],
@@ -147,8 +283,10 @@ impl LauncherApp {
             .into()
     }
 
-    fn connection_status_panel(&self) -> Element<'_, LauncherMessage> {
-        let palette = self.palette();
+    fn connection_status_panel<'a>(
+        &'a self,
+        palette: &'a InkVioletPalette,
+    ) -> Element<'a, LauncherMessage> {
         let daemon_tone = if self.daemon_connected() {
             BadgeTone::Ok
         } else {
@@ -159,15 +297,13 @@ impl LauncherApp {
         } else {
             "Standby"
         };
-        let active_sessions = self.active_session_count();
-
         let body = Column::new()
             .spacing(12)
             .width(Length::Fill)
             .push(hrow(
                 10.0,
                 vec![
-                    ui_text("Connection & Core Status").size(16).into(),
+                    card_title("Connection & Runtime Status").into(),
                     badge_pill(palette, daemon_label, daemon_tone),
                     space().width(Length::Fill).into(),
                     styled_button(
@@ -181,33 +317,55 @@ impl LauncherApp {
             ))
             .push(divider(palette))
             .push(hrow(
-                12.0,
+                10.0,
                 vec![
-                    self.stat_cell("Numera Browser (NCB-2)", daemon_label),
-                    self.stat_cell("Active Sessions", &active_sessions.to_string()),
-                    self.stat_cell("CLI / MCP Binary", "Numera-Browser-core-cli"),
+                    self.metric_cell(palette, "NCB-2 Daemon", daemon_label),
+                    self.metric_cell(
+                        palette,
+                        "Active Sessions",
+                        &self.active_session_count().to_string(),
+                    ),
+                    self.metric_cell(palette, "CLI / MCP Binary", "Numera-Browser-core-cli"),
                 ],
-            ))
-            .push(muted_text(
-                palette,
-                "Read-only runtime telemetry. Create, edit, and organize profiles inside Numera Browser.",
             ));
 
         card_frame(palette, body)
     }
 
-    fn stat_cell(&self, label: &'static str, value: &str) -> Element<'_, LauncherMessage> {
-        let palette = self.palette();
+    fn metric_cell<'a>(
+        &'a self,
+        palette: &'a InkVioletPalette,
+        label: &'static str,
+        value: &str,
+    ) -> Element<'a, LauncherMessage> {
         let style = raised_style(palette);
         container(
             Column::new()
-                .spacing(4)
-                .push(muted_text(palette, label))
-                .push(ui_text(value).size(14)),
+                .spacing(3)
+                .push(
+                    ui_medium(label)
+                        .size(11.5)
+                        .color(palette.colors.text_secondary),
+                )
+                .push(mono_text(palette, value, 12.5).color(palette.colors.text_primary)),
         )
         .width(Length::FillPortion(1))
-        .padding([10, 12])
+        .padding([9, 12])
         .style(move |_| style)
         .into()
+    }
+}
+
+fn short_preset_label(preset_id: &str, fallback: &str) -> String {
+    match preset_id {
+        "desktop-windows-1080p" => "Windows 1080p".into(),
+        "desktop-linux-1080p" => "Linux 1080p".into(),
+        "desktop-macos-1440p" => "macOS Retina 1440p".into(),
+        "desktop-macos-1080p" => "macOS 1080p".into(),
+        "android-pixel-9" => "Pixel 9".into(),
+        "android-galaxy-s24" => "Galaxy S24".into(),
+        "iphone-16-pro-sim" => "iPhone 16 Pro".into(),
+        "iphone-15-sim" => "iPhone 15".into(),
+        _ => fallback.into(),
     }
 }

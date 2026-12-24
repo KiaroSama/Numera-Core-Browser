@@ -29,7 +29,7 @@ pub fn decode_window_icon_rgba(bytes: &[u8]) -> Option<(Vec<u8>, u32, u32)> {
     let mut decoder = Decoder::new(Cursor::new(bytes));
     decoder.set_transformations(Transformations::EXPAND | Transformations::STRIP_16);
     let mut reader = decoder.read_info().ok()?;
-    let buf_size = reader.output_buffer_size();
+    let buf_size = reader.output_buffer_size()?;
     let mut raw = vec![0u8; buf_size];
     let info = reader.next_frame(&mut raw).ok()?;
     if info.width == 0 || info.height == 0 {

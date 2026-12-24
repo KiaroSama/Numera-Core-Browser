@@ -131,6 +131,40 @@ impl DeviceCatalog {
         self.presets.iter().find(|p| &p.preset_id == preset_id)
     }
 
+    /// Classifies a preset into one of the five user-facing OS families.
+    #[must_use]
+    pub fn preset_os_family(preset: &DevicePreset) -> &'static str {
+        let rt = preset.native_os_runtime.to_ascii_lowercase();
+        let plat = preset.navigator_platform.to_ascii_lowercase();
+        if rt.contains("windows") || plat.contains("win") {
+            "windows"
+        } else if rt.contains("macos") || plat.contains("mac") {
+            "macos"
+        } else if rt.contains("android") {
+            "android"
+        } else if rt.contains("ios") || plat.contains("iphone") {
+            "ios"
+        } else {
+            "linux"
+        }
+    }
+
+    /// Returns all presets belonging to the requested OS family (`windows`, `linux`, `macos`, `android`, `ios`).
+    #[must_use]
+    pub fn presets_by_os_family(&self, os_family: &str) -> Vec<&DevicePreset> {
+        let needle = os_family.trim().to_ascii_lowercase();
+        self.presets
+            .iter()
+            .filter(|preset| Self::preset_os_family(preset) == needle)
+            .collect()
+    }
+
+    /// Returns the default preset for the requested OS family.
+    #[must_use]
+    pub fn default_for_os(&self, os_family: &str) -> Option<&DevicePreset> {
+        self.presets_by_os_family(os_family).into_iter().next()
+    }
+
     /// Returns the default preset ID for a given `DeviceMode` and host platform.
     pub fn default_preset_id(
         &self,
@@ -163,7 +197,11 @@ impl DeviceCatalog {
 
 /// Loads and validates the built-in provenance-backed `devices/catalog-v1.json`.
 pub fn builtin_catalog() -> Result<DeviceCatalog, CoreError> {
-    DeviceCatalog::from_json_str(BUILTIN_CATALOG_JSON)
+    static CACHE: std::sync::OnceLock<Result<DeviceCatalog, CoreError>> =
+        std::sync::OnceLock::new();
+    CACHE
+        .get_or_init(|| DeviceCatalog::from_json_str(BUILTIN_CATALOG_JSON))
+        .clone()
 }
 
 #[cfg(test)]

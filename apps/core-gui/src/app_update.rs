@@ -21,12 +21,56 @@ impl LauncherApp {
         use LauncherMessage::*;
         match msg {
             SetChromeThemeMode(mode) => {
-                self.palette = load_palette(mode, self.host_dark)?;
+                let next_palette = load_palette(mode, self.host_dark)?;
+                let mode_changed = next_palette.resolved_mode != self.palette.resolved_mode;
+                let now = std::time::Instant::now();
+                if mode_changed {
+                    let from_dark = self.palette.resolved_mode == ResolvedChromeMode::Dark;
+                    self.previous_palette = Some(self.palette.clone());
+                    self.theme_sweep =
+                        Some(crate::theme_sweep::ThemeSweepState::start(from_dark, now));
+                    self.sweep_now = now;
+                }
+                self.palette = next_palette;
                 self.chrome_theme.mode = mode;
             }
             SetHostSystemDark(dark) => {
-                self.palette = load_palette(self.chrome_theme.mode, dark)?;
+                let next_palette = load_palette(self.chrome_theme.mode, dark)?;
+                let mode_changed = next_palette.resolved_mode != self.palette.resolved_mode;
+                let now = std::time::Instant::now();
+                if mode_changed {
+                    let from_dark = self.palette.resolved_mode == ResolvedChromeMode::Dark;
+                    self.previous_palette = Some(self.palette.clone());
+                    self.theme_sweep =
+                        Some(crate::theme_sweep::ThemeSweepState::start(from_dark, now));
+                    self.sweep_now = now;
+                }
+                self.palette = next_palette;
                 self.host_dark = dark;
+            }
+            ThemeSweepTick(now) => {
+                self.sweep_now = now;
+                if self.theme_sweep.is_some_and(|sweep| sweep.is_complete(now)) {
+                    self.theme_sweep = None;
+                    self.previous_palette = None;
+                }
+            }
+            SelectOsFamily(os) => {
+                self.device_sim.select_os(os);
+                self.last_status = format!("Device profile set to {}.", os.label());
+            }
+            SelectDevicePreset(preset_id) => {
+                self.device_sim.select_preset(preset_id.clone());
+                self.last_status = format!("Selected preset {preset_id}.");
+            }
+            ToggleDeviceOrientation => {
+                self.device_sim.toggle_orientation();
+                let orient = if self.device_sim.portrait {
+                    "Portrait"
+                } else {
+                    "Landscape"
+                };
+                self.last_status = format!("Orientation set to {orient}.");
             }
             SelectView(view) => {
                 self.active_view = view;
@@ -42,7 +86,8 @@ impl LauncherApp {
             }
             LaunchEngine(engine) => {
                 self.selected_engine = engine;
-                let status = actions.launch_engine(engine)?;
+                let preset = self.device_sim.clone();
+                let status = actions.launch_engine_with_device(engine, &preset)?;
                 self.set_engine_status(engine, status.clone());
                 self.last_status = status;
             }

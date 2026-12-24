@@ -25,9 +25,9 @@ use std::{
 
 type TestResult<T = ()> = Result<T, Box<dyn Error>>;
 
-// Exact palettes copied from Numera Browser dashboard/assets/app.css.
+// Exact palettes copied from Numera Browser dashboard/assets/app.css (lifted dark ramp v1.1.0).
 const DARK: [&str; 14] = [
-    "#0d0f14", "#11141b", "#171b24", "#1e2330", "#f1f3f8", "#a9b1c3", "#5c667d", "#262c3a",
+    "#14181f", "#191d24", "#1f242c", "#252b35", "#eceef3", "#a8aebd", "#5c667d", "#2e343f",
     "#8b7cff", "#6d5ce8", "#34d399", "#f5b942", "#ff6b7a", "#b7adff",
 ];
 const LIGHT: [&str; 14] = [
@@ -72,7 +72,7 @@ fn fixture_cache_report() -> CacheInspectionReport {
 }
 
 fn assert_palette(palette: &InkVioletPalette, mode: ResolvedChromeMode) -> TestResult {
-    assert_eq!(palette.token_revision, "1.0.0");
+    assert_eq!(palette.token_revision, "1.1.0");
     assert!(palette.website_appearance_isolated);
     assert_eq!(palette.resolved_mode, mode);
     let actual = [

@@ -177,6 +177,13 @@ pub fn resolve_identity(
         ("webauthn_uvpaa", request.webauthn_uvpaa.is_some()),
         ("bluetooth_available", request.bluetooth_available.is_some()),
         ("storage_quota_mib", request.storage_quota_mib.is_some()),
+        ("line_break_style", request.line_break_style.is_some()),
+        ("emoji_fallback_font", request.emoji_fallback_font.is_some()),
+        (
+            "headless_window_frame",
+            request.headless_window_frame.is_some(),
+        ),
+        ("telemetry_disabled", request.telemetry_disabled.is_some()),
     ];
     for (field, present) in configured {
         if present {
@@ -232,6 +239,10 @@ pub fn resolve_identity(
         webauthn_uvpaa: request.webauthn_uvpaa,
         bluetooth_available: request.bluetooth_available,
         storage_quota_mib: request.storage_quota_mib,
+        line_break_style: request.line_break_style,
+        emoji_fallback_font: request.emoji_fallback_font.clone(),
+        headless_window_frame: request.headless_window_frame.clone(),
+        telemetry_disabled: request.telemetry_disabled,
     })
 }
 

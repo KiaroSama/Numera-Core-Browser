@@ -1,13 +1,15 @@
-# Dual-Engine Identity and Environment Parity (Waves 1-3)
+# Dual-Engine Identity and Environment Parity (Waves 1-5)
 
 Last updated: 2026-12-24 UTC
 
 Numera Core Browser keeps all profile identity derivation, validation, and policy mapping in pure Rust (`core-contracts`, `core-identity`, `core-daemon`, `core-engine-host`, `engine-chromium`, `engine-firefox`) and forwards validated profile settings into thin clean-room C++ hooks in both Chromium (`158.0.8127.88` Linux / `159.0.8154.34` Windows) and Firefox (`161.0` Linux and Windows).
 
+- **v0.6.0 clean-room telemetry, privacy, and cross-OS rendering parity (18 surfaces):** Adds `line_break_style`, `emoji_fallback_font`, `headless_window_frame`, and `telemetry_disabled` across `core-contracts`, `core-identity`, `engine-chromium`, and `engine-firefox`, plus 2 macOS desktop presets (8 total across 5 OS families). Chromium adds `0016` (disable network-time query pings and background variations fetches) and `0017` (bidirectional `--numera-line-break-crlf` override inside `BlobData::AppendText`), plus `enable_reporting = false` and `enable_mdns = false` in build configs. Firefox adds `0013` (pref-gated onboarding and Nimbus/Normandy opt-out, SessionStore popup-close guard, Linux `environ` zeroing) and `0014` (`numera.identity.lineBreak.crlf` override in `BlobSet` and `nsPlainTextSerializer`), plus `MOZ_TELEMETRY_REPORTING=` and `MOZ_DATA_REPORTING=` in `.mozconfig`.
+
 - **v0.5.0 clean-room 4-browser parity & SOCKS5 UDP relay:** `crates/core-contracts/src/identity_parity.rs`, `crates/core-identity/src/resolve/`, `crates/engine-chromium/src/identity_parity.rs`, and `crates/engine-firefox/src/identity_parity.rs` add 14 validated, additive parity surfaces (`http_client_hints`, `webgl_params`, `audio_profile`, `media_codecs`, `battery`, `network_info`, `match_media`, `screen_orientation`, `webrtc_public_ip`, `client_rects_noise`, `system_ui_font`, `webauthn_uvpaa`, `bluetooth_available`, `storage_quota_mib`) with strict IP/header/delimiter validation, deterministic `client_rects_seed` derivation, process-local switch caching in Blink (`0005`), and cohesive per-OS font lists (`cohesive_os_fonts`). `crates/core-network/src/udp_relay.rs` adds RFC 1928 SOCKS5 `UDP ASSOCIATE` loopback relay with fragment rejection and fail-closed auth handling.
 - **v0.4.0 clean-room control-plane coherence:** `crates/core-identity/src/resolve/` enforces fail-closed IANA timezone validation (`validate_timezone`), trims and deduplicates `font_allowlist` while preserving CSS generic families (`normalize_font_allowlist`), checks software-renderer WebGL mismatches (`is_software_renderer_name` / `webgl_coherence_warnings`), and flags desktop `touch == true` pointer/hover mismatches (`desktop_touch_pointer_warnings`).
 
-- **Patch series inventory:** Chromium has 15 patches (`0001`-`0015`) in `engines/chromium/patches/series.json`; Firefox has 12 patches (`0001`-`0012`) in `engines/firefox/patches/series.json`. Prior Waves 1-3 (`0001`-`0011` Chromium, `0001`-`0008` Firefox) were verified `--fuzz=0`; `0012`-`0015` Chromium and `0009`-`0012` Firefox are verified against live upstream source trees via CI.
+- **Patch series inventory:** Chromium has 17 patches (`0001`-`0017`) in `engines/chromium/patches/series.json`; Firefox has 14 patches (`0001`-`0014`) in `engines/firefox/patches/series.json`. Waves 1-4 (`0001`-`0015` Chromium, `0001`-`0012` Firefox) compiled and passed live E2E in `v0.5.0`; Wave 5 (`0016`-`0017` Chromium, `0013`-`0014` Firefox) verifies against live upstream source trees via CI before the `v0.6.0` engine builds.
 - **Honest capability reporting:** `EngineCapabilities::chromium_default()` and `firefox_default()` advertise only surfaces already verified in live compiled browser binaries. New capability names move into the default advertised set only after compiled binaries pass live `tests/browser-e2e/src/run-e2e.ts` verification.
 
 ## Implemented Waves 1-3 Parity Matrix
@@ -44,6 +46,9 @@ Numera Core Browser keeps all profile identity derivation, validation, and polic
 | Wave 4b | WebAuthn UVPAA toggle | `webauthn_uvpaa` | `0005` + `0015`: `--numera-webauthn-uvpaa` | `0004` + `0012`: `numera.identity.webauthn.uvpaa` |
 | Wave 4b | Bluetooth availability toggle | `bluetooth_available` | `0005` + `0015`: `--numera-bluetooth-available` | `0004` + `0012`: `numera.identity.bluetooth.available` |
 | Wave 4b | Storage quota cap (MiB) | `storage_quota_mib` (`16..=1_048_576`) | `0005` + `0012`: `--numera-storage-quota-mib` | `0004` + `0010`: `numera.identity.storage.quotaMib` |
+| Wave 5 (v0.6.0) | Bidirectional `Blob`/serializer line-break parity | `line_break_style` (`crlf`/`lf`) | `0005` + `0017`: `BlobData::AppendText` (`--numera-line-break-crlf`) | `0004` + `0014`: `BlobSet.cpp` + `nsPlainTextSerializer.cpp` |
+| Wave 5 (v0.6.0) | Emoji fallback & headless frame insets | `emoji_fallback_font`, `headless_window_frame` | `0005`: `--numera-emoji-font`, `--numera-headless-frame` | `0004`: `numera.identity.font.emojiFallback`, `headless.frameInset*` |
+| Wave 5 (v0.6.0) | Telemetry & housekeeping hardening | `telemetry_disabled` + build config flags | `0016`: `network_time_tracker.cc`, `variations_service.cc` + GN flags | `0013`: onboarding, Nimbus/Normandy, SessionStore guard, Linux `environ` zeroing |
 
 ## 4-Browser Legitimate Parity Matrix (v0.5.0)
 
@@ -88,5 +93,5 @@ The following categories from Camoufox/Camoucat, CloakBrowser, Ungoogled-Chromiu
    - Virtual display / headless compositor shims (`virtual-display-claimed-screen`, `virtual-display-off-root-not-occluded`, `pointer-lock-offscreen`, `headless-software-webgl`)
    - `macos-sandbox-crash-fix` (macOS is outside Numera's 4-target Windows/Linux 64-bit matrix)
    - Low-level Windows OS emulation patches (`windows-crt-math`, `windows-keyboard`, `native-line-break`, `cpu-vendor-estimates`, `user-agent-app-name`).
-3. **Camoufox / LibreWolf / Ghostery fork-specific housekeeping:**
-   - `about-pages-parity`, `all-addons-private-mode`, `bundled-remote-settings`, `camoufox-window-module`, `config`, `contentaccessible-parity`, `cross-process-storage`, `disable-extension-newtab`, `ghostery/Disable-Onboarding-Messages`, `librewolf/disable-data-reporting-at-compile-time`, `nimbus-without-normandy`, `process-title-environ-leak`, `push-connect-on-demand`, `rust-vendor-unknown-fallback`, `sessionstore-popup-close-crash`, `windows-exe-manifest`.
+3. **Remaining Camoufox / LibreWolf / Ghostery fork-specific items (not ported):**
+   - `about-pages-parity`, `all-addons-private-mode`, `bundled-remote-settings`, `camoufox-window-module`, `config`, `contentaccessible-parity`, `cross-process-storage`, `disable-extension-newtab`, `push-connect-on-demand` (runtime pref disabled only), `rust-vendor-unknown-fallback`, `windows-exe-manifest`.

@@ -4,9 +4,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use core_contracts::{
     AudioProfileRequest, BatteryRequest, CoreError, GeolocationRequest, HttpClientHintsRequest,
-    MatchMediaRequest, MediaCodecsRequest, MediaDevicesMode, NetworkInfoRequest,
+    LineBreakStyle, MatchMediaRequest, MediaCodecsRequest, MediaDevicesMode, NetworkInfoRequest,
     ScreenOrientationRequest, ScreenPositionRequest, ScreenRequest, UserAgentClientHintsRequest,
-    WebGlParamsRequest, WebRtcIpPolicy,
+    WebGlParamsRequest, WebRtcIpPolicy, WindowFrameConfig,
 };
 use core_domain::{DesktopOsProfile, EngineFamily, HostPlatform};
 use serde::{Deserialize, Serialize};
@@ -252,6 +252,14 @@ pub struct EffectiveIdentity {
     pub bluetooth_available: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub storage_quota_mib: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line_break_style: Option<LineBreakStyle>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub emoji_fallback_font: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub headless_window_frame: Option<WindowFrameConfig>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub telemetry_disabled: Option<bool>,
 }
 
 /// Returns a cohesive OS font allowlist including dialog/form-control and Persian/Arabic coverage.
@@ -268,6 +276,7 @@ pub fn cohesive_os_fonts(os: &str) -> &'static [&'static str] {
             "Times New Roman",
             "Courier New",
             "Segoe UI Symbol",
+            "Segoe UI Emoji",
             "Vazirmatn",
             "Noto Sans Arabic",
         ],
@@ -279,15 +288,37 @@ pub fn cohesive_os_fonts(os: &str) -> &'static [&'static str] {
             "Arial",
             "Menlo",
             "Times New Roman",
+            "Apple Color Emoji",
             "Geeza Pro",
             "Vazirmatn",
             "Noto Sans Arabic",
+        ],
+        "ios" | "iphone" => &[
+            "SF Pro Text",
+            "SF Pro Display",
+            "Helvetica Neue",
+            "Helvetica",
+            "Arial",
+            "Menlo",
+            "Apple Color Emoji",
+            "Geeza Pro",
+            "Noto Sans Arabic",
+        ],
+        "android" => &[
+            "Roboto",
+            "Droid Sans",
+            "Noto Sans",
+            "Noto Sans Mono",
+            "Noto Color Emoji",
+            "Noto Naskh Arabic",
+            "Vazirmatn",
         ],
         _ => &[
             "DejaVu Sans",
             "Liberation Sans",
             "Noto Sans",
             "Noto Sans Mono",
+            "Noto Color Emoji",
             "Ubuntu",
             "Cantarell",
             "DejaVu Serif",

@@ -5,11 +5,13 @@ pub mod actions;
 mod actions_helpers;
 mod app_update;
 pub mod components;
+pub mod fonts;
 pub mod icons;
 pub mod profiles;
 pub mod state;
 pub mod theme;
 pub mod theme_styles;
+pub mod theme_sweep;
 pub mod updates;
 pub mod views;
 
@@ -23,12 +25,16 @@ pub use components::format_bytes;
 pub use icons::{WINDOW_ICON_PNG, decode_window_icon_rgba};
 pub use profiles::{ProfileRow, verify_website_identity_unchanged};
 pub use state::{
-    CORE_VERSION, CachePanelState, FocusTarget, InstallComponent, ModularSetupState, UiView,
-    appearance_label, cache_category_label, engine_label, theme_mode_label, truncate_commitment,
+    CORE_VERSION, CachePanelState, DeviceSimState, FocusTarget, InstallComponent,
+    ModularSetupState, OsFamilyFilter, UiView, appearance_label, cache_category_label,
+    engine_label, theme_mode_label, truncate_commitment,
 };
 pub use theme::{
     BadgeTone, ButtonVariant, InkVioletPalette, ResolvedChromeMode, contrast_ratio, load_palette,
     parse_hex_color, to_iced_theme,
+};
+pub use theme_sweep::{
+    SWEEP_DURATION, ThemeSweepOverlay, ThemeSweepState, ease, split_sweep_bounds,
 };
 pub use updates::{ComponentUpdateRow, UpdatePanelState};
 pub use views::donate_view::{
@@ -44,8 +50,12 @@ use iced::{Subscription, Theme, keyboard};
 pub enum LauncherMessage {
     SetChromeThemeMode(ChromeThemeMode),
     SetHostSystemDark(bool),
+    ThemeSweepTick(std::time::Instant),
     SelectView(UiView),
     SelectEngine(EngineFamily),
+    SelectOsFamily(OsFamilyFilter),
+    SelectDevicePreset(String),
+    ToggleDeviceOrientation,
     LaunchEngine(EngineFamily),
     SelectProfile(ProfileId),
     LaunchSelectedProfile,
@@ -75,10 +85,14 @@ pub enum LauncherMessage {
 pub struct LauncherApp {
     chrome_theme: ChromeTheme,
     palette: InkVioletPalette,
+    previous_palette: Option<InkVioletPalette>,
+    theme_sweep: Option<ThemeSweepState>,
+    sweep_now: std::time::Instant,
     host_dark: bool,
     profiles: Vec<ProfileRow>,
     selected_profile: Option<ProfileId>,
     selected_engine: EngineFamily,
+    device_sim: DeviceSimState,
     chromium_status: String,
     firefox_status: String,
     active_view: UiView,
@@ -108,12 +122,16 @@ impl LauncherApp {
         Ok(Self {
             chrome_theme,
             palette,
+            previous_palette: None,
+            theme_sweep: None,
+            sweep_now: std::time::Instant::now(),
             host_dark,
             profiles,
             selected_profile,
             selected_engine,
-            chromium_status: "Ready to launch standalone or via Numera Browser.".into(),
-            firefox_status: "Ready to launch standalone or via Numera Browser.".into(),
+            device_sim: DeviceSimState::default(),
+            chromium_status: "Ready to launch.".into(),
+            firefox_status: "Ready to launch.".into(),
             active_view: UiView::Runtime,
             focus: 0,
             daemon_connected: false,
@@ -122,7 +140,7 @@ impl LauncherApp {
             cache_panel: CachePanelState::default(),
             show_donate: false,
             copied_wallet_network: None,
-            last_status: "Standby. Launch Chromium or Firefox, or connect Numera Browser.".into(),
+            last_status: "Standby. Choose a device preset and launch Chromium or Firefox.".into(),
         })
     }
 
@@ -180,6 +198,15 @@ impl LauncherApp {
     }
     pub fn selected_engine(&self) -> EngineFamily {
         self.selected_engine
+    }
+    pub fn device_sim(&self) -> &DeviceSimState {
+        &self.device_sim
+    }
+    pub fn active_sweep(&self) -> Option<ThemeSweepState> {
+        self.theme_sweep
+    }
+    pub fn previous_palette(&self) -> Option<&InkVioletPalette> {
+        self.previous_palette.as_ref()
     }
     pub fn engine_status(&self, engine: EngineFamily) -> &str {
         match engine {
@@ -258,10 +285,14 @@ impl LauncherApp {
     }
 
     pub fn subscription(&self) -> Subscription<LauncherMessage> {
-        Subscription::batch([
+        let mut subs = vec![
             iced::keyboard::listen().filter_map(keypress),
             iced::system::theme_changes().map(host_theme_message),
-        ])
+        ];
+        if self.theme_sweep.is_some() {
+            subs.push(iced::window::frames().map(LauncherMessage::ThemeSweepTick));
+        }
+        Subscription::batch(subs)
     }
 }
 
@@ -372,6 +403,25 @@ mod tests {
         let _ = app.theme();
         let _ = app.subscription();
         let _ = app.apply_message(LauncherMessage::SetChromeThemeMode(ChromeThemeMode::Dark));
+        let _ = app.apply_message(LauncherMessage::SetChromeThemeMode(ChromeThemeMode::Light));
+        assert!(app.active_sweep().is_some());
+        assert!(app.previous_palette().is_some());
+        let done_at =
+            std::time::Instant::now() + SWEEP_DURATION + std::time::Duration::from_millis(5);
+        let _ = app.apply_message(LauncherMessage::ThemeSweepTick(done_at));
+        assert!(app.active_sweep().is_none());
+        assert!(app.previous_palette().is_none());
+        let _ = app.apply_message(LauncherMessage::SelectOsFamily(OsFamilyFilter::Macos));
+        assert_eq!(app.device_sim().preset_id, "desktop-macos-1440p");
+        let _ = app.apply_message(LauncherMessage::SelectOsFamily(OsFamilyFilter::Ios));
+        assert!(app.device_sim().is_mobile() && app.device_sim().portrait);
+        let _ = app.apply_message(LauncherMessage::ToggleDeviceOrientation);
+        assert!(!app.device_sim().portrait);
+        let _ = app.apply_message(LauncherMessage::SelectDevicePreset(
+            "android-pixel-9".into(),
+        ));
+        assert!(app.device_sim().portrait);
+        let _ = app.view();
         Ok(())
     }
 }

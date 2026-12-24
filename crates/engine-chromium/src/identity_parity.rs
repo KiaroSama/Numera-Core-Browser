@@ -335,6 +335,34 @@ pub(crate) fn validate_and_emit_parity(
             quota,
         );
     }
+    if let Some(style) = identity.line_break_style {
+        let crlf = u8::from(matches!(style, core_contracts::LineBreakStyle::Crlf));
+        out.put("numera-line-break-crlf", "NUMERA_LINE_BREAK_CRLF", crlf);
+    }
+    if let Some(font) = &identity.emoji_fallback_font {
+        check_text("emoji_fallback_font", font)?;
+        if font.trim().is_empty() || font.chars().count() > 128 || font.contains([',', ';']) {
+            return Err(invalid("Chromium emoji_fallback_font is invalid.".into()));
+        }
+        out.put("numera-emoji-font", "NUMERA_EMOJI_FONT", font);
+    }
+    if let Some(frame) = &identity.headless_window_frame {
+        let encoded = format!(
+            "{},{},{}",
+            frame.inset_top_px.unwrap_or(0),
+            frame.inset_side_px.unwrap_or(0),
+            frame.inset_bottom_px.unwrap_or(0)
+        );
+        out.put("numera-headless-frame", "NUMERA_HEADLESS_FRAME", encoded);
+    }
+    if identity.telemetry_disabled.unwrap_or(false) {
+        out.push_arg("--disable-background-networking");
+        out.push_arg("--disable-domain-reliability");
+        out.push_arg("--disable-component-update");
+        out.push_arg("--metrics-recording-only");
+        out.push_arg("--no-pings");
+        out.push_arg("--disable-sync");
+    }
     Ok(())
 }
 
@@ -452,6 +480,14 @@ mod tests {
             webauthn_uvpaa: Some(true),
             bluetooth_available: Some(false),
             storage_quota_mib: Some(2048),
+            line_break_style: Some(core_contracts::LineBreakStyle::Crlf),
+            emoji_fallback_font: Some("Segoe UI Emoji".into()),
+            headless_window_frame: Some(core_contracts::WindowFrameConfig {
+                inset_top_px: Some(32),
+                inset_side_px: Some(8),
+                inset_bottom_px: Some(8),
+            }),
+            telemetry_disabled: Some(true),
         }
     }
 

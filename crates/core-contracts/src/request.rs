@@ -238,6 +238,14 @@ pub struct IdentityRequest {
     pub bluetooth_available: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub storage_quota_mib: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line_break_style: Option<crate::identity_parity::LineBreakStyle>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub emoji_fallback_font: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub headless_window_frame: Option<crate::identity_parity::WindowFrameConfig>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub telemetry_disabled: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]

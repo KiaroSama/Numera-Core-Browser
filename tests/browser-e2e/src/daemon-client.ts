@@ -82,6 +82,7 @@ export interface FingerprintProbe {
   readonly workerTimezone: string | null;
   readonly mediaDevicesCount: number | null;
   readonly speechVoicesCount: number | null;
+  readonly blobNativeEol: string | null;
 }
 
 export interface HttpHeadersProbe {

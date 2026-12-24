@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 
 const MAX_MANIFEST_BYTES: u64 = 1024 * 1024;
 const DEVICE_SIMULATION_NOTE: &str = "Desktop simulation only. iPhone-like mode requires testing_only and does not provide Safari, WebKit, or a physical phone.";
-/// Additive v0.5.0 clean-room identity parity surfaces exposed across CLI, MCP, and contracts.
+/// Additive v0.6.0 clean-room identity parity surfaces exposed across CLI, MCP, and contracts.
 pub const IDENTITY_PARITY_SURFACES: &[&str] = &[
     "http_client_hints",
     "webgl_params",
@@ -28,6 +28,10 @@ pub const IDENTITY_PARITY_SURFACES: &[&str] = &[
     "webauthn_uvpaa",
     "bluetooth_available",
     "storage_quota_mib",
+    "line_break_style",
+    "emoji_fallback_font",
+    "headless_window_frame",
+    "telemetry_disabled",
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]

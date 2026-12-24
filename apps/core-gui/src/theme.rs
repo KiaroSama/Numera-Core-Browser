@@ -1,4 +1,4 @@
-//! Numera Browser palette tokens, WCAG contrast helpers, and style re-exports.
+//! Numera Browser palette tokens, pre-parsed color cache, WCAG contrast checks, and styles.
 
 use std::collections::BTreeMap;
 
@@ -10,6 +10,7 @@ use serde::Deserialize;
 use crate::state::error;
 pub use crate::theme_styles::{
     badge_style, button_style, card_style, page_style, rail_style, raised_style, rule_style,
+    toggle_knob_style, toggle_track_style,
 };
 
 const TOKENS: &str = include_str!("../../../contracts/ncb-2/theme-tokens-v1.json");
@@ -20,7 +21,28 @@ pub enum ResolvedChromeMode {
     Light,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// Pre-parsed RGBA colors cached once per palette load so frames never re-parse hex strings.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ResolvedColors {
+    pub bg_rail: Color,
+    pub surface_page: Color,
+    pub surface_panel: Color,
+    pub surface_raised: Color,
+    pub text_primary: Color,
+    pub text_secondary: Color,
+    pub border_strong: Color,
+    pub border_subtle: Color,
+    pub accent: Color,
+    pub accent_strong: Color,
+    pub state_ok: Color,
+    pub state_warn: Color,
+    pub state_error: Color,
+    pub focus_ring: Color,
+    pub primary_fg: Color,
+    pub primary_bg: Color,
+}
+
+#[derive(Debug, Clone, PartialEq)]
 pub struct InkVioletPalette {
     pub token_revision: String,
     pub resolved_mode: ResolvedChromeMode,
@@ -39,6 +61,7 @@ pub struct InkVioletPalette {
     pub state_warn: String,
     pub state_error: String,
     pub focus_ring_hex: String,
+    pub colors: ResolvedColors,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -86,20 +109,20 @@ pub fn load_palette(mode: ChromeThemeMode, host_dark: bool) -> Result<InkVioletP
         ChromeThemeMode::Light => false,
         ChromeThemeMode::System => host_dark,
     };
-    let (resolved_mode, colors, expected_focus) = if dark {
+    let (resolved_mode, colors_map, expected_focus) = if dark {
         (ResolvedChromeMode::Dark, &tokens.dark, "#b7adff")
     } else {
         (ResolvedChromeMode::Light, &tokens.light, "#5b4be0")
     };
-    let color = |name: &str| -> Result<String, CoreError> {
+    let color_hex = |name: &str| -> Result<String, CoreError> {
         let key = tokens.semantic.get(name).map_or(name, String::as_str);
-        let value = colors
+        let value = colors_map
             .get(key)
             .ok_or_else(|| invalid("A required theme color is missing."))?;
         parse_hex_color(value)?;
         Ok(value.clone())
     };
-    let focus_ring_hex = color("focus-ring")?;
+    let focus_ring_hex = color_hex("focus-ring")?;
     if tokens.schema_version != 1
         || tokens.token_revision.is_empty()
         || !tokens.policy.website_appearance_isolated
@@ -109,24 +132,62 @@ pub fn load_palette(mode: ChromeThemeMode, host_dark: bool) -> Result<InkVioletP
             "Theme tokens do not match the Numera Browser palette contract.",
         ));
     }
+    let bg_rail = color_hex("surface-rail")?;
+    let surface_page = color_hex("surface-page")?;
+    let surface_panel = color_hex("surface-panel")?;
+    let surface_raised = color_hex("surface-raised")?;
+    let text_primary = color_hex("text-primary")?;
+    let text_secondary = color_hex("text-secondary")?;
+    let border_strong = color_hex("border-strong")?;
+    let border_subtle = color_hex("border-subtle")?;
+    let accent = color_hex("accent")?;
+    let accent_strong = color_hex("accent-strong")?;
+    let state_ok = color_hex("state-ok")?;
+    let state_warn = color_hex("state-warn")?;
+    let state_error = color_hex("state-error")?;
+
+    let (primary_fg_hex, primary_bg_hex) = match resolved_mode {
+        ResolvedChromeMode::Dark => ("#141720", accent.as_str()),
+        ResolvedChromeMode::Light => ("#ffffff", accent_strong.as_str()),
+    };
+    let colors = ResolvedColors {
+        bg_rail: parse_hex_color(&bg_rail)?,
+        surface_page: parse_hex_color(&surface_page)?,
+        surface_panel: parse_hex_color(&surface_panel)?,
+        surface_raised: parse_hex_color(&surface_raised)?,
+        text_primary: parse_hex_color(&text_primary)?,
+        text_secondary: parse_hex_color(&text_secondary)?,
+        border_strong: parse_hex_color(&border_strong)?,
+        border_subtle: parse_hex_color(&border_subtle)?,
+        accent: parse_hex_color(&accent)?,
+        accent_strong: parse_hex_color(&accent_strong)?,
+        state_ok: parse_hex_color(&state_ok)?,
+        state_warn: parse_hex_color(&state_warn)?,
+        state_error: parse_hex_color(&state_error)?,
+        focus_ring: parse_hex_color(&focus_ring_hex)?,
+        primary_fg: parse_hex_color(primary_fg_hex)?,
+        primary_bg: parse_hex_color(primary_bg_hex)?,
+    };
+
     Ok(InkVioletPalette {
         token_revision: tokens.token_revision.clone(),
         resolved_mode,
         website_appearance_isolated: tokens.policy.website_appearance_isolated,
-        bg_rail: color("surface-rail")?,
-        surface_page: color("surface-page")?,
-        surface_panel: color("surface-panel")?,
-        surface_raised: color("surface-raised")?,
-        text_primary: color("text-primary")?,
-        text_secondary: color("text-secondary")?,
-        border_strong: color("border-strong")?,
-        border_subtle: color("border-subtle")?,
-        accent: color("accent")?,
-        accent_strong: color("accent-strong")?,
-        state_ok: color("state-ok")?,
-        state_warn: color("state-warn")?,
-        state_error: color("state-error")?,
+        bg_rail,
+        surface_page,
+        surface_panel,
+        surface_raised,
+        text_primary,
+        text_secondary,
+        border_strong,
+        border_subtle,
+        accent,
+        accent_strong,
+        state_ok,
+        state_warn,
+        state_error,
         focus_ring_hex,
+        colors,
     })
 }
 
@@ -192,12 +253,12 @@ pub fn to_iced_theme(palette: &InkVioletPalette) -> Result<Theme, CoreError> {
     Ok(Theme::custom(
         name,
         iced::theme::Palette {
-            background: parse_hex_color(&palette.surface_page)?,
-            text: parse_hex_color(&palette.text_primary)?,
-            primary: parse_hex_color(&palette.accent)?,
-            success: parse_hex_color(&palette.state_ok)?,
-            warning: parse_hex_color(&palette.state_warn)?,
-            danger: parse_hex_color(&palette.state_error)?,
+            background: palette.colors.surface_page,
+            text: palette.colors.text_primary,
+            primary: palette.colors.accent,
+            success: palette.colors.state_ok,
+            warning: palette.colors.state_warn,
+            danger: palette.colors.state_error,
         },
     ))
 }
@@ -221,6 +282,7 @@ mod tests {
         assert_eq!(light.resolved_mode, ResolvedChromeMode::Light);
         assert_eq!(sys_dark.resolved_mode, ResolvedChromeMode::Dark);
         assert_eq!(sys_light.resolved_mode, ResolvedChromeMode::Light);
+        assert_eq!(dark.token_revision, "1.1.0");
 
         for palette in [&dark, &light] {
             let iced_theme = to_iced_theme(palette)?;
@@ -229,6 +291,9 @@ mod tests {
             let _ = card_style(palette);
             let _ = raised_style(palette);
             let _ = rule_style(palette);
+            let _ = toggle_track_style(palette, true, false);
+            let _ = toggle_track_style(palette, false, true);
+            let _ = toggle_knob_style(palette, true);
             for bg in [
                 &palette.surface_page,
                 &palette.surface_panel,

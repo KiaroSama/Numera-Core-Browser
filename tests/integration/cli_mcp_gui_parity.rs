@@ -78,6 +78,8 @@ const ROADMAP_CLI_COMMANDS: &[&str] = &[
     "donate",
     "cache inspect",
     "cache purge",
+    "device list",
+    "device inspect",
     "mcp",
 ];
 
@@ -144,6 +146,8 @@ fn ncb2_operations_map_one_to_one_to_cli_and_mcp() -> TestResult {
     assert_eq!(mapped_mcp_tools.len(), 27);
 
     let offline_pairs = [
+        ("device list", "device_list"),
+        ("device inspect", "device_inspect"),
         ("doctor", "doctor"),
         ("donate", "donate_info"),
         ("install plan", "install_plan"),
@@ -164,7 +168,7 @@ fn ncb2_operations_map_one_to_one_to_cli_and_mcp() -> TestResult {
     assert_eq!(def_names.as_slice(), MCP_TOOL_NAMES);
 
     let report = core_cli::doctor::inspect(None);
-    assert_eq!(report.identity_parity_surfaces.len(), 14);
+    assert_eq!(report.identity_parity_surfaces.len(), 18);
     for surface in [
         "http_client_hints",
         "webgl_params",
@@ -180,6 +184,10 @@ fn ncb2_operations_map_one_to_one_to_cli_and_mcp() -> TestResult {
         "webauthn_uvpaa",
         "bluetooth_available",
         "storage_quota_mib",
+        "line_break_style",
+        "emoji_fallback_font",
+        "headless_window_frame",
+        "telemetry_disabled",
     ] {
         assert!(
             report.identity_parity_surfaces.contains(&surface),
@@ -194,6 +202,8 @@ fn ncb2_operations_map_one_to_one_to_cli_and_mcp() -> TestResult {
     assert!(launch_def.description.contains("screen_orientation"));
     assert!(launch_def.description.contains("webrtc_public_ip"));
     assert!(launch_def.description.contains("storage_quota_mib"));
+    assert!(launch_def.description.contains("line_break_style"));
+    assert!(launch_def.description.contains("telemetry_disabled"));
     Ok(())
 }
 

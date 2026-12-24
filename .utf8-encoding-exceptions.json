@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "exceptions": [
+    {
+      "path": "assets/fonts/JetBrainsMono-Medium.ttf",
+      "encoding": "binary-ttf",
+      "reason": "Binary static TrueType font (SIL OFL 1.1) from JetBrains/JetBrainsMono v2.304 embedded into Numera core Browser GUI.",
+      "verification": "Official release TTF binary verified against upstream release asset; must not be text-transcoded."
+    },
+    {
+      "path": "assets/fonts/JetBrainsMono-Regular.ttf",
+      "encoding": "binary-ttf",
+      "reason": "Binary static TrueType font (SIL OFL 1.1) from JetBrains/JetBrainsMono v2.304 embedded into Numera core Browser GUI.",
+      "verification": "Official release TTF binary verified against upstream release asset; must not be text-transcoded."
+    },
+    {
+      "path": "assets/fonts/SpaceGrotesk-Bold.ttf",
+      "encoding": "binary-ttf",
+      "reason": "Binary static TrueType font (SIL OFL 1.1) from floriankarsten/space-grotesk 2.0.0 embedded into Numera core Browser GUI.",
+      "verification": "Official release TTF binary verified against upstream release asset; must not be text-transcoded."
+    },
+    {
+      "path": "assets/fonts/SpaceGrotesk-Medium.ttf",
+      "encoding": "binary-ttf",
+      "reason": "Binary static TrueType font (SIL OFL 1.1) from floriankarsten/space-grotesk 2.0.0 embedded into Numera core Browser GUI.",
+      "verification": "Official release TTF binary verified against upstream release asset; must not be text-transcoded."
+    }
+  ]
+}

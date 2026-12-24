@@ -1,16 +1,17 @@
-//! Reusable accessible English-only UI widgets matching the Numera Browser palette.
+//! Reusable accessible UI widgets using bundled Inter / Space Grotesk / JetBrains Mono fonts.
 
 use iced::{
-    Alignment, Color, Element, Length,
-    widget::{Row, button, container, row, rule, text},
+    Alignment, Border, Color, Element, Length, Shadow,
+    widget::{Row, button, container, row, rule, space, text},
 };
 
 use crate::{
     LauncherMessage,
+    fonts::{FONT_DISPLAY, FONT_DISPLAY_MEDIUM, FONT_MONO_MEDIUM, FONT_UI, FONT_UI_MEDIUM},
     icons::tinted_icon,
     theme::{
         BadgeTone, ButtonVariant, InkVioletPalette, badge_style, button_style, card_style,
-        color_or, rule_style,
+        rule_style, toggle_knob_style, toggle_track_style,
     },
 };
 
@@ -31,15 +32,39 @@ pub fn format_bytes(bytes: u64) -> String {
 }
 
 pub fn ui_text<'a>(content: impl Into<String>) -> iced::widget::Text<'a> {
+    text(content.into()).font(FONT_UI).line_height(1.4)
+}
+
+pub fn ui_medium<'a>(content: impl Into<String>) -> iced::widget::Text<'a> {
+    text(content.into()).font(FONT_UI_MEDIUM).line_height(1.35)
+}
+
+pub fn heading_text<'a>(content: impl Into<String>, size: f32) -> iced::widget::Text<'a> {
+    text(content.into()).font(FONT_DISPLAY).size(size)
+}
+
+pub fn card_title<'a>(content: impl Into<String>) -> iced::widget::Text<'a> {
+    text(content.into()).font(FONT_DISPLAY_MEDIUM).size(15)
+}
+
+pub fn mono_text<'a>(
+    palette: &InkVioletPalette,
+    content: impl Into<String>,
+    size: f32,
+) -> iced::widget::Text<'a> {
     text(content.into())
+        .font(FONT_MONO_MEDIUM)
+        .size(size)
+        .color(palette.colors.text_secondary)
 }
 
 pub fn muted_text<'a>(
     palette: &InkVioletPalette,
     content: impl Into<String>,
 ) -> iced::widget::Text<'a> {
-    let secondary = color_or(&palette.text_secondary, Color::from_rgb8(169, 177, 195));
-    ui_text(content).size(13).color(secondary)
+    ui_text(content)
+        .size(13)
+        .color(palette.colors.text_secondary)
 }
 
 pub fn styled_button<'a>(
@@ -49,12 +74,72 @@ pub fn styled_button<'a>(
     variant: ButtonVariant,
     focused: bool,
 ) -> Element<'a, LauncherMessage> {
-    button(ui_text(label).size(13))
+    button(ui_medium(label).size(13))
         .on_press(message)
-        .padding([9, 15])
-        .height(38)
+        .padding([8, 14])
+        .height(36)
         .style(button_style(palette, variant, focused))
         .into()
+}
+
+pub fn compact_chip<'a>(
+    palette: &InkVioletPalette,
+    label: impl Into<String>,
+    message: LauncherMessage,
+    active: bool,
+    focused: bool,
+) -> Element<'a, LauncherMessage> {
+    let variant = if active {
+        ButtonVariant::PillActive
+    } else {
+        ButtonVariant::PillIdle
+    };
+    button(ui_medium(label).size(12.5))
+        .on_press(message)
+        .padding([6, 12])
+        .height(32)
+        .style(button_style(palette, variant, focused))
+        .into()
+}
+
+/// Real accessible pill toggle switch (40x22 track + circular knob + label).
+pub fn toggle_switch<'a>(
+    palette: &InkVioletPalette,
+    label: impl Into<String>,
+    on: bool,
+    message: LauncherMessage,
+    focused: bool,
+) -> Element<'a, LauncherMessage> {
+    let track_style = toggle_track_style(palette, on, focused);
+    let knob_style = toggle_knob_style(palette, on);
+    let knob = container(space())
+        .width(16)
+        .height(16)
+        .style(move |_| knob_style);
+    let track = container(row![knob].width(Length::Fill).align_y(Alignment::Center))
+        .width(40)
+        .height(22)
+        .padding(3)
+        .align_x(if on { Alignment::End } else { Alignment::Start })
+        .align_y(Alignment::Center)
+        .style(move |_| track_style);
+
+    let text_primary = palette.colors.text_primary;
+    button(
+        row![track, ui_medium(label).size(12.5)]
+            .spacing(8)
+            .align_y(Alignment::Center),
+    )
+    .on_press(message)
+    .padding([4, 6])
+    .style(move |_, _| button::Style {
+        background: None,
+        text_color: text_primary,
+        border: Border::default(),
+        shadow: Shadow::default(),
+        snap: true,
+    })
+    .into()
 }
 
 /// Compact 34x34 square icon button matching Numera Browser's header theme switcher.
@@ -64,7 +149,7 @@ pub fn icon_button<'a>(
     message: LauncherMessage,
     focused: bool,
 ) -> Element<'a, LauncherMessage> {
-    let fg = color_or(&palette.text_primary, Color::WHITE);
+    let fg = palette.colors.text_primary;
     button(
         container(tinted_icon(icon_svg, 16.0, fg))
             .width(Length::Fill)
@@ -94,19 +179,32 @@ pub fn nav_button<'a>(
         ButtonVariant::NavIdle
     };
     let icon_color = if active {
-        color_or(&palette.accent, Color::WHITE)
+        palette.colors.accent
     } else {
-        color_or(&palette.text_secondary, Color::WHITE)
+        palette.colors.text_secondary
     };
+    let accent_color = palette.colors.accent;
+    let bar = container(space())
+        .width(2)
+        .height(18)
+        .style(move |_| container::Style {
+            background: active.then_some(accent_color.into()),
+            border: Border {
+                radius: 2.0.into(),
+                ..Border::default()
+            },
+            ..container::Style::default()
+        });
     let content = row![
+        bar,
         tinted_icon(icon_svg, 16.0, icon_color),
-        ui_text(label).size(13).width(Length::Fill),
+        ui_medium(label).size(13).width(Length::Fill),
     ]
-    .spacing(10)
+    .spacing(9)
     .align_y(Alignment::Center);
     button(content)
         .on_press(message)
-        .padding([9, 12])
+        .padding([8, 10])
         .width(Length::Fill)
         .height(38)
         .style(button_style(palette, variant, focused))
@@ -119,9 +217,41 @@ pub fn badge_pill<'a>(
     tone: BadgeTone,
 ) -> Element<'a, LauncherMessage> {
     let style = badge_style(palette, tone);
-    container(ui_text(label).size(11))
-        .padding([4, 9])
+    container(ui_medium(label).size(11.5))
+        .padding([3, 9])
         .style(move |_| style)
+        .into()
+}
+
+pub fn mono_badge<'a>(
+    palette: &InkVioletPalette,
+    label: impl Into<String>,
+    tone: BadgeTone,
+) -> Element<'a, LauncherMessage> {
+    let style = badge_style(palette, tone);
+    container(
+        text(label.into())
+            .font(FONT_MONO_MEDIUM)
+            .size(11)
+            .color(palette.colors.text_primary),
+    )
+    .padding([3, 9])
+    .style(move |_| style)
+    .into()
+}
+
+pub fn status_dot<'a>(color: Color, size: f32) -> Element<'a, LauncherMessage> {
+    container(space())
+        .width(size)
+        .height(size)
+        .style(move |_| container::Style {
+            background: Some(color.into()),
+            border: Border {
+                radius: 999.0.into(),
+                ..Border::default()
+            },
+            ..container::Style::default()
+        })
         .into()
 }
 
@@ -137,20 +267,6 @@ pub fn card_frame<'a>(
         .into()
 }
 
-pub fn section_header<'a>(
-    palette: &InkVioletPalette,
-    title: impl Into<String>,
-    subtitle: impl Into<String>,
-) -> Element<'a, LauncherMessage> {
-    iced::widget::column![
-        ui_text(title).size(22),
-        muted_text(palette, subtitle).width(Length::Fill),
-    ]
-    .spacing(4)
-    .width(Length::Fill)
-    .into()
-}
-
 pub fn empty_state_card<'a>(
     palette: &InkVioletPalette,
     title: impl Into<String>,
@@ -159,7 +275,7 @@ pub fn empty_state_card<'a>(
     card_frame(
         palette,
         iced::widget::column![
-            ui_text(title).size(16),
+            card_title(title),
             muted_text(palette, body).width(Length::Fill),
         ]
         .spacing(6)

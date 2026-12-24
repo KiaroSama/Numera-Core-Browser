@@ -170,6 +170,10 @@ pub fn validate_identity_request(identity: &IdentityRequest) -> Result<(), Strin
         identity.webrtc_public_ip.as_deref(),
         identity.system_ui_font.as_deref(),
         identity.storage_quota_mib,
+    )?;
+    crate::identity_parity::validate_v060_parity_fields(
+        identity.emoji_fallback_font.as_deref(),
+        &identity.headless_window_frame,
     )
 }
 

@@ -71,6 +71,10 @@ impl Emitter {
         self.args.push(format!("--{switch}={value}"));
         self.env.insert(env.to_owned(), value);
     }
+
+    pub(crate) fn push_arg(&mut self, arg: impl Into<String>) {
+        self.args.push(arg.into());
+    }
 }
 
 pub fn build_chromium_identity_policy(
@@ -396,6 +400,10 @@ mod tests {
             webauthn_uvpaa: None,
             bluetooth_available: None,
             storage_quota_mib: None,
+            line_break_style: None,
+            emoji_fallback_font: None,
+            headless_window_frame: None,
+            telemetry_disabled: None,
         }
     }
 
