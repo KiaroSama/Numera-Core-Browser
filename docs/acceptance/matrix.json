@@ -178,7 +178,7 @@
       "outcome": "PASS",
       "evidence": [
         "tests/native/gui.rs (4 passed, including Ink-Violet Support & Donate EN/FA RTL panel and clipboard copy)",
-        "crates/core-domain/src/support.rs (README 8-wallet parity test) and crates/core-cli/src/commands/ (offline donate, cache, install, and 33-tool mcp server)",
+        "crates/core-domain/src/support.rs (README 8-wallet parity test) and crates/core-cli/src/commands/ (offline donate, device list/inspect, cache, install, and 35-tool mcp server)",
         "tests/native/installation.rs (5 passed)",
         "xtask contracts-check",
         "Exact-SHA CI run 46928789683 (Gitleaks 46928739063, CodeQL 46928741701); original G10 CI 46217256789"
