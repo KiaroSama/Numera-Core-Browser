@@ -165,6 +165,11 @@ pub fn validate_identity_request(identity: &IdentityRequest) -> Result<(), Strin
         &identity.network_info,
         &identity.match_media,
         &identity.screen_orientation,
+    )?;
+    crate::identity_parity::validate_extended_parity_fields(
+        identity.webrtc_public_ip.as_deref(),
+        identity.system_ui_font.as_deref(),
+        identity.storage_quota_mib,
     )
 }
 

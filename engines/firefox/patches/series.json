@@ -29,10 +29,10 @@
     {
       "id": "gecko-numera-static-prefs",
       "path": "engines/firefox/patches/0004-gecko-numera-static-prefs.patch",
-      "sha256": "769c02a63b142a4d2aae74721ed258cba4d19d95841cb51ba80cad4b2bcba221",
+      "sha256": "8d7a1af8d39d4f09a870ba5776cbcaf6cebbafde895b62ce1e70fdd10df418a7",
       "upstream_version": "161.0",
       "license": "MPL-2.0",
-      "rationale": "Registers the worker-safe mirrored numera StaticPrefs group (22 RelaxedAtomicInt32 and DataMutexString preferences) in libpref moz.build and StaticPrefList.yaml."
+      "rationale": "Registers the worker-safe mirrored numera StaticPrefs group (RelaxedAtomicInt32 and DataMutexString preferences, including extended v0.5.0 4-browser parity prefs) in libpref moz.build and StaticPrefList.yaml."
     },
     {
       "id": "gecko-timezone-locale-override",
@@ -77,10 +77,10 @@
     {
       "id": "gecko-canvas-blob-webgl-params",
       "path": "engines/firefox/patches/0010-gecko-canvas-blob-webgl-params.patch",
-      "sha256": "adc75a291e63e5e420cc3f384515f6ae2eb39a5daf63baee55bf1f0bb03070fe",
+      "sha256": "2d8816385b2aed0d3e8321b2419b8ad2080468c1a9ee95794b581a5db2f79866",
       "upstream_version": "161.0",
       "license": "MPL-2.0",
-      "rationale": "Guards float/F16 OffscreenCanvas ConvertToBlob paths and applies optional profile-scoped WebGL2 MAX_VIEWPORT_DIMS, MAX_TEXTURE_MAX_ANISOTROPY_EXT, and extensions allowlist prefs."
+      "rationale": "Guards float/F16 OffscreenCanvas ConvertToBlob paths and applies optional profile-scoped WebGL2 MAX_VIEWPORT_DIMS, MAX_TEXTURE_MAX_ANISOTROPY_EXT, extensions allowlist, clientRects.seed, storage.quotaMib, and font.systemUi prefs."
     },
     {
       "id": "gecko-audio-profile-media-codecs",
@@ -93,10 +93,10 @@
     {
       "id": "gecko-battery-connection-matchmedia-orientation",
       "path": "engines/firefox/patches/0012-gecko-battery-connection-matchmedia-orientation.patch",
-      "sha256": "d42b83a8e340da35267887887a796207b2cfb962070fd982e4c6f72f1f796645",
+      "sha256": "81b38c82f5fac5b0b01c51142503d7c84fa1e7b1ac529aeacd88ab6a48b59de7",
       "upstream_version": "161.0",
       "license": "MPL-2.0",
-      "rationale": "Applies optional profile-scoped BatteryManager, NetworkInformation Connection, nsPresContext media feature, and ScreenOrientation StaticPrefs overrides."
+      "rationale": "Applies optional profile-scoped BatteryManager, NetworkInformation Connection, nsPresContext media feature, ScreenOrientation, webrtc.publicIp, webauthn.uvpaa, and bluetooth.available StaticPrefs overrides."
     }
   ]
 }

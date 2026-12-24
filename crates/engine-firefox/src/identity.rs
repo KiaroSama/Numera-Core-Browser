@@ -298,6 +298,12 @@ mod tests {
             network_info: None,
             match_media: None,
             screen_orientation: None,
+            webrtc_public_ip: None,
+            client_rects_seed: None,
+            system_ui_font: None,
+            webauthn_uvpaa: None,
+            bluetooth_available: None,
+            storage_quota_mib: None,
         }
     }
 

@@ -131,7 +131,7 @@ impl CoreClientActions {
                 std::collections::btree_map::Entry::Occupied(entry) => entry.into_mut(),
                 std::collections::btree_map::Entry::Vacant(entry) => {
                     let reply = self.call(OperationPayload::ProfileInspect(
-                        core_contracts::ProfileRef {
+                        core_contracts::ProfileRequest {
                             profile_id: session.profile_id.clone(),
                         },
                     ))?;
@@ -167,34 +167,28 @@ impl CoreClientActions {
             wire_major: NCB_WIRE_MAJOR,
             schema_revision: NCB_SCHEMA_REVISION,
             request_id: RequestId::new_v4(),
+            deadline_ms: 10_000,
+            operation: payload.operation(),
             payload,
+            extensions: None,
         };
-        let endpoint = LocalEndpoint::new(endpoint.as_str().into());
+        let endpoint = endpoint.clone();
         let credential = CredentialRef::new(credential.token().into())?;
+        // Blocking IPC must run outside the GUI's Tokio runtime.
         run_worker(move || {
-            let raw = call_blocking(&endpoint, &credential, &request).map_err(Box::new)?;
-            if let Ok(reply) = serde_json::from_value::<SuccessEnvelope>(raw.clone()) {
-                return Ok(reply.result);
-            }
-            if let Ok(reply) = serde_json::from_value::<ErrorEnvelope>(raw) {
-                return Err(Box::new(reply.error));
-            }
-            Err(Box::new(error(
-                ErrorCode::ProtocolMismatch,
-                "The daemon returned an unexpected response.",
-            )))
+            call_blocking(endpoint, credential, &request)
+                .map(|reply| reply.result)
+                .map_err(|failure| Box::new(failure.error))
         })
     }
 
     fn call_client<F, Fut>(&self, action: F) -> Result<serde_json::Value, CoreError>
     where
         F: FnOnce(CoreClient) -> Fut + Send + 'static,
-        Fut: std::future::Future<Output = Result<SuccessEnvelope, core_contracts::ErrorEnvelope>>
-            + Send
-            + 'static,
+        Fut: std::future::Future<Output = Result<SuccessEnvelope, ErrorEnvelope>>,
     {
         let (endpoint, credential) = self.connection()?;
-        let endpoint = LocalEndpoint::new(endpoint.as_str().into());
+        let endpoint = endpoint.clone();
         let credential = CredentialRef::new(credential.token().into())?;
         run_worker(move || {
             let runtime = tokio::runtime::Builder::new_current_thread()

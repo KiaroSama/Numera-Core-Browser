@@ -56,6 +56,12 @@ fn request(seed: u8) -> IdentityRequest {
         network_info: None,
         match_media: None,
         screen_orientation: None,
+        webrtc_public_ip: None,
+        client_rects_noise: None,
+        system_ui_font: None,
+        webauthn_uvpaa: None,
+        bluetooth_available: None,
+        storage_quota_mib: None,
     }
 }
 
@@ -121,6 +127,12 @@ fn unset_wave_fields_add_no_json_keys() -> Result<(), Box<dyn std::error::Error>
         "network_info",
         "match_media",
         "screen_orientation",
+        "webrtc_public_ip",
+        "client_rects_seed",
+        "system_ui_font",
+        "webauthn_uvpaa",
+        "bluetooth_available",
+        "storage_quota_mib",
     ] {
         assert!(!object.contains_key(key), "{key} leaked");
     }
@@ -372,5 +384,63 @@ fn v050_parity_fields_resolve_and_reject_invalid() -> Result<(), CoreError> {
             .iter()
             .any(|w| w.contains("screen_orientation"))
     );
+    Ok(())
+}
+
+#[test]
+fn extended_parity_fields_and_cohesive_fonts() -> Result<(), CoreError> {
+    let mut r = request(12);
+    r.webrtc_public_ip = Some("198.51.100.42".into());
+    r.client_rects_noise = Some(true);
+    r.system_ui_font = Some("Segoe UI".into());
+    r.webauthn_uvpaa = Some(true);
+    r.bluetooth_available = Some(false);
+    r.storage_quota_mib = Some(2048);
+
+    let first = resolve(&r)?;
+    assert_eq!(first, resolve(&r)?);
+    assert!(first.client_rects_seed.is_some());
+    assert_eq!(first.client_rects_seed.as_ref().map(String::len), Some(64));
+    for key in [
+        "webrtc_public_ip",
+        "client_rects_seed",
+        "system_ui_font",
+        "webauthn_uvpaa",
+        "bluetooth_available",
+        "storage_quota_mib",
+    ] {
+        assert!(first.provenance.contains_key(key), "missing {key}");
+    }
+
+    let mut other = r.clone();
+    other.seed = IdentitySeed::from_raw_bytes([13; 32]);
+    assert_ne!(first.client_rects_seed, resolve(&other)?.client_rects_seed);
+
+    let mut disabled = r.clone();
+    disabled.client_rects_noise = Some(false);
+    assert!(resolve(&disabled)?.client_rects_seed.is_none());
+
+    for bad_ip in ["0.0.0.0", "::", "224.0.0.1", "invalid"] {
+        let mut bad = r.clone();
+        bad.webrtc_public_ip = Some(bad_ip.into());
+        assert!(resolve(&bad).is_err(), "accepted {bad_ip}");
+    }
+    for bad_font in ["Segoe UI,Tahoma", "Segoe UI;Arial", "Segoe\nUI", "  "] {
+        let mut bad = r.clone();
+        bad.system_ui_font = Some(bad_font.into());
+        assert!(resolve(&bad).is_err(), "accepted {bad_font:?}");
+    }
+    for bad_quota in [15, 1_048_577] {
+        let mut bad = r.clone();
+        bad.storage_quota_mib = Some(bad_quota);
+        assert!(resolve(&bad).is_err(), "accepted {bad_quota}");
+    }
+
+    let win_fonts = super::cohesive_os_fonts("windows");
+    assert!(win_fonts.contains(&"Segoe UI"));
+    assert!(win_fonts.contains(&"Vazirmatn"));
+    assert!(win_fonts.contains(&"Noto Sans Arabic"));
+    assert!(super::cohesive_os_fonts("macos").contains(&"Geeza Pro"));
+    assert!(super::cohesive_os_fonts("linux").contains(&"DejaVu Sans"));
     Ok(())
 }

@@ -48,14 +48,14 @@
     },
     {
       "id": "content-numera-switch-propagation",
-      "rationale": "Forwards the explicit allowlist of --numera-* switches across the Windows and Linux renderer sandbox boundary and adds the shared Blink platform numera_identity helper.",
+      "rationale": "Forwards the explicit allowlist of --numera-* switches (including extended v0.5.0 4-browser parity switches) across the Windows and Linux renderer sandbox boundary and adds the shared Blink platform numera_identity helper with process-local switch-value caching.",
       "upstream_version": "158.0.8127.88,159.0.8154.34",
       "license": "BSD-3-Clause",
       "affected_surface": "content/browser/renderer_host/render_process_host_impl.cc,third_party/blink/renderer/platform/numera_identity.{h,cc}",
       "regression_fixture": "tests/fixtures/identity/desktop-windows-coherent.json",
       "rebase_condition": "Rebase on every Chromium milestone update when RenderProcessHostImpl switch lists or platform BUILD.gn change.",
       "path": "engines/chromium/patches/0005-content-numera-switch-propagation.patch",
-      "sha256": "e85f1efc671e577faf3e188b400806432c6564a43e85f508f74d71c4d2c09b54"
+      "sha256": "901ddb1586d8c87b446aaef240d86da70e6db766e345396b59d7480ad25d3e52"
     },
     {
       "id": "blink-timezone-locale-override",
@@ -125,14 +125,14 @@
     },
     {
       "id": "blink-canvas-blob-webgl-params",
-      "rationale": "Guards F16/float canvas toBlob/convertToBlob readbacks and applies optional profile-scoped WebGL2 MAX_VIEWPORT_DIMS, MAX_TEXTURE_MAX_ANISOTROPY_EXT, shader precision, and extensions allowlist overrides via numera_identity.",
+      "rationale": "Guards F16/float canvas toBlob/convertToBlob readbacks and applies optional profile-scoped WebGL2 MAX_VIEWPORT_DIMS, MAX_TEXTURE_MAX_ANISOTROPY_EXT, shader precision, extensions allowlist, client_rects_seed, system_ui_font, and storage_quota_mib overrides via numera_identity.",
       "upstream_version": "158.0.8127.88,159.0.8154.34",
       "license": "BSD-3-Clause",
       "affected_surface": "third_party/blink/renderer/core/html/canvas/html_canvas_element.cc,third_party/blink/renderer/core/offscreencanvas/offscreen_canvas.cc,third_party/blink/renderer/modules/webgl/webgl_rendering_context_base.cc",
       "regression_fixture": "tests/fixtures/identity/desktop-windows-coherent.json",
       "rebase_condition": "Rebase on every Chromium milestone update when Canvas blob or WebGL2 parameter accessors change.",
       "path": "engines/chromium/patches/0012-blink-canvas-blob-webgl-params.patch",
-      "sha256": "ef4b74037a0898619f41e14a2e8f070f735c715f6adeb912372a40abf54664bf"
+      "sha256": "5256c04c3ce1249557ffef7b84b6965d42415b7eda54d2332fabb12b60118972"
     },
     {
       "id": "content-http-client-hints-headers",
@@ -158,14 +158,14 @@
     },
     {
       "id": "blink-battery-connection-matchmedia-orientation",
-      "rationale": "Applies optional profile-scoped BatteryManager, NetworkInformation, CSS matchMedia preference, screen.orientation, and devicePixelRatio overrides via numera_identity.",
+      "rationale": "Applies optional profile-scoped BatteryManager, NetworkInformation, CSS matchMedia preference, screen.orientation, devicePixelRatio, webrtc_public_ip, webauthn_uvpaa, and bluetooth_available overrides via numera_identity.",
       "upstream_version": "158.0.8127.88,159.0.8154.34",
       "license": "BSD-3-Clause",
       "affected_surface": "third_party/blink/renderer/modules/battery/battery_manager.cc,third_party/blink/renderer/modules/netinfo/network_information.cc,third_party/blink/renderer/core/css/media_query_evaluator.cc,third_party/blink/renderer/modules/screen_orientation/screen_orientation.cc",
       "regression_fixture": "tests/fixtures/identity/desktop-windows-coherent.json",
       "rebase_condition": "Rebase on every Chromium milestone update when BatteryManager, NetworkInformation, MediaQueryEvaluator, or ScreenOrientation change.",
       "path": "engines/chromium/patches/0015-blink-battery-connection-matchmedia-orientation.patch",
-      "sha256": "cd3b5eb20737d51876524ab9250fd44b6c4686eb221e8489c70afc185ad22a5a"
+      "sha256": "6ce8eaa6c38ed31cb9376469a77478db691dbbaa91a4846a53036856db1de29e"
     }
   ]
 }

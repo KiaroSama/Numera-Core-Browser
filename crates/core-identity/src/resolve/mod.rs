@@ -7,7 +7,7 @@ mod validation;
 
 pub use types::{
     EffectiveIdentity, EngineCapabilities, FieldProvenance, GraphicsBackend, GraphicsBackendReport,
-    HostFacts, ScreenGeometry,
+    HostFacts, ScreenGeometry, cohesive_os_fonts,
 };
 pub use validation::{
     desktop_touch_pointer_warnings, identity_coherence_warnings, is_software_renderer_name,
@@ -75,6 +75,8 @@ pub fn resolve_identity(
     };
     let canvas_seed = noise_seed(request.canvas_noise, FieldDomain::CanvasNoise);
     let audio_seed = noise_seed(request.audio_noise, FieldDomain::AudioNoise);
+    let client_rects_seed = (request.client_rects_noise == Some(true))
+        .then(|| derive_client_rects_seed(seed, revision));
     let derived_fingerprints = [
         FieldDomain::CanvasNoise,
         FieldDomain::WebglNoise,
@@ -169,6 +171,12 @@ pub fn resolve_identity(
         ("network_info", request.network_info.is_some()),
         ("match_media", request.match_media.is_some()),
         ("screen_orientation", request.screen_orientation.is_some()),
+        ("webrtc_public_ip", request.webrtc_public_ip.is_some()),
+        ("client_rects_seed", client_rects_seed.is_some()),
+        ("system_ui_font", request.system_ui_font.is_some()),
+        ("webauthn_uvpaa", request.webauthn_uvpaa.is_some()),
+        ("bluetooth_available", request.bluetooth_available.is_some()),
+        ("storage_quota_mib", request.storage_quota_mib.is_some()),
     ];
     for (field, present) in configured {
         if present {
@@ -218,7 +226,24 @@ pub fn resolve_identity(
         network_info: request.network_info.clone(),
         match_media: request.match_media.clone(),
         screen_orientation: request.screen_orientation.clone(),
+        webrtc_public_ip: request.webrtc_public_ip.clone(),
+        client_rects_seed,
+        system_ui_font: request.system_ui_font.clone(),
+        webauthn_uvpaa: request.webauthn_uvpaa,
+        bluetooth_available: request.bluetooth_available,
+        storage_quota_mib: request.storage_quota_mib,
     })
+}
+
+fn derive_client_rects_seed(seed: &IdentitySeed, revision: DerivationRevision) -> String {
+    use sha2::{Digest, Sha256};
+
+    let mut hash = Sha256::new();
+    hash.update(b"numera.identity.v1\0");
+    hash.update(revision.value().to_be_bytes());
+    hash.update(b"\0client_rects_noise\0");
+    hash.update(seed.as_hex());
+    hex::encode(hash.finalize())
 }
 
 fn selector(seed: &IdentitySeed, revision: DerivationRevision, domain: FieldDomain) -> u32 {

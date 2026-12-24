@@ -82,7 +82,7 @@ diff --git a/dom/base/ScreenOrientation.cpp b/dom/base/ScreenOrientation.cpp
  
  namespace mozilla::dom {
  
-@@ -190,2 +191,14 @@ uint16_t ScreenOrientation::Angle() const {
+@@ -190,2 +191,24 @@ uint16_t ScreenOrientation::Angle() const {
 +  const int32_t angle = StaticPrefs::numera_identity_screen_orientationAngle();
 +  if (angle == 0 || angle == 90 || angle == 180 || angle == 270) {
 +    return static_cast<uint16_t>(angle);
@@ -96,4 +96,14 @@ diff --git a/dom/base/ScreenOrientation.cpp b/dom/base/ScreenOrientation.cpp
 +    return;
 +  }
 +  aType.Assign(mType);
++}
++void NumeraWebRtcPublicIpOverride(nsACString& aIp) {
++  const auto ip = StaticPrefs::numera_identity_webrtc_publicIp();
++  if (!ip->IsEmpty()) { aIp.Assign(*ip); }
++}
++int32_t NumeraWebAuthnUvpaaOverride() {
++  return StaticPrefs::numera_identity_webauthn_uvpaa();
++}
++int32_t NumeraBluetoothAvailableOverride() {
++  return StaticPrefs::numera_identity_bluetooth_available();
 +}

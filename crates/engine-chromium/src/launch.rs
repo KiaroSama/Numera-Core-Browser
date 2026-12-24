@@ -22,6 +22,38 @@ pub struct ChromiumLaunchSpec {
 #[derive(Debug)]
 pub struct ChromiumLauncher;
 
+/// Baseline privacy-hardening flags aligned with Ungoogled-Chromium (never weakens sandbox).
+pub const PRIVACY_HARDENING_FLAGS: &[&str] = &[
+    "--disable-background-networking",
+    "--disable-domain-reliability",
+    "--metrics-recording-only",
+];
+
+const PRIVACY_DISABLED_FEATURES: &[&str] = &["FedCm", "IntranetRedirectDetector"];
+
+fn merge_disable_features(extra_args: &[String]) -> (Vec<String>, String) {
+    let mut features: Vec<String> = Vec::new();
+    let mut rest = Vec::with_capacity(extra_args.len());
+    for arg in extra_args {
+        if let Some(value) = arg.strip_prefix("--disable-features=") {
+            for item in value.split(',') {
+                let trimmed = item.trim();
+                if !trimmed.is_empty() && !features.iter().any(|f| f == trimmed) {
+                    features.push(trimmed.to_owned());
+                }
+            }
+        } else {
+            rest.push(arg.clone());
+        }
+    }
+    for feature in PRIVACY_DISABLED_FEATURES {
+        if !features.iter().any(|f| f == feature) {
+            features.push((*feature).to_owned());
+        }
+    }
+    (rest, format!("--disable-features={}", features.join(",")))
+}
+
 impl ChromiumLauncher {
     /// Build a command without spawning the browser or changing its sandbox.
     pub fn build_command(spec: &ChromiumLaunchSpec) -> Result<Command, CoreError> {
@@ -50,6 +82,7 @@ impl ChromiumLauncher {
         validate_startup_urls(&spec.startup_urls)?;
         validate_chromium_extra_args(&spec.extra_args)?;
         validate_chromium_env(&spec.env_overrides)?;
+        let (filtered_args, disable_features_flag) = merge_disable_features(&spec.extra_args);
         let mut data = OsString::from("--user-data-dir=");
         data.push(&spec.user_data_dir);
         let mut cache = OsString::from("--disk-cache-dir=");
@@ -59,7 +92,9 @@ impl ChromiumLauncher {
             .arg(data)
             .arg(cache)
             .args(["--no-first-run", "--no-default-browser-check"])
-            .args(&spec.extra_args)
+            .args(PRIVACY_HARDENING_FLAGS)
+            .arg(disable_features_flag)
+            .args(&filtered_args)
             .envs(&spec.env_overrides);
         if !spec.startup_urls.is_empty() {
             command.arg("--").args(&spec.startup_urls);
@@ -207,6 +242,12 @@ mod tests {
         );
         assert!(args.contains(&std::ffi::OsStr::new("--no-first-run")));
         assert!(args.contains(&std::ffi::OsStr::new("--no-default-browser-check")));
+        assert!(args.contains(&std::ffi::OsStr::new("--disable-background-networking")));
+        assert!(args.contains(&std::ffi::OsStr::new("--disable-domain-reliability")));
+        assert!(args.contains(&std::ffi::OsStr::new("--metrics-recording-only")));
+        assert!(args.contains(&std::ffi::OsStr::new(
+            "--disable-features=FedCm,IntranetRedirectDetector"
+        )));
         assert!(!args.contains(&std::ffi::OsStr::new("--no-sandbox")));
         assert!(args.windows(2).any(|pair| {
             pair == [

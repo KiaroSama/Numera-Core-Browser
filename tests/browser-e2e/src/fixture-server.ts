@@ -257,12 +257,8 @@ export async function startFixtures(): Promise<Fixtures> {
         }
         res.setHeader('Content-Type', 'application/json; charset=utf-8');
         res.setHeader('X-Content-Type-Options', 'nosniff');
-        res.end(
-          JSON.stringify({ headers: Object.fromEntries(safeHeaders) }).replaceAll(
-            '<',
-            String.raw`\u003c`,
-          ),
-        );
+        const payload = JSON.stringify({ headers: Object.fromEntries(safeHeaders) });
+        res.end(payload.replaceAll('<', String.raw`\u003c`));
         break;
       }
       case '/proxy': {

@@ -296,3 +296,32 @@ pub(crate) fn validate_parity_fields(
     }
     Ok(())
 }
+
+/// Validates additive v0.5.0 extended 4-browser parity fields on an `IdentityRequest`.
+pub(crate) fn validate_extended_parity_fields(
+    webrtc_public_ip: Option<&str>,
+    system_ui_font: Option<&str>,
+    storage_quota_mib: Option<u32>,
+) -> Result<(), String> {
+    if let Some(ip_str) = webrtc_public_ip {
+        header_text("webrtc_public_ip", ip_str, 64)?;
+        let ip = ip_str
+            .parse::<std::net::IpAddr>()
+            .map_err(|_| "webrtc_public_ip is not a valid IP address.".to_owned())?;
+        if ip.is_unspecified() || ip.is_multicast() {
+            return Err("webrtc_public_ip cannot be unspecified or multicast.".into());
+        }
+    }
+    if let Some(font) = system_ui_font {
+        header_text("system_ui_font", font, 128)?;
+        if font.trim().is_empty() || font.contains([',', ';']) {
+            return Err("system_ui_font is invalid.".into());
+        }
+    }
+    if let Some(quota) = storage_quota_mib
+        && !(16..=1_048_576).contains(&quota)
+    {
+        return Err("storage_quota_mib is out of range.".into());
+    }
+    Ok(())
+}

@@ -54,6 +54,8 @@ pub fn build_proxy_tls_config(
             })?;
         }
     }
+    // Keep ring provider on rustls 0.23.49 to avoid pulling aws-lc-rs CMake/NASM on Windows.
+    #[allow(deprecated)]
     let client_config =
         ClientConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
             .with_safe_default_protocol_versions()

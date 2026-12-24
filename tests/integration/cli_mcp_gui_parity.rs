@@ -164,6 +164,7 @@ fn ncb2_operations_map_one_to_one_to_cli_and_mcp() -> TestResult {
     assert_eq!(def_names.as_slice(), MCP_TOOL_NAMES);
 
     let report = core_cli::doctor::inspect(None);
+    assert_eq!(report.identity_parity_surfaces.len(), 14);
     for surface in [
         "http_client_hints",
         "webgl_params",
@@ -173,6 +174,12 @@ fn ncb2_operations_map_one_to_one_to_cli_and_mcp() -> TestResult {
         "network_info",
         "match_media",
         "screen_orientation",
+        "webrtc_public_ip",
+        "client_rects_noise",
+        "system_ui_font",
+        "webauthn_uvpaa",
+        "bluetooth_available",
+        "storage_quota_mib",
     ] {
         assert!(
             report.identity_parity_surfaces.contains(&surface),
@@ -185,6 +192,8 @@ fn ncb2_operations_map_one_to_one_to_cli_and_mcp() -> TestResult {
         .ok_or("missing launch_plan definition")?;
     assert!(launch_def.description.contains("http_client_hints"));
     assert!(launch_def.description.contains("screen_orientation"));
+    assert!(launch_def.description.contains("webrtc_public_ip"));
+    assert!(launch_def.description.contains("storage_quota_mib"));
     Ok(())
 }
 
