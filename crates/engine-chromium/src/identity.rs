@@ -17,7 +17,7 @@ pub struct ChromiumIdentityPolicy {
     pub gpu_acceleration_preserved: bool,
 }
 
-fn invalid(message: String) -> CoreError {
+pub(crate) fn invalid(message: String) -> CoreError {
     CoreError {
         code: ErrorCode::InvalidConfiguration,
         message,
@@ -27,7 +27,7 @@ fn invalid(message: String) -> CoreError {
     }
 }
 
-fn check_text(name: &str, value: &str) -> Result<(), CoreError> {
+pub(crate) fn check_text(name: &str, value: &str) -> Result<(), CoreError> {
     if value.contains(|c: char| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}')) {
         return Err(invalid(format!(
             "Chromium {name} contains a control character or line break."
@@ -36,7 +36,11 @@ fn check_text(name: &str, value: &str) -> Result<(), CoreError> {
     Ok(())
 }
 
-fn check_list(name: &str, items: &[String], forbidden: &[char]) -> Result<(), CoreError> {
+pub(crate) fn check_list(
+    name: &str,
+    items: &[String],
+    forbidden: &[char],
+) -> Result<(), CoreError> {
     for item in items {
         check_text(name, item)?;
         if item.is_empty() || item.contains(forbidden) {
@@ -56,13 +60,13 @@ fn navigator_platform(platform: &str) -> &str {
 }
 
 /// Collects each value as both a `--numera-*` switch and its `NUMERA_*` env fallback.
-struct Emitter {
+pub(crate) struct Emitter {
     args: Vec<String>,
     env: BTreeMap<String, String>,
 }
 
 impl Emitter {
-    fn put(&mut self, switch: &str, env: &str, value: impl ToString) {
+    pub(crate) fn put(&mut self, switch: &str, env: &str, value: impl ToString) {
         let value = value.to_string();
         self.args.push(format!("--{switch}={value}"));
         self.env.insert(env.to_owned(), value);
@@ -315,6 +319,7 @@ pub fn build_chromium_identity_policy(
             out.put("numera-ua-mobile", "NUMERA_UA_MOBILE", u8::from(value));
         }
     }
+    crate::identity_parity::validate_and_emit_parity(identity, &mut out)?;
     Ok(ChromiumIdentityPolicy {
         cli_args: out.args,
         env_overrides: out.env,
@@ -377,6 +382,14 @@ mod tests {
             window_position: None,
             max_touch_points: None,
             ua_client_hints: None,
+            http_client_hints: None,
+            webgl_params: None,
+            audio_profile: None,
+            media_codecs: None,
+            battery: None,
+            network_info: None,
+            match_media: None,
+            screen_orientation: None,
         }
     }
 

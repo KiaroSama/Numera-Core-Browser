@@ -1,10 +1,8 @@
-//! Profile rows and website-identity isolation checks.
+//! Read-only profile telemetry row and website-identity isolation checks.
 
 use std::path::PathBuf;
 
 use core_domain::{EngineFamily, ProfileId, WebsiteAppearance};
-
-pub use crate::state::format_rtl_isolated;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProfileRow {

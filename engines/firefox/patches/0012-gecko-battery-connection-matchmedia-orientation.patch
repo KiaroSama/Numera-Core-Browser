@@ -1,0 +1,99 @@
+diff --git a/dom/battery/BatteryManager.cpp b/dom/battery/BatteryManager.cpp
+--- a/dom/battery/BatteryManager.cpp
++++ b/dom/battery/BatteryManager.cpp
+@@ -12,4 +12,4 @@
+ #include "mozilla/StaticPrefs_numera.h"
+ 
+ namespace mozilla::dom::battery {
+ 
+@@ -85,2 +86,24 @@ bool BatteryManager::Charging() const {
++  const int32_t c = StaticPrefs::numera_identity_battery_charging();
++  if (c == 0 || c == 1) {
++    return c == 1;
++  }
+   return mCharging;
+ }
++double BatteryManager::ChargingTime() const {
++  const auto s = StaticPrefs::numera_identity_battery_chargingTimeSecs();
++  nsresult rv = NS_OK;
++  if (!s->IsEmpty()) {
++    const double v = s->ToDouble(&rv);
++    if (NS_SUCCEEDED(rv) && v >= 0.0) return v;
++  }
++  return mChargingTime;
++}
++double BatteryManager::Level() const {
++  const auto s = StaticPrefs::numera_identity_battery_level();
++  nsresult rv = NS_OK;
++  if (!s->IsEmpty()) {
++    const double v = s->ToDouble(&rv);
++    if (NS_SUCCEEDED(rv) && v >= 0.0 && v <= 1.0) return v;
++  }
++  return mLevel;
++}
+diff --git a/dom/network/Connection.cpp b/dom/network/Connection.cpp
+--- a/dom/network/Connection.cpp
++++ b/dom/network/Connection.cpp
+@@ -10,4 +10,4 @@
+ #include "mozilla/StaticPrefs_numera.h"
+ 
+ namespace mozilla::dom::network {
+ 
+@@ -110,2 +111,13 @@ int32_t Connection::Rtt() const {
++  const int32_t rtt = StaticPrefs::numera_identity_network_rttMs();
++  if (rtt >= 0 && rtt <= 60000) {
++    return rtt;
++  }
+   return mRtt;
+ }
++bool Connection::SaveData() const {
++  const int32_t sd = StaticPrefs::numera_identity_network_saveData();
++  if (sd == 0 || sd == 1) {
++    return sd == 1;
++  }
++  return mSaveData;
++}
+diff --git a/layout/base/nsPresContext.cpp b/layout/base/nsPresContext.cpp
+--- a/layout/base/nsPresContext.cpp
++++ b/layout/base/nsPresContext.cpp
+@@ -42,4 +42,4 @@
+ #include "mozilla/StaticPrefs_numera.h"
+ 
+ namespace mozilla {
+ 
+@@ -2110,0 +2111,12 @@ nsresult nsPresContext::NumeraMediaFeatureOverride(const nsACString& aFeature,
++                                                   const nsACString& aExpected,
++                                                   bool* aMatches) {
++  if (aFeature.EqualsLiteral("prefers-color-scheme")) {
++    const auto val = StaticPrefs::numera_identity_media_colorScheme();
++    if (!val->IsEmpty()) { *aMatches = val->Equals(aExpected); return NS_OK; }
++  }
++  if (aFeature.EqualsLiteral("prefers-reduced-motion")) {
++    const auto val = StaticPrefs::numera_identity_media_reducedMotion();
++    if (!val->IsEmpty()) { *aMatches = val->Equals(aExpected); return NS_OK; }
++  }
++  return NS_ERROR_NOT_AVAILABLE;
++}
+diff --git a/dom/base/ScreenOrientation.cpp b/dom/base/ScreenOrientation.cpp
+--- a/dom/base/ScreenOrientation.cpp
++++ b/dom/base/ScreenOrientation.cpp
+@@ -14,4 +14,4 @@
+ #include "mozilla/StaticPrefs_numera.h"
+ 
+ namespace mozilla::dom {
+ 
+@@ -190,2 +191,14 @@ uint16_t ScreenOrientation::Angle() const {
++  const int32_t angle = StaticPrefs::numera_identity_screen_orientationAngle();
++  if (angle == 0 || angle == 90 || angle == 180 || angle == 270) {
++    return static_cast<uint16_t>(angle);
++  }
+   return mAngle;
+ }
++void ScreenOrientation::GetType(nsACString& aType) const {
++  const auto kind = StaticPrefs::numera_identity_screen_orientationType();
++  if (!kind->IsEmpty()) {
++    aType.Assign(*kind);
++    return;
++  }
++  aType.Assign(mType);
++}

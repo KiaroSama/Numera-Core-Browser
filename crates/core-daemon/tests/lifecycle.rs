@@ -32,7 +32,7 @@ impl Harness {
     fn start(alias: bool) -> TestResult<Self> {
         let temp = tempfile::tempdir()?;
         let root = std::fs::canonicalize(temp.path())?;
-        let worker = worker_bin()?;
+        let (worker, engine_host_prefix_args) = worker_bin()?;
         let mut grants = BTreeMap::new();
         if alias {
             grants.insert(
@@ -46,6 +46,7 @@ impl Harness {
         let config = DaemonConfig {
             profile_root: root.clone(),
             engine_host_bin: worker,
+            engine_host_prefix_args,
             test_worker: true,
             chromium_bin: None,
             chromium_digest: Some(format!("sha256:{}", "4".repeat(64)).parse()?),
@@ -153,26 +154,49 @@ impl Drop for Harness {
     }
 }
 
-fn worker_bin() -> TestResult<PathBuf> {
-    if let Some(path) = std::env::var_os("CARGO_BIN_EXE_numera-core-engine-host")
+fn prefix_for(path: &std::path::Path) -> Vec<String> {
+    if path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .is_some_and(|name| name.starts_with("Numera-Browser-core-cli"))
+    {
+        vec!["__engine-host".into()]
+    } else {
+        Vec::new()
+    }
+}
+
+fn worker_bin() -> TestResult<(PathBuf, Vec<String>)> {
+    if let Some(path) = std::env::var_os("NUMERA_CORE_MULTI_CALL_BIN")
         .map(PathBuf::from)
         .filter(|p| p.is_file())
     {
-        return Ok(path);
+        let prefix = prefix_for(&path);
+        return Ok((path, prefix));
     }
     let exe = std::env::current_exe()?;
-    let bin_name = format!("numera-core-engine-host{}", std::env::consts::EXE_SUFFIX);
+    let cli_name = format!("Numera-Browser-core-cli{}", std::env::consts::EXE_SUFFIX);
     if let Some(path) = exe
         .ancestors()
         .skip(1)
         .take(6)
-        .map(|dir| dir.join(&bin_name))
+        .map(|dir| dir.join(&cli_name))
         .find(|p| p.is_file())
     {
-        Ok(path)
-    } else {
-        Err(io::Error::other("Build numera-core-engine-host or set CARGO_BIN_EXE_numera-core-engine-host before running lifecycle tests.").into())
+        let prefix = prefix_for(&path);
+        return Ok((path, prefix));
     }
+    if let Some(path) = std::env::var_os("CARGO_BIN_EXE_numera-core-engine-host")
+        .map(PathBuf::from)
+        .filter(|p| p.is_file())
+    {
+        let prefix = prefix_for(&path);
+        return Ok((path, prefix));
+    }
+    Err(io::Error::other(
+        "Build Numera-Browser-core-cli or set NUMERA_CORE_MULTI_CALL_BIN before running lifecycle tests.",
+    )
+    .into())
 }
 
 fn endpoint(temp: &TempDir) -> LocalEndpoint {

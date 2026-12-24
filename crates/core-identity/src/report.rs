@@ -184,6 +184,14 @@ mod tests {
             device_memory_gib: None,
             max_touch_points: None,
             ua_client_hints: None,
+            http_client_hints: None,
+            webgl_params: None,
+            audio_profile: None,
+            media_codecs: None,
+            battery: None,
+            network_info: None,
+            match_media: None,
+            screen_orientation: None,
         };
         let expected = resolve_identity(
             &request,

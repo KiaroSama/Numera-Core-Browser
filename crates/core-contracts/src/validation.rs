@@ -156,7 +156,16 @@ pub fn validate_identity_request(identity: &IdentityRequest) -> Result<(), Strin
     if let Some(v) = identity.max_touch_points {
         in_range("max_touch_points", v, 0, 32)?;
     }
-    identity.ua_client_hints.as_ref().map_or(Ok(()), hints)
+    identity.ua_client_hints.as_ref().map_or(Ok(()), hints)?;
+    crate::identity_parity::validate_parity_fields(
+        &identity.http_client_hints,
+        &identity.webgl_params,
+        &identity.audio_profile,
+        &identity.battery,
+        &identity.network_info,
+        &identity.match_media,
+        &identity.screen_orientation,
+    )
 }
 
 pub fn negotiate(req: &HelloRequest) -> Result<HelloResult, CoreError> {

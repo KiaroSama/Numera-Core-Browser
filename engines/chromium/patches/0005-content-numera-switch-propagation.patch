@@ -1,7 +1,7 @@
 diff --git a/content/browser/renderer_host/render_process_host_impl.cc b/content/browser/renderer_host/render_process_host_impl.cc
 --- a/content/browser/renderer_host/render_process_host_impl.cc
 +++ b/content/browser/renderer_host/render_process_host_impl.cc
-@@ -4087,6 +4087,41 @@ void RenderProcessHostImpl::PropagateBrowserCommandLineToRenderer(
+@@ -4087,6 +4087,76 @@ void RenderProcessHostImpl::PropagateBrowserCommandLineToRenderer(
  #if BUILDFLAG(IS_CHROMEOS)
        switches::kSchedulerBoostUrgent,
  #endif
@@ -40,6 +40,41 @@ diff --git a/content/browser/renderer_host/render_process_host_impl.cc b/content
 +      "numera-hardware-concurrency",
 +      "numera-device-memory",
 +      "numera-max-touch-points",
++      "numera-http-accept-language",
++      "numera-sec-ch-ua",
++      "numera-sec-ch-ua-mobile",
++      "numera-sec-ch-ua-platform",
++      "numera-sec-ch-ua-full-version-list",
++      "numera-webgl-max-viewport-width",
++      "numera-webgl-max-viewport-height",
++      "numera-webgl-max-anisotropy",
++      "numera-webgl-shader-precision-high-float",
++      "numera-webgl-extensions-allowlist",
++      "numera-audio-sample-rate",
++      "numera-audio-channel-count",
++      "numera-audio-base-latency-ms",
++      "numera-codec-h264",
++      "numera-codec-vp9",
++      "numera-codec-av1",
++      "numera-codec-aac",
++      "numera-codec-opus",
++      "numera-battery-charging",
++      "numera-battery-charging-time",
++      "numera-battery-discharging-time",
++      "numera-battery-level",
++      "numera-network-effective-type",
++      "numera-network-downlink-mbps",
++      "numera-network-rtt-ms",
++      "numera-network-save-data",
++      "numera-media-color-scheme",
++      "numera-media-pointer",
++      "numera-media-hover",
++      "numera-media-color-gamut",
++      "numera-media-dynamic-range",
++      "numera-media-reduced-motion",
++      "numera-screen-orientation-type",
++      "numera-screen-orientation-angle",
++      "numera-screen-dpr",
    };
    renderer_cmd->CopySwitchesFrom(browser_cmd, kSwitchNames);
  
@@ -59,7 +94,7 @@ diff --git a/third_party/blink/renderer/platform/numera_identity.cc b/third_part
 new file mode 100644
 --- /dev/null
 +++ b/third_party/blink/renderer/platform/numera_identity.cc
-@@ -0,0 +1,139 @@
+@@ -0,0 +1,151 @@
 +// Copyright 2026 The Numera Authors. All rights reserved.
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -169,6 +204,18 @@ new file mode 100644
 +  return std::nullopt;
 +}
 +
++bool NumeraIsValidHeaderValue(std::string_view value) {
++  if (value.empty()) {
++    return false;
++  }
++  for (unsigned char c : value) {
++    if (c < 0x20 || c == 0x7f) {
++      return false;
++    }
++  }
++  return true;
++}
++
 +bool NumeraCsvContainsInsensitive(std::string_view csv,
 +                                  std::string_view needle) {
 +  const std::string_view wanted = TrimAscii(needle);
@@ -203,7 +250,7 @@ diff --git a/third_party/blink/renderer/platform/numera_identity.h b/third_party
 new file mode 100644
 --- /dev/null
 +++ b/third_party/blink/renderer/platform/numera_identity.h
-@@ -0,0 +1,45 @@
+@@ -0,0 +1,48 @@
 +// Copyright 2026 The Numera Authors. All rights reserved.
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -238,6 +285,9 @@ new file mode 100644
 +// Accepts "1"/"true" and "0"/"false"; anything else is std::nullopt.
 +PLATFORM_EXPORT std::optional<bool> ReadNumeraBool(const char* switch_name,
 +                                                   const char* env_name);
++
++// Rejects empty values and ASCII control characters (including CR/LF).
++PLATFORM_EXPORT bool NumeraIsValidHeaderValue(std::string_view value);
 +
 +// ASCII case-insensitive membership test over a comma-separated list.
 +PLATFORM_EXPORT bool NumeraCsvContainsInsensitive(std::string_view csv,

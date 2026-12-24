@@ -239,11 +239,32 @@ impl Package {
         Ok(relocated)
     }
 }
+fn contained_path(root: &Path, rel: &str) -> Result<PathBuf> {
+    let base = root.canonicalize()?;
+    let mut candidate = base.clone();
+    for component in rel.split('/') {
+        require(
+            !component.is_empty()
+                && component != "."
+                && component != ".."
+                && !component.ends_with([' ', '.'])
+                && !component.contains(['\\', ':'])
+                && !component.chars().any(char::is_control),
+            "unsafe package path",
+        )?;
+        candidate.push(component);
+    }
+    require(candidate.starts_with(&base), "package path escapes root")?;
+    Ok(candidate)
+}
+
 fn synthetic(root: &Path) -> Result<()> {
-    fs::create_dir_all(root.join("runtime"))?;
+    fs::create_dir_all(root)?;
+    let runtime_dir = contained_path(root, "runtime")?;
+    fs::create_dir_all(runtime_dir)?;
     let contents: &[u8] = b"synthetic Chromium fixture; never executable";
-    fs::write(root.join(entrypoint()), contents)?;
-    fs::write(root.join("LICENSE"), b"synthetic notice")?;
+    fs::write(contained_path(root, entrypoint())?, contents)?;
+    fs::write(contained_path(root, "LICENSE")?, b"synthetic notice")?;
     let files = BTreeMap::from([(
         entrypoint().to_owned(),
         hex::encode(Sha256::digest(contents)),
@@ -256,7 +277,10 @@ fn synthetic(root: &Path) -> Result<()> {
         "package_digest": canonical_digest(&files), "entrypoint_relpath": entrypoint(),
         "runtime_files": files, "source_lock_sha256": "0".repeat(64), "notice_paths": ["LICENSE"],
     });
-    fs::write(root.join(MANIFEST), serde_json::to_vec(&manifest)?)?;
+    fs::write(
+        contained_path(root, MANIFEST)?,
+        serde_json::to_vec(&manifest)?,
+    )?;
     Ok(())
 }
 
@@ -377,12 +401,13 @@ fn launch(package: &Path, scratch: &TempDir) -> Result<()> {
 fn smoke(name: &str) -> Result<()> {
     let scratch = tempfile::tempdir()?;
     let configured = std::env::var_os("NUMERA_CHROMIUM_PACKAGE_DIR");
-    let source = configured
-        .as_ref()
-        .map_or_else(|| scratch.path().join("original"), PathBuf::from);
-    if configured.is_none() {
-        synthetic(&source)?;
-    }
+    let source = if let Some(dir) = configured.as_ref() {
+        PathBuf::from(dir)
+    } else {
+        let local = contained_path(scratch.path(), "original")?;
+        synthetic(&local)?;
+        local
+    };
     let copied = Package::load(&source)?.relocate(&source, &scratch)?;
     if configured.is_some() {
         return launch(&copied, &scratch);

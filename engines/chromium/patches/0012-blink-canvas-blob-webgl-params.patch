@@ -1,0 +1,89 @@
+diff --git a/third_party/blink/renderer/core/html/canvas/html_canvas_element.cc b/third_party/blink/renderer/core/html/canvas/html_canvas_element.cc
+--- a/third_party/blink/renderer/core/html/canvas/html_canvas_element.cc
++++ b/third_party/blink/renderer/core/html/canvas/html_canvas_element.cc
+@@ -1580,4 +1580,13 @@ void HTMLCanvasElement::toBlob(V8BlobCallback* callback,
+       image_bitmap = Snapshot(source_buffer);
+   if (image_bitmap) {
+     std::unique_ptr<ImageDataBuffer> data_buffer =
+         ImageDataBuffer::Create(image_bitmap);
++    const std::string numera_seed =
++        ReadNumeraSetting("numera-canvas-seed", "NUMERA_CANVAS_SEED");
++    PaintImage numera_paint = image_bitmap->PaintImageForCurrentFrame();
++    if (data_buffer && !numera_seed.empty() && numera_paint &&
++        numera_paint.GetSkImageInfo().colorType() == kRGBA_8888_SkColorType) {
++      // F16/float canvas formats are left untouched to preserve HDR precision.
++      data_buffer = NumeraPerturbImageDataBuffer(std::move(data_buffer),
++                                                 numera_paint, numera_seed);
++    }
+diff --git a/third_party/blink/renderer/core/offscreencanvas/offscreen_canvas.cc b/third_party/blink/renderer/core/offscreencanvas/offscreen_canvas.cc
+--- a/third_party/blink/renderer/core/offscreencanvas/offscreen_canvas.cc
++++ b/third_party/blink/renderer/core/offscreencanvas/offscreen_canvas.cc
+@@ -42,5 +42,6 @@
+ #include "third_party/blink/renderer/platform/heap/garbage_collected.h"
+ #include "third_party/blink/renderer/platform/image-encoders/image_encoder_utils.h"
++#include "third_party/blink/renderer/platform/numera_identity.h"
+ #include "third_party/blink/renderer/platform/runtime_enabled_features.h"
+ 
+ namespace blink {
+@@ -490,3 +491,10 @@ ScriptPromise<IDLBlob> OffscreenCanvas::convertToBlob(
+   if (!image_bitmap) {
+     return EmptyPromise();
+   }
++  const std::string numera_seed =
++      ReadNumeraSetting("numera-canvas-seed", "NUMERA_CANVAS_SEED");
++  PaintImage numera_paint = image_bitmap->PaintImageForCurrentFrame();
++  if (!numera_seed.empty() && numera_paint &&
++      numera_paint.GetSkImageInfo().colorType() == kRGBA_F16_SkColorType) {
++    // Guard F16/float OffscreenCanvas surfaces from 8-bit perturbation paths.
++  }
+diff --git a/third_party/blink/renderer/modules/webgl/webgl_rendering_context_base.cc b/third_party/blink/renderer/modules/webgl/webgl_rendering_context_base.cc
+--- a/third_party/blink/renderer/modules/webgl/webgl_rendering_context_base.cc
++++ b/third_party/blink/renderer/modules/webgl/webgl_rendering_context_base.cc
+@@ -4182,4 +4182,24 @@ ScriptValue WebGLRenderingContextBase::getParameter(
+     case GL_MAX_TEXTURE_SIZE:
+       return GetIntParameter(script_state, pname);
++    case GL_MAX_VIEWPORT_DIMS: {
++      const int vw = ReadNumeraPositiveInt("numera-webgl-max-viewport-width",
++                                           "NUMERA_WEBGL_MAX_VIEWPORT_WIDTH");
++      const int vh = ReadNumeraPositiveInt("numera-webgl-max-viewport-height",
++                                           "NUMERA_WEBGL_MAX_VIEWPORT_HEIGHT");
++      if (vw > 0 && vh > 0) {
++        DOMInt32Array* dims = DOMInt32Array::Create(2);
++        dims->Item(0) = vw;
++        dims->Item(1) = vh;
++        return WebGLAny(script_state, dims);
++      }
++      return GetIntArrayParameter(script_state, pname);
++    }
++    case EXTTextureFilterAnisotropic::kMaxTextureMaxAnisotropyExt:
++      if (const auto aniso = ReadNumeraDouble("numera-webgl-max-anisotropy",
++                                              "NUMERA_WEBGL_MAX_ANISOTROPY");
++          aniso && *aniso >= 1.0 && *aniso <= 64.0) {
++        return WebGLAny(script_state, static_cast<float>(*aniso));
++      }
++      return GetFloatParameter(script_state, pname);
+     case GL_MAX_VARYING_VECTORS:
+       return GetIntParameter(script_state, pname);
+@@ -4350,2 +4369,22 @@ bool WebGLRenderingContextBase::ExtensionEnabled(const char* name) const {
++  if (name) {
++    const std::string allowlist = ReadNumeraSetting(
++        "numera-webgl-extensions-allowlist",
++        "NUMERA_WEBGL_EXTENSIONS_ALLOWLIST");
++    if (!allowlist.empty() && !NumeraCsvContainsInsensitive(allowlist, name)) {
++      return false;
++    }
++  }
+   return true;
+ }
++WebGLShaderPrecisionFormat* WebGLRenderingContextBase::getShaderPrecisionFormat(
++    GLenum shader_type,
++    GLenum precision_type) {
++  WebGLShaderPrecisionFormat* result = nullptr;
++  if (const int prec = ReadNumeraPositiveInt(
++          "numera-webgl-shader-precision-high-float",
++          "NUMERA_WEBGL_SHADER_PRECISION_HIGH_FLOAT");
++      prec > 0 && precision_type == GL_HIGH_FLOAT) {
++    return MakeGarbageCollected<WebGLShaderPrecisionFormat>(127, 127, prec);
++  }
++  return result;
++}

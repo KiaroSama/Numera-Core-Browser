@@ -30,7 +30,7 @@ Chromium CDP is distinct from the native Playwright protocol. Firefox WebDriver 
 
 ## Match Manager chrome without changing websites
 
-Consume [`contracts/ncb-2/theme-tokens-v1.json`](../contracts/ncb-2/theme-tokens-v1.json) at `token_revision: "1.0.0"`. Use the Ink-Violet dark and light palettes with their focus rings, `#B7ADFF` and `#5A48D6` respectively. System mode selects a chrome palette only.
+Consume [`contracts/ncb-2/theme-tokens-v1.json`](../contracts/ncb-2/theme-tokens-v1.json) at `token_revision: "1.0.0"`. Use the Ink-Violet dark and light palettes matching `Numera Browser` with their focus rings, `#b7adff` and `#5b4be0` respectively. Chrome theme changes stay isolated from website appearance.
 
 Enforce `policy.website_appearance_isolated: true`. Apply a chrome theme change through `ChromeTheme` and preserve `WebsiteAppearance` independently. In particular, a Manager theme switch must not change a website's `prefers-color-scheme` value.
 

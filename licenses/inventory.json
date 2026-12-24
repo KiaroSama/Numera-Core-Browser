@@ -25,7 +25,7 @@
       "license_paths": [],
       "notice_paths": [],
       "ships_in": [
-        "numera-core-daemon"
+        "Numera-Browser-core-cli"
       ],
       "source_url": "https://crates.io/crates/rusqlite",
       "revision": "0.44.0"
@@ -39,8 +39,7 @@
       "license_paths": [],
       "notice_paths": [],
       "ships_in": [
-        "Numera-Browser-core-cli",
-        "numera-core-daemon"
+        "Numera-Browser-core-cli"
       ],
       "source_url": "https://crates.io/crates/tokio",
       "revision": "1.55.0"
@@ -242,7 +241,7 @@
       "license_paths": [],
       "notice_paths": [],
       "ships_in": [
-        "numera-core-daemon"
+        "Numera-Browser-core-cli"
       ],
       "source_url": "https://crates.io/crates/base64/0.23.1",
       "revision": "0.23.1"
@@ -256,7 +255,7 @@
       "license_paths": [],
       "notice_paths": [],
       "ships_in": [
-        "numera-core-daemon"
+        "Numera-Browser-core-cli"
       ],
       "source_url": "https://crates.io/crates/rustls/0.23.47",
       "revision": "0.23.47"
@@ -270,7 +269,7 @@
       "license_paths": [],
       "notice_paths": [],
       "ships_in": [
-        "numera-core-daemon"
+        "Numera-Browser-core-cli"
       ],
       "source_url": "https://crates.io/crates/tokio-rustls/0.26.6",
       "revision": "0.26.6"
@@ -284,7 +283,7 @@
       "license_paths": [],
       "notice_paths": [],
       "ships_in": [
-        "numera-core-daemon"
+        "Numera-Browser-core-cli"
       ],
       "source_url": "https://crates.io/crates/rustls-pki-types/1.16.0",
       "revision": "1.16.0"
@@ -298,7 +297,7 @@
       "license_paths": [],
       "notice_paths": [],
       "ships_in": [
-        "numera-core-daemon"
+        "Numera-Browser-core-cli"
       ],
       "source_url": "https://crates.io/crates/webpki-roots/1.0.12",
       "revision": "1.0.12"
@@ -312,7 +311,7 @@
       "license_paths": [],
       "notice_paths": [],
       "ships_in": [
-        "numera-core-daemon"
+        "Numera-Browser-core-cli"
       ],
       "source_url": "https://crates.io/crates/zeroize/1.9.2",
       "revision": "1.9.2"
@@ -338,8 +337,7 @@
       "license_paths": [],
       "notice_paths": [],
       "ships_in": [
-        "Numera-Browser-core-cli",
-        "numera-core-daemon"
+        "Numera-Browser-core-cli"
       ],
       "source_url": "https://crates.io/crates/ed25519-dalek/3.0.0",
       "revision": "3.0.0"
@@ -368,8 +366,6 @@
       "notice_paths": [],
       "ships_in": [
         "Numera-Browser-core-cli",
-        "numera-core-daemon",
-        "numera-core-engine-host",
         "Numera core Browser",
         "uninstall"
       ],

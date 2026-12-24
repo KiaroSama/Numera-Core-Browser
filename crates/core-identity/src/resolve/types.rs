@@ -3,8 +3,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use core_contracts::{
-    CoreError, GeolocationRequest, MediaDevicesMode, ScreenPositionRequest, ScreenRequest,
-    UserAgentClientHintsRequest, WebRtcIpPolicy,
+    AudioProfileRequest, BatteryRequest, CoreError, GeolocationRequest, HttpClientHintsRequest,
+    MatchMediaRequest, MediaCodecsRequest, MediaDevicesMode, NetworkInfoRequest,
+    ScreenOrientationRequest, ScreenPositionRequest, ScreenRequest, UserAgentClientHintsRequest,
+    WebGlParamsRequest, WebRtcIpPolicy,
 };
 use core_domain::{DesktopOsProfile, EngineFamily, HostPlatform};
 use serde::{Deserialize, Serialize};
@@ -222,4 +224,20 @@ pub struct EffectiveIdentity {
     pub max_touch_points: Option<u8>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ua_client_hints: Option<UserAgentClientHintsRequest>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub http_client_hints: Option<HttpClientHintsRequest>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub webgl_params: Option<WebGlParamsRequest>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub audio_profile: Option<AudioProfileRequest>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub media_codecs: Option<MediaCodecsRequest>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub battery: Option<BatteryRequest>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub network_info: Option<NetworkInfoRequest>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub match_media: Option<MatchMediaRequest>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub screen_orientation: Option<ScreenOrientationRequest>,
 }

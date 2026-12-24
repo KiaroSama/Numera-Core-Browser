@@ -1,0 +1,367 @@
+//! Additive v0.5.0 Firefox `numera.identity.*` pref forwarding.
+
+use std::collections::BTreeMap;
+
+use core_contracts::CoreError;
+use core_domain::ErrorCode;
+use core_identity::EffectiveIdentity;
+
+use crate::{FirefoxPrefValue, contains_line_break_or_control, core_error};
+
+fn invalid(message: &'static str) -> CoreError {
+    core_error(ErrorCode::InvalidConfiguration, message)
+}
+
+pub(crate) fn validate_and_emit_parity(
+    identity: &EffectiveIdentity,
+    prefs: &mut BTreeMap<String, FirefoxPrefValue>,
+) -> Result<(), CoreError> {
+    use FirefoxPrefValue::{Int, Str};
+    let mut set = |key: &str, value: FirefoxPrefValue| {
+        prefs.insert(key.into(), value);
+    };
+    if let Some(h) = &identity.http_client_hints {
+        for (key, value) in [
+            ("numera.identity.http.acceptLanguage", &h.accept_language),
+            ("numera.identity.http.secChUa", &h.sec_ch_ua),
+            (
+                "numera.identity.http.secChUaPlatform",
+                &h.sec_ch_ua_platform,
+            ),
+            (
+                "numera.identity.http.secChUaFullVersionList",
+                &h.sec_ch_ua_full_version_list,
+            ),
+        ] {
+            if let Some(v) = value {
+                if v.is_empty() || contains_line_break_or_control(v) {
+                    return Err(invalid(
+                        "Firefox HTTP client hint headers cannot be empty or contain control characters.",
+                    ));
+                }
+                set(key, Str(v.clone()));
+            }
+        }
+        if let Some(lang) = &h.accept_language {
+            set("intl.accept_languages", Str(lang.clone()));
+        }
+        if let Some(mobile) = h.sec_ch_ua_mobile {
+            set("numera.identity.http.secChUaMobile", Int(i64::from(mobile)));
+        }
+    }
+    if let Some(w) = &identity.webgl_params {
+        if let Some([width, height]) = w.max_viewport_dims {
+            if width == 0 || height == 0 {
+                return Err(invalid("Firefox WebGL max_viewport_dims must be positive."));
+            }
+            set(
+                "numera.identity.webgl.maxViewportWidth",
+                Int(i64::from(width)),
+            );
+            set(
+                "numera.identity.webgl.maxViewportHeight",
+                Int(i64::from(height)),
+            );
+        }
+        if let Some(aniso) = w.max_anisotropy {
+            if !aniso.is_finite() || !(1.0..=64.0).contains(&aniso) {
+                return Err(invalid("Firefox WebGL max_anisotropy is out of range."));
+            }
+            set(
+                "numera.identity.webgl.maxAnisotropy",
+                Str(aniso.to_string()),
+            );
+        }
+        if let Some(prec) = w.shader_precision_high_float {
+            set(
+                "numera.identity.webgl.shaderPrecisionHighFloat",
+                Int(i64::from(prec)),
+            );
+        }
+        if let Some(exts) = &w.extensions_allowlist {
+            if exts.iter().any(|e| {
+                e.is_empty() || contains_line_break_or_control(e) || e.contains([',', ';'])
+            }) {
+                return Err(invalid(
+                    "Firefox WebGL extensions allowlist contains invalid entries.",
+                ));
+            }
+            if !exts.is_empty() {
+                set(
+                    "numera.identity.webgl.extensionsAllowlist",
+                    Str(exts.join(",")),
+                );
+            }
+        }
+    }
+    if let Some(a) = &identity.audio_profile {
+        if let Some(rate) = a.sample_rate {
+            set("numera.identity.audio.sampleRate", Int(i64::from(rate)));
+        }
+        if let Some(ch) = a.channel_count {
+            set("numera.identity.audio.channelCount", Int(i64::from(ch)));
+        }
+        if let Some(lat) = a.base_latency_ms {
+            if !lat.is_finite() || lat < 0.0 {
+                return Err(invalid("Firefox audio base_latency_ms is invalid."));
+            }
+            set("numera.identity.audio.baseLatencyMs", Str(lat.to_string()));
+        }
+    }
+    if let Some(c) = &identity.media_codecs {
+        for (key, value) in [
+            ("numera.identity.codec.h264", c.h264),
+            ("numera.identity.codec.vp9", c.vp9),
+            ("numera.identity.codec.av1", c.av1),
+            ("numera.identity.codec.aac", c.aac),
+            ("numera.identity.codec.opus", c.opus),
+        ] {
+            if let Some(v) = value {
+                set(key, Int(i64::from(v)));
+            }
+        }
+    }
+    if let Some(b) = &identity.battery {
+        if let Some(charging) = b.charging {
+            set("numera.identity.battery.charging", Int(i64::from(charging)));
+        }
+        if let Some(t) = b.charging_time_secs {
+            if !t.is_finite() || t < 0.0 {
+                return Err(invalid("Firefox battery charging_time_secs is invalid."));
+            }
+            set(
+                "numera.identity.battery.chargingTimeSecs",
+                Str(t.to_string()),
+            );
+        }
+        if let Some(t) = b.discharging_time_secs {
+            if !t.is_finite() || t < 0.0 {
+                return Err(invalid("Firefox battery discharging_time_secs is invalid."));
+            }
+            set(
+                "numera.identity.battery.dischargingTimeSecs",
+                Str(t.to_string()),
+            );
+        }
+        if let Some(level) = b.level {
+            if !level.is_finite() || !(0.0..=1.0).contains(&level) {
+                return Err(invalid("Firefox battery level is out of range."));
+            }
+            set("numera.identity.battery.level", Str(level.to_string()));
+        }
+    }
+    if let Some(n) = &identity.network_info {
+        if let Some(et) = &n.effective_type {
+            if contains_line_break_or_control(et)
+                || !matches!(et.as_str(), "slow-2g" | "2g" | "3g" | "4g")
+            {
+                return Err(invalid("Firefox network effective_type is invalid."));
+            }
+            set("numera.identity.network.effectiveType", Str(et.clone()));
+        }
+        if let Some(dl) = n.downlink_mbps {
+            if !dl.is_finite() || dl < 0.0 {
+                return Err(invalid("Firefox network downlink_mbps is invalid."));
+            }
+            set("numera.identity.network.downlinkMbps", Str(dl.to_string()));
+        }
+        if let Some(rtt) = n.rtt_ms {
+            if rtt > 60_000 {
+                return Err(invalid("Firefox network rtt_ms is out of range."));
+            }
+            set("numera.identity.network.rttMs", Int(i64::from(rtt)));
+        }
+        if let Some(sd) = n.save_data {
+            set("numera.identity.network.saveData", Int(i64::from(sd)));
+        }
+    }
+    if let Some(m) = &identity.match_media {
+        for (key, value) in [
+            ("numera.identity.media.colorScheme", &m.color_scheme),
+            ("numera.identity.media.pointer", &m.pointer),
+            ("numera.identity.media.hover", &m.hover),
+            ("numera.identity.media.colorGamut", &m.color_gamut),
+            ("numera.identity.media.dynamicRange", &m.dynamic_range),
+            ("numera.identity.media.reducedMotion", &m.reduced_motion),
+        ] {
+            if let Some(v) = value {
+                if v.is_empty() || contains_line_break_or_control(v) {
+                    return Err(invalid("Firefox match_media value is invalid."));
+                }
+                set(key, Str(v.clone()));
+            }
+        }
+    }
+    if let Some(s) = &identity.screen_orientation {
+        if let Some(kind) = &s.orientation_type {
+            if contains_line_break_or_control(kind) {
+                return Err(invalid("Firefox screen orientation_type is invalid."));
+            }
+            set("numera.identity.screen.orientationType", Str(kind.clone()));
+        }
+        if let Some(angle) = s.angle {
+            if !matches!(angle, 0 | 90 | 180 | 270) {
+                return Err(invalid("Firefox screen orientation angle is invalid."));
+            }
+            set(
+                "numera.identity.screen.orientationAngle",
+                Int(i64::from(angle)),
+            );
+        }
+        if let Some(dpr) = s.device_pixel_ratio {
+            if !dpr.is_finite() || !(0.5..=5.0).contains(&dpr) {
+                return Err(invalid("Firefox screen dpr is out of range."));
+            }
+            set("numera.identity.screen.dpr", Str(format!("{dpr:.2}")));
+            set("layout.css.devPixelsPerPx", Str(format!("{dpr:.2}")));
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use core_contracts::{
+        AudioProfileRequest, BatteryRequest, HttpClientHintsRequest, MatchMediaRequest,
+        MediaCodecsRequest, NetworkInfoRequest, ScreenOrientationRequest, WebGlParamsRequest,
+    };
+    use core_domain::DesktopOsProfile;
+    use core_identity::{
+        DerivationRevision, GraphicsBackend, GraphicsBackendReport, ScreenGeometry,
+    };
+
+    use super::*;
+    use crate::build_firefox_identity_prefs;
+
+    fn sample_identity() -> EffectiveIdentity {
+        EffectiveIdentity {
+            profile_seed_digest: "0".repeat(64),
+            derivation_revision: DerivationRevision::default(),
+            desktop_os_profile: DesktopOsProfile::Linux,
+            language: "en-US".into(),
+            timezone: "UTC".into(),
+            user_agent: "Firefox".into(),
+            geometry: ScreenGeometry {
+                screen_width: 1920,
+                screen_height: 1080,
+                avail_width: 1920,
+                avail_height: 1080,
+                viewport_width: 1280,
+                viewport_height: 720,
+                device_pixel_ratio: 1.0,
+            },
+            hardware_concurrency: 8,
+            device_memory_gib: 8,
+            graphics: GraphicsBackendReport {
+                backend: GraphicsBackend::Unknown,
+                vendor: String::new(),
+                renderer: String::new(),
+                hardware_accelerated: false,
+                fallback_reason: Some("probe_disabled".into()),
+            },
+            provenance: BTreeMap::new(),
+            derived_fingerprints: BTreeMap::new(),
+            geolocation: None,
+            webrtc_policy: None,
+            font_allowlist: None,
+            canvas_seed: None,
+            audio_seed: None,
+            webgl_vendor: None,
+            webgl_renderer: None,
+            webgl_max_texture_size: None,
+            media_devices_mode: None,
+            speech_voices: None,
+            color_depth: None,
+            screen_avail_offset: None,
+            window_outer: None,
+            window_position: None,
+            max_touch_points: None,
+            ua_client_hints: None,
+            http_client_hints: Some(HttpClientHintsRequest {
+                accept_language: Some("en-US,en;q=0.9".into()),
+                sec_ch_ua: Some("\"Firefox\"".into()),
+                sec_ch_ua_mobile: Some(false),
+                sec_ch_ua_platform: Some("\"Linux\"".into()),
+                sec_ch_ua_full_version_list: None,
+            }),
+            webgl_params: Some(WebGlParamsRequest {
+                max_viewport_dims: Some([16384, 16384]),
+                max_anisotropy: Some(8.0),
+                shader_precision_high_float: Some(23),
+                extensions_allowlist: Some(vec!["OES_texture_float".into()]),
+            }),
+            audio_profile: Some(AudioProfileRequest {
+                sample_rate: Some(48_000),
+                channel_count: Some(2),
+                base_latency_ms: Some(12.5),
+            }),
+            media_codecs: Some(MediaCodecsRequest {
+                h264: Some(true),
+                vp9: Some(true),
+                av1: Some(true),
+                aac: Some(false),
+                opus: Some(true),
+            }),
+            battery: Some(BatteryRequest {
+                charging: Some(false),
+                charging_time_secs: Some(0.0),
+                discharging_time_secs: Some(7200.0),
+                level: Some(0.5),
+            }),
+            network_info: Some(NetworkInfoRequest {
+                effective_type: Some("3g".into()),
+                downlink_mbps: Some(1.5),
+                rtt_ms: Some(120),
+                save_data: Some(true),
+            }),
+            match_media: Some(MatchMediaRequest {
+                color_scheme: Some("light".into()),
+                pointer: Some("coarse".into()),
+                hover: Some("none".into()),
+                color_gamut: Some("srgb".into()),
+                dynamic_range: Some("standard".into()),
+                reduced_motion: Some("reduce".into()),
+            }),
+            screen_orientation: Some(ScreenOrientationRequest {
+                orientation_type: Some("portrait-primary".into()),
+                angle: Some(0),
+                device_pixel_ratio: Some(2.0),
+            }),
+        }
+    }
+
+    #[test]
+    fn emits_v050_parity_prefs_and_rejects_crlf() -> Result<(), CoreError> {
+        use FirefoxPrefValue::{Int, Str};
+        let prefs = build_firefox_identity_prefs(&sample_identity())?.prefs;
+        for (key, value) in [
+            (
+                "numera.identity.http.acceptLanguage",
+                Str("en-US,en;q=0.9".into()),
+            ),
+            ("numera.identity.webgl.maxViewportWidth", Int(16384)),
+            ("numera.identity.audio.sampleRate", Int(48_000)),
+            ("numera.identity.codec.aac", Int(0)),
+            ("numera.identity.battery.level", Str("0.5".into())),
+            ("numera.identity.network.effectiveType", Str("3g".into())),
+            ("numera.identity.media.colorScheme", Str("light".into())),
+            (
+                "numera.identity.screen.orientationType",
+                Str("portrait-primary".into()),
+            ),
+            ("numera.identity.screen.dpr", Str("2.00".into())),
+            ("layout.css.devPixelsPerPx", Str("2.00".into())),
+        ] {
+            assert_eq!(prefs.get(key), Some(&value), "{key}");
+        }
+        let mut bad = sample_identity();
+        if let Some(h) = bad.http_client_hints.as_mut() {
+            h.sec_ch_ua = Some("bad\nheader".into());
+        }
+        assert_eq!(
+            build_firefox_identity_prefs(&bad).err().map(|e| e.code),
+            Some(ErrorCode::InvalidConfiguration)
+        );
+        Ok(())
+    }
+}

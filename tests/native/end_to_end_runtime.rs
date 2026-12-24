@@ -40,11 +40,13 @@ impl Harness {
     fn start() -> Test<Self> {
         let root = tempfile::tempdir()?;
         let path = root.path().canonicalize()?;
+        let (engine_host_bin, engine_host_prefix_args) = worker_bin()?;
         let daemon = DaemonService::new(
             Journal::open(&path.join("journal.sqlite"))?,
             DaemonConfig {
                 profile_root: path,
-                engine_host_bin: worker_bin()?,
+                engine_host_bin,
+                engine_host_prefix_args,
                 test_worker: true,
                 chromium_bin: None,
                 chromium_digest: Some(digest(EngineFamily::Chromium)?),
@@ -137,27 +139,70 @@ impl Drop for Harness {
     }
 }
 
-fn worker_bin() -> Test<PathBuf> {
+fn prefix_for(path: &Path) -> Vec<String> {
+    if path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .is_some_and(|name| name.starts_with("Numera-Browser-core-cli"))
+    {
+        vec!["__engine-host".into()]
+    } else {
+        Vec::new()
+    }
+}
+
+fn worker_bin() -> Test<(PathBuf, Vec<String>)> {
+    if let Some(path) = std::env::var_os("NUMERA_CORE_MULTI_CALL_BIN")
+        .map(PathBuf::from)
+        .filter(|p| p.is_file())
+    {
+        let prefix = prefix_for(&path);
+        return Ok((path, prefix));
+    }
+    let executable = std::env::current_exe()?;
+    let cli_name = format!("Numera-Browser-core-cli{}", std::env::consts::EXE_SUFFIX);
+    if let Some(path) = executable
+        .ancestors()
+        .skip(1)
+        .take(6)
+        .map(|p| p.join(&cli_name))
+        .find(|p| p.is_file())
+    {
+        let prefix = prefix_for(&path);
+        return Ok((path, prefix));
+    }
     if let Some(path) = std::env::var_os("CARGO_BIN_EXE_numera-core-engine-host")
         .map(PathBuf::from)
         .filter(|p| p.is_file())
     {
-        return Ok(path);
+        let prefix = prefix_for(&path);
+        return Ok((path, prefix));
     }
-    let executable = std::env::current_exe()?;
-    let name = format!("numera-core-engine-host{}", std::env::consts::EXE_SUFFIX);
-    executable
-        .ancestors()
-        .skip(1)
-        .take(6)
-        .map(|p| p.join(&name))
-        .find(|p| p.is_file())
-        .ok_or_else(|| {
-            io::Error::other(
-                "Build the workspace worker before running the runtime integration tests.",
-            )
-            .into()
-        })
+    Err(io::Error::other(
+        "Build Numera-Browser-core-cli before running the runtime integration tests.",
+    )
+    .into())
+}
+
+fn contained_file(root: &Path, relative: &str) -> Test<PathBuf> {
+    let mut candidate = root.to_path_buf();
+    for part in relative.split('/') {
+        if part.is_empty()
+            || part == "."
+            || part == ".."
+            || part.contains(['\\', ':'])
+            || part.chars().any(char::is_control)
+        {
+            return Err(io::Error::other("Unsafe relative path in test profile.").into());
+        }
+        candidate.push(part);
+    }
+    let canon_root = root.canonicalize()?;
+    let canon_file = candidate.canonicalize()?;
+    if !canon_file.starts_with(&canon_root) || !canon_file.is_file() {
+        return Err(io::Error::other("Test file escapes profile directory.").into());
+    }
+    Ok(canon_file)
 }
 
 fn digest(engine: EngineFamily) -> Test<PackageDigest> {
@@ -204,7 +249,7 @@ fn firefox_profile_plans_launches_writes_managed_prefs_and_stops_cleanly() -> Te
     let h = Harness::start()?;
     let profile = h.register(EngineFamily::Firefox)?;
     let session = h.launch(snapshot(&profile, EngineFamily::Firefox)?)?;
-    let prefs = fs::read_to_string(h.data(&profile).join("user.js"))?;
+    let prefs = fs::read_to_string(contained_file(&h.data(&profile), "user.js")?)?;
     assert!(prefs.contains("user_pref("));
     assert!(core_profiles::read_profile_lock(&h.data(&profile))?.is_some());
     h.stop(session, &profile)
@@ -252,7 +297,7 @@ fn required_proxy_starts_worker_loopback_relay_without_leaking_credentials() -> 
         "dns_mode":"remote", "bypass_policy":"none", "secret_ref":null
     }}))?;
     let session = h.launch(launch)?;
-    let prefs = fs::read_to_string(h.data(&profile).join("user.js"))?;
+    let prefs = fs::read_to_string(contained_file(&h.data(&profile), "user.js")?)?;
     let prefix = "user_pref(\"network.proxy.http_port\", ";
     let port = prefs
         .lines()

@@ -38,6 +38,7 @@ use uuid::Uuid;
 pub struct DaemonConfig {
     pub profile_root: PathBuf,
     pub engine_host_bin: PathBuf,
+    pub engine_host_prefix_args: Vec<String>,
     pub test_worker: bool,
     pub chromium_bin: Option<PathBuf>,
     pub chromium_digest: Option<PackageDigest>,

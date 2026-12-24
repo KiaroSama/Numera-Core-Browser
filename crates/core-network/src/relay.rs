@@ -59,12 +59,24 @@ pub struct PreparedNetwork {
 #[derive(Debug)]
 pub struct SessionRelay {
     prepared: PreparedNetwork,
+    upstream: Arc<Upstream>,
     shutdown: Option<oneshot::Sender<()>>,
     listener: Option<JoinHandle<()>>,
 }
 impl SessionRelay {
     pub fn prepared(&self) -> &PreparedNetwork {
         &self.prepared
+    }
+
+    /// Starts a loopback RFC 1928 SOCKS5 `UDP ASSOCIATE` relay bound to this session's upstream.
+    pub async fn start_udp_associate(&self) -> Result<crate::udp_relay::UdpRelay, CoreError> {
+        crate::udp_relay::start_socks5_udp_associate(
+            &self.upstream.spec,
+            &self.upstream.principal,
+            &self.upstream.session_id,
+            &self.upstream.credentials,
+        )
+        .await
     }
 
     pub async fn shutdown(mut self) {
@@ -145,10 +157,12 @@ pub async fn prepare_network(
         tls,
     });
     let (signal, stop) = oneshot::channel();
+    let listener_task = tokio::spawn(accept(listener, Arc::clone(&upstream), stop));
     Ok(SessionRelay {
         prepared,
+        upstream,
         shutdown: Some(signal),
-        listener: Some(tokio::spawn(accept(listener, upstream, stop))),
+        listener: Some(listener_task),
     })
 }
 async fn accept(listener: TcpListener, upstream: Arc<Upstream>, mut stop: oneshot::Receiver<()>) {
@@ -335,11 +349,8 @@ fn status(header: &str) -> Option<&str> {
     }
     parts.next()
 }
-async fn socks_connect(
+pub(crate) async fn socks_handshake(
     stream: &mut TcpStream,
-    host: &ProxyHost,
-    port: NonZeroU16,
-    dns: ProxyDnsMode,
     auth: Option<&ProtectedCredential>,
 ) -> Attempt<()> {
     let method = if auth.is_some() { 2 } else { 0 };
@@ -366,6 +377,17 @@ async fn socks_connect(
             return Err(ErrorCode::AuthenticationFailed);
         }
     }
+    Ok(())
+}
+
+async fn socks_connect(
+    stream: &mut TcpStream,
+    host: &ProxyHost,
+    port: NonZeroU16,
+    dns: ProxyDnsMode,
+    auth: Option<&ProtectedCredential>,
+) -> Attempt<()> {
+    socks_handshake(stream, auth).await?;
     let mut request = vec![5, 1, 0];
     let resolved;
     let host = if let ProxyHost::Domain(name) = host

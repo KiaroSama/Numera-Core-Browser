@@ -1,115 +1,95 @@
-//! Updates view with per-component cards and modular first-run component chooser.
+//! Engines & Updates view with TUF v4 badge, guarded activation, and modular setup.
 
 use core_updater::UpdateComponent;
 use iced::{
-    Element, Length,
+    Color, Element, Length,
     widget::{Column, space},
 };
 
 use crate::{
     LauncherApp, LauncherMessage,
     components::{
-        badge_pill, card_frame, dir_align, dir_row, divider, format_bytes, muted_text,
-        section_header, styled_button, tech_badge, ui_text,
+        badge_pill, card_frame, divider, format_bytes, hrow, muted_text, section_header,
+        styled_button, ui_text,
     },
-    state::{FocusTarget, InstallComponent, UiLocale, format_rtl_isolated, translate},
-    theme::{BadgeTone, ButtonVariant},
+    icons::{SHIELD_ICON_SVG, tinted_icon},
+    state::{FocusTarget, InstallComponent},
+    theme::{BadgeTone, ButtonVariant, color_or},
 };
 
 impl LauncherApp {
     pub(crate) fn updates_view(&self) -> Element<'_, LauncherMessage> {
-        let locale = self.locale();
         let palette = self.palette();
-        let align = dir_align(locale);
+        let ok_color = color_or(&palette.state_ok, Color::WHITE);
 
         let header = section_header(
             palette,
-            locale,
-            translate(
-                locale,
-                "Component updates",
-                "\u{200f}\u{2067}به‌روزرسانی اجزا\u{2069}",
-            ),
-            translate(
-                locale,
-                "Update Core, Chromium, and Firefox independently. Active browser sessions are never interrupted.",
-                "\u{200f}\u{2067}هسته، \u{2066}Chromium\u{2069} و \u{2066}Firefox\u{2069} را جداگانه به‌روزرسانی کنید. نشست‌های فعال قطع نمی‌شوند.\u{2069}",
-            ),
+            "Engines & Updates",
+            "Update Core Runtime, Chromium, and Firefox independently without interrupting active sessions.",
+        );
+
+        let toolbar = hrow(
+            10.0,
+            vec![
+                styled_button(
+                    palette,
+                    "Check Updates",
+                    self.message_for(FocusTarget::CheckUpdates),
+                    ButtonVariant::Primary,
+                    self.focused_target() == FocusTarget::CheckUpdates,
+                ),
+                hrow(
+                    6.0,
+                    vec![
+                        tinted_icon(SHIELD_ICON_SVG, 15.0, ok_color).into(),
+                        badge_pill(palette, "TUF v4 Verified", BadgeTone::Ok),
+                    ],
+                )
+                .into(),
+                badge_pill(palette, "Guarded rollback kept", BadgeTone::Accent),
+            ],
         );
 
         let mut list = Column::new()
-            .spacing(12)
+            .spacing(14)
             .width(Length::Fill)
             .push(header)
-            .push(dir_row(
-                locale,
-                8.0,
-                vec![
-                    styled_button(
-                        palette,
-                        locale,
-                        FocusTarget::CheckUpdates.accessible_label(locale),
-                        self.message_for(FocusTarget::CheckUpdates),
-                        ButtonVariant::Primary,
-                        self.focused_target() == FocusTarget::CheckUpdates,
-                    ),
-                    badge_pill(
-                        palette,
-                        locale,
-                        translate(
-                            locale,
-                            "Guarded rollback kept",
-                            "\u{200f}\u{2067}نسخهٔ بازگشت حفظ می‌شود\u{2069}",
-                        ),
-                        BadgeTone::Ok,
-                    ),
-                ],
-            ));
+            .push(toolbar);
 
         for row in &self.update_panel().components {
             let name = component_name(row.component);
             let installed = if row.installed_version.is_empty() {
-                translate(locale, "Not reported", "\u{200f}\u{2067}گزارش نشده\u{2069}")
+                "Not installed".to_owned()
             } else {
-                row.installed_version.as_str()
+                format!("v{}", row.installed_version)
             };
-            let available = row.available_version.as_deref().unwrap_or_else(|| {
-                translate(locale, "Not reported", "\u{200f}\u{2067}گزارش نشده\u{2069}")
-            });
-            let auto_label = if row.auto_stable_enabled {
-                translate(
-                    locale,
-                    "Auto-stable: On",
-                    "\u{200f}\u{2067}پایدار خودکار: روشن\u{2069}",
-                )
-            } else {
-                translate(
-                    locale,
-                    "Auto-stable: Off",
-                    "\u{200f}\u{2067}پایدار خودکار: خاموش\u{2069}",
-                )
-            };
+            let available = row
+                .available_version
+                .as_deref()
+                .map_or_else(|| "Not checked".to_owned(), |v| format!("v{v}"));
 
-            let top = dir_row(
-                locale,
+            let top = hrow(
                 8.0,
                 vec![
-                    ui_text(locale, name).size(17).into(),
-                    tech_badge(
+                    ui_text(name).size(16).into(),
+                    badge_pill(
                         palette,
-                        format!("installed: {installed}"),
+                        format!("Installed: {installed}"),
                         BadgeTone::Neutral,
                     ),
-                    tech_badge(
+                    badge_pill(
                         palette,
-                        format!("available: {available}"),
+                        format!("Available: {available}"),
                         BadgeTone::Accent,
                     ),
                     space().width(Length::Fill).into(),
                     badge_pill(
                         palette,
-                        locale,
-                        auto_label,
+                        if row.auto_stable_enabled {
+                            "Auto-stable: On"
+                        } else {
+                            "Auto-stable: Off"
+                        },
                         if row.auto_stable_enabled {
                             BadgeTone::Ok
                         } else {
@@ -119,40 +99,26 @@ impl LauncherApp {
                 ],
             );
 
-            let buttons = dir_row(
-                locale,
+            let buttons = hrow(
                 8.0,
                 vec![
                     styled_button(
                         palette,
-                        locale,
-                        match locale {
-                            UiLocale::EnglishLtr => format!("Check {name}"),
-                            UiLocale::PersianRtl => format_rtl_isolated("بررسی", name),
-                        },
+                        format!("Check {name}"),
                         LauncherMessage::CheckComponentUpdate(row.component),
                         ButtonVariant::Secondary,
                         false,
                     ),
                     styled_button(
                         palette,
-                        locale,
-                        match locale {
-                            UiLocale::EnglishLtr => format!("Update {name}"),
-                            UiLocale::PersianRtl => format_rtl_isolated("به‌روزرسانی", name),
-                        },
+                        format!("Update {name}"),
                         LauncherMessage::ApplyComponentUpdate(row.component),
                         ButtonVariant::Primary,
                         false,
                     ),
                     styled_button(
                         palette,
-                        locale,
-                        translate(
-                            locale,
-                            "Toggle auto-stable",
-                            "\u{200f}\u{2067}تغییر پایدار خودکار\u{2069}",
-                        ),
+                        "Toggle auto-stable",
                         LauncherMessage::ToggleAutoStable(row.component),
                         ButtonVariant::Ghost,
                         false,
@@ -162,12 +128,11 @@ impl LauncherApp {
 
             let mut card_col = Column::new()
                 .spacing(10)
-                .align_x(align)
                 .width(Length::Fill)
                 .push(top)
                 .push(buttons);
             if !row.status_message.is_empty() {
-                card_col = card_col.push(muted_text(palette, locale, &row.status_message));
+                card_col = card_col.push(muted_text(palette, &row.status_message));
             }
             list = list.push(card_frame(palette, card_col));
         }
@@ -177,64 +142,35 @@ impl LauncherApp {
     }
 
     fn modular_setup_card(&self) -> Element<'_, LauncherMessage> {
-        let locale = self.locale();
         let palette = self.palette();
-        let align = dir_align(locale);
         let setup = self.modular_setup();
         let total = format_bytes(setup.total_estimated_bytes());
 
         let mut col = Column::new()
             .spacing(10)
-            .align_x(align)
             .width(Length::Fill)
-            .push(ui_text(
-                locale,
-                translate(
-                    locale,
-                    "Modular Component Setup",
-                    "\u{200f}\u{2067}انتخاب اجزای نصب\u{2069}",
-                ),
-            ).size(18))
+            .push(ui_text("Modular Component Setup").size(17))
             .push(muted_text(
                 palette,
-                locale,
-                translate(
-                    locale,
-                    "Unselected engines are not downloaded. Sizes below are estimates until verified from release metadata.",
-                    "\u{200f}\u{2067}موتورهای انتخاب‌نشده دانلود نمی‌شوند. حجم‌ها تا زمان دریافت اطلاعات انتشار تخمینی هستند.\u{2069}",
-                ),
+                "Choose which components to install. Sizes are estimates until verified from release metadata.",
             ));
 
         for component in InstallComponent::ALL {
             let selected = setup.is_selected(component);
             let estimate = format_bytes(component.estimated_bytes());
-            let size_badge = match locale {
-                UiLocale::EnglishLtr => format!("~{estimate} (est.)"),
-                UiLocale::PersianRtl => format_rtl_isolated("تخمینی:", &estimate),
-            };
-            let toggle_text = match (locale, selected) {
-                (UiLocale::EnglishLtr, true) => "Selected",
-                (UiLocale::EnglishLtr, false) => "Skipped",
-                (UiLocale::PersianRtl, true) => "\u{200f}\u{2067}انتخاب‌شده\u{2069}",
-                (UiLocale::PersianRtl, false) => "\u{200f}\u{2067}ردشده\u{2069}",
-            };
-
-            let item_row = dir_row(
-                locale,
-                8.0,
+            col = col.push(hrow(
+                10.0,
                 vec![
                     Column::new()
                         .spacing(2)
-                        .align_x(align)
                         .width(Length::Fill)
-                        .push(ui_text(locale, component.label(locale)).size(15))
-                        .push(muted_text(palette, locale, component.description(locale)))
+                        .push(ui_text(component.label()).size(14))
+                        .push(muted_text(palette, component.description()))
                         .into(),
-                    tech_badge(palette, size_badge, BadgeTone::Neutral),
+                    badge_pill(palette, format!("~{estimate} (est.)"), BadgeTone::Neutral),
                     styled_button(
                         palette,
-                        locale,
-                        toggle_text,
+                        if selected { "Selected" } else { "Skipped" },
                         LauncherMessage::ToggleInstallComponent(component),
                         if selected {
                             ButtonVariant::PillActive
@@ -244,30 +180,17 @@ impl LauncherApp {
                         false,
                     ),
                 ],
-            );
-            col = col.push(item_row);
+            ));
         }
 
-        let summary = match locale {
-            UiLocale::EnglishLtr => format!("Estimated total download: ~{total} (est.)"),
-            UiLocale::PersianRtl => format_rtl_isolated("مجموع حجم تخمینی:", &total),
-        };
-        col = col.push(divider(palette)).push(dir_row(
-            locale,
+        col = col.push(divider(palette)).push(hrow(
             8.0,
             vec![
-                ui_text(locale, summary).size(14).into(),
+                ui_text(format!("Estimated total download: ~{total} (est.)"))
+                    .size(13)
+                    .into(),
                 space().width(Length::Fill).into(),
-                badge_pill(
-                    palette,
-                    locale,
-                    translate(
-                        locale,
-                        "Engines fetched on demand",
-                        "\u{200f}\u{2067}دانلود موتورها در صورت نیاز\u{2069}",
-                    ),
-                    BadgeTone::Accent,
-                ),
+                badge_pill(palette, "Fetched on demand", BadgeTone::Accent),
             ],
         ));
 
@@ -275,9 +198,9 @@ impl LauncherApp {
     }
 }
 
-fn component_name(component: UpdateComponent) -> &'static str {
+const fn component_name(component: UpdateComponent) -> &'static str {
     match component {
-        UpdateComponent::Core => "Core",
+        UpdateComponent::Core => "Core Runtime",
         UpdateComponent::Chromium => "Chromium",
         UpdateComponent::Firefox => "Firefox",
     }

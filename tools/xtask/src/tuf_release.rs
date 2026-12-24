@@ -487,7 +487,7 @@ mod tests {
         let root = canonical(&root)?;
         let provenance = ("fixture-workflow".into(), "a".repeat(40));
         let generate_v = |meta_ver: u64, keys: &Keys| {
-            generate("0.4.0", meta_ver, path, path, &root, keys, &provenance, now)
+            generate("0.5.0", meta_ver, path, path, &root, keys, &provenance, now)
         };
         assert!(generate_v(1, &keys).is_err());
         for (name, bytes) in [
@@ -502,15 +502,15 @@ mod tests {
         assert!(generate_v(2, &keys).is_err());
         assert!(!path.join(TIMESTAMP).exists());
         keys.extend(correct.map(|key| (RoleKind::Targets, key)));
-        let summary = generate_v(2, &keys)?;
+        let summary = generate_v(4, &keys)?;
         assert_eq!(summary.target_count, 2);
-        assert_eq!(summary.metadata_version, 2);
+        assert_eq!(summary.metadata_version, 4);
         let verify = |artifacts| verify_tuf_release(&path.join(ROOT), path, artifacts);
         let verified = verify(Some(path))?;
         assert_eq!(verified.artifacts_verified, 2);
-        assert_eq!(verified.targets_version, 2);
-        assert_eq!(verified.snapshot_version, 2);
-        assert_eq!(verified.timestamp_version, 2);
+        assert_eq!(verified.targets_version, 4);
+        assert_eq!(verified.snapshot_version, 4);
+        assert_eq!(verified.timestamp_version, 4);
         assert!(verified.negative_controls_passed);
         let mut targets: SignedMetadata<TargetsMetadata> = read_json(&path.join(TARGETS), true)?;
         assert_eq!(targets.signed.targets[0].length, 5);

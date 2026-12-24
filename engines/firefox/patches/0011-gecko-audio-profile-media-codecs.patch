@@ -1,0 +1,47 @@
+diff --git a/dom/media/webaudio/AudioContext.cpp b/dom/media/webaudio/AudioContext.cpp
+--- a/dom/media/webaudio/AudioContext.cpp
++++ b/dom/media/webaudio/AudioContext.cpp
+@@ -22,4 +22,4 @@
+ #include "mozilla/StaticPrefs_numera.h"
+ 
+ namespace mozilla::dom {
+ 
+@@ -420,2 +421,17 @@ float AudioContext::SampleRate() const {
++  const int32_t rate = StaticPrefs::numera_identity_audio_sampleRate();
++  if (rate >= 8000 && rate <= 192000) {
++    return static_cast<float>(rate);
++  }
+   return mSampleRate;
+ }
++double AudioContext::BaseLatency() const {
++  const auto lat = StaticPrefs::numera_identity_audio_baseLatencyMs();
++  if (!lat->IsEmpty()) {
++    nsresult rv = NS_OK;
++    const double ms = lat->ToDouble(&rv);
++    if (NS_SUCCEEDED(rv) && ms >= 0.0) {
++      return ms / 1000.0;
++    }
++  }
++  return mBaseLatency;
++}
+diff --git a/dom/html/HTMLMediaElement.cpp b/dom/html/HTMLMediaElement.cpp
+--- a/dom/html/HTMLMediaElement.cpp
++++ b/dom/html/HTMLMediaElement.cpp
+@@ -45,4 +45,4 @@
+ #include "mozilla/StaticPrefs_numera.h"
+ 
+ namespace mozilla::dom {
+ 
+@@ -1610,2 +1611,12 @@ void HTMLMediaElement::CanPlayType(const nsAString& aType,
++  NS_ConvertUTF16toUTF8 mime(aType);
++  ToLowerCase(mime);
++  if ((mime.Find("avc1") != kNotFound && StaticPrefs::numera_identity_codec_h264() == 0) ||
++      (mime.Find("vp9") != kNotFound && StaticPrefs::numera_identity_codec_vp9() == 0) ||
++      (mime.Find("av01") != kNotFound && StaticPrefs::numera_identity_codec_av1() == 0) ||
++      (mime.Find("mp4a") != kNotFound && StaticPrefs::numera_identity_codec_aac() == 0) ||
++      (mime.Find("opus") != kNotFound && StaticPrefs::numera_identity_codec_opus() == 0)) {
++    aResult.Truncate();
++    return;
++  }
+   CanPlayTypeInternal(aType, aResult);
+ }

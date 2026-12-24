@@ -1,0 +1,47 @@
+diff --git a/netwerk/protocol/http/nsHttpHandler.cpp b/netwerk/protocol/http/nsHttpHandler.cpp
+--- a/netwerk/protocol/http/nsHttpHandler.cpp
++++ b/netwerk/protocol/http/nsHttpHandler.cpp
+@@ -40,5 +40,6 @@
+ #include "mozilla/StaticPrefs_network.h"
++#include "mozilla/StaticPrefs_numera.h"
+ #include "nsHttpChannel.h"
+ 
+ namespace mozilla::net {
+ 
+@@ -1820,2 +1821,36 @@ nsresult nsHttpHandler::AddStandardRequestHeaders(
++  auto isValidHeader = [](const nsACString& aVal) {
++    if (aVal.IsEmpty()) {
++      return false;
++    }
++    for (unsigned char c : aVal) {
++      if (c < 0x20 || c == 0x7f) {
++        return false;
++      }
++    }
++    return true;
++  };
++  {
++    const auto acceptLang = StaticPrefs::numera_identity_http_acceptLanguage();
++    if (isValidHeader(*acceptLang)) {
++      (void)aRequest->SetHeader(nsHttp::Accept_Language, *acceptLang, false);
++    }
++  }
++  {
++    const auto secChUa = StaticPrefs::numera_identity_http_secChUa();
++    if (isValidHeader(*secChUa)) {
++      (void)aRequest->SetHeader("Sec-CH-UA"_ns, *secChUa, false);
++    }
++  }
++  {
++    const auto platform = StaticPrefs::numera_identity_http_secChUaPlatform();
++    if (isValidHeader(*platform)) {
++      (void)aRequest->SetHeader("Sec-CH-UA-Platform"_ns, *platform, false);
++    }
++  }
++  const int32_t mobile = StaticPrefs::numera_identity_http_secChUaMobile();
++  if (mobile == 0 || mobile == 1) {
++    (void)aRequest->SetHeader("Sec-CH-UA-Mobile"_ns, mobile ? "?1"_ns : "?0"_ns,
++                              false);
++  }
+   return NS_OK;
+ }

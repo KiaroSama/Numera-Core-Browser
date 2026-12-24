@@ -50,10 +50,17 @@ jobs:
         run: cargo fmt --all -- --check
       - name: Run Clippy
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
-      - name: Build engine-host worker binary for lifecycle tests
-        run: cargo build --locked -p core-engine-host --bin numera-core-engine-host
+      - name: Build multi-call CLI binary for lifecycle tests
+        run: cargo build --locked -p core-cli --bin Numera-Browser-core-cli
       - name: Test the workspace
-        run: cargo test --workspace --locked
+        run: |
+          $exe = if ($IsWindows) { 'Numera-Browser-core-cli.exe' } else { 'Numera-Browser-core-cli' }
+          $targetRoot = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { Join-Path $PWD 'target' }
+          $multiCall = Join-Path $targetRoot "debug/$exe"
+          if (-not (Test-Path -LiteralPath $multiCall -PathType Leaf)) { throw "Missing multi-call binary: $multiCall" }
+          [System.Environment]::SetEnvironmentVariable('CARGO_BIN_EXE_Numera-Browser-core-cli', $multiCall)
+          $env:NUMERA_CORE_MULTI_CALL_BIN = $multiCall
+          cargo test --workspace --locked
       - name: Check NCB-2 contracts and licenses
         run: cargo run --locked -p xtask -- contracts-check
       - name: Check doctor exit status and JSON stdout
@@ -109,10 +116,11 @@ jobs:
           # shellcheck source=/dev/null
           source <(cargo llvm-cov show-env --export-prefix)
           cargo llvm-cov clean --workspace
-          cargo build --locked -p core-engine-host --bin numera-core-engine-host
-          engine_host="$(find "${CARGO_TARGET_DIR:-$PWD/target}" -maxdepth 3 -type f -name 'numera-core-engine-host' | head -n 1)"
-          test -n "$engine_host"
-          env "CARGO_BIN_EXE_numera-core-engine-host=$engine_host" \
+          cargo build --locked -p core-cli --bin Numera-Browser-core-cli
+          multi_call="$(find "${CARGO_TARGET_DIR:-$PWD/target}" -maxdepth 3 -type f -name 'Numera-Browser-core-cli' | head -n 1)"
+          test -n "$multi_call"
+          env "CARGO_BIN_EXE_Numera-Browser-core-cli=$multi_call" \
+            "NUMERA_CORE_MULTI_CALL_BIN=$multi_call" \
             cargo test --workspace --exclude xtask --locked
           cargo llvm-cov report --json --output-path coverage.json
           jq -r '.data[0].files | sort_by(.summary.lines.percent) | .[:25][] | "\((.summary.lines.percent * 100 | round) / 100)% (\(.summary.lines.covered)/\(.summary.lines.count)) \(.filename)"' coverage.json

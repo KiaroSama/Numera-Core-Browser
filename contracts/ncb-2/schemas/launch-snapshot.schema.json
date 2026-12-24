@@ -1,5 +1,70 @@
 {
   "$defs": {
+    "AudioProfileRequest": {
+      "additionalProperties": false,
+      "description": "Optional Web Audio output profile overrides.",
+      "properties": {
+        "base_latency_ms": {
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "channel_count": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "sample_rate": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "BatteryRequest": {
+      "additionalProperties": false,
+      "description": "Optional Battery Status API overrides.",
+      "properties": {
+        "charging": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "charging_time_secs": {
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "discharging_time_secs": {
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "level": {
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
     "BuildPolicy": {
       "description": "Engine package selection policy for launch planning.",
       "enum": [
@@ -95,6 +160,43 @@
       ],
       "type": "object"
     },
+    "HttpClientHintsRequest": {
+      "additionalProperties": false,
+      "description": "Optional HTTP client hint and `Accept-Language` header overrides.",
+      "properties": {
+        "accept_language": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sec_ch_ua": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sec_ch_ua_full_version_list": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sec_ch_ua_mobile": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "sec_ch_ua_platform": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
     "IdentityRequest": {
       "additionalProperties": false,
       "properties": {
@@ -102,6 +204,26 @@
           "type": [
             "boolean",
             "null"
+          ]
+        },
+        "audio_profile": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AudioProfileRequest"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "battery": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BatteryRequest"
+            },
+            {
+              "type": "null"
+            }
           ]
         },
         "canvas_noise": {
@@ -180,10 +302,30 @@
             "null"
           ]
         },
+        "http_client_hints": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/HttpClientHintsRequest"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "language": {
           "type": [
             "string",
             "null"
+          ]
+        },
+        "match_media": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MatchMediaRequest"
+            },
+            {
+              "type": "null"
+            }
           ]
         },
         "max_touch_points": {
@@ -195,10 +337,30 @@
             "null"
           ]
         },
+        "media_codecs": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MediaCodecsRequest"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "media_devices_mode": {
           "anyOf": [
             {
               "$ref": "#/$defs/MediaDevicesMode"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "network_info": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/NetworkInfoRequest"
             },
             {
               "type": "null"
@@ -236,6 +398,16 @@
           "anyOf": [
             {
               "$ref": "#/$defs/ScreenPositionRequest"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "screen_orientation": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ScreenOrientationRequest"
             },
             {
               "type": "null"
@@ -295,6 +467,16 @@
           "type": [
             "integer",
             "null"
+          ]
+        },
+        "webgl_params": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WebGlParamsRequest"
+            },
+            {
+              "type": "null"
+            }
           ]
         },
         "webgl_renderer": {
@@ -363,6 +545,86 @@
       ],
       "type": "string"
     },
+    "MatchMediaRequest": {
+      "additionalProperties": false,
+      "description": "Optional CSS `matchMedia` environment preference overrides.",
+      "properties": {
+        "color_gamut": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "color_scheme": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "dynamic_range": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "hover": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "pointer": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "reduced_motion": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "MediaCodecsRequest": {
+      "additionalProperties": false,
+      "description": "Optional media codec capability toggles for `canPlayType` / `isTypeSupported`.",
+      "properties": {
+        "aac": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "av1": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "h264": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "opus": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "vp9": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
     "MediaDevicesMode": {
       "enum": [
         "default",
@@ -370,6 +632,40 @@
         "empty"
       ],
       "type": "string"
+    },
+    "NetworkInfoRequest": {
+      "additionalProperties": false,
+      "description": "Optional Network Information API overrides.",
+      "properties": {
+        "downlink_mbps": {
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "effective_type": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "rtt_ms": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "save_data": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
     },
     "NetworkPolicy": {
       "oneOf": [
@@ -489,6 +785,35 @@
       "description": "Opaque principal-scoped storage and profile root grant reference.",
       "type": "string"
     },
+    "ScreenOrientationRequest": {
+      "additionalProperties": false,
+      "description": "Optional `screen.orientation` and `devicePixelRatio` overrides.",
+      "properties": {
+        "angle": {
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "device_pixel_ratio": {
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "orientation_type": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
     "ScreenPositionRequest": {
       "additionalProperties": false,
       "properties": {
@@ -573,6 +898,51 @@
         "wow64": {
           "type": [
             "boolean",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "WebGlParamsRequest": {
+      "additionalProperties": false,
+      "description": "Optional WebGL parameter and extension allowlist overrides.",
+      "properties": {
+        "extensions_allowlist": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "max_anisotropy": {
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "max_viewport_dims": {
+          "items": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "shader_precision_high_float": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": [
+            "integer",
             "null"
           ]
         }

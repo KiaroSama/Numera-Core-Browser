@@ -9,11 +9,13 @@ use core_domain::{
 };
 use core_gui::{
     CORE_VERSION, CoreClientActions, FocusTarget, InkVioletPalette, InstallComponent,
-    LauncherActions, LauncherApp, LauncherMessage, ProfileRow, ResolvedChromeMode, UiLocale,
-    UiView, contrast_ratio, copy_button_label, format_bytes, format_rtl_isolated,
+    LauncherActions, LauncherApp, LauncherMessage, ModularSetupState, ProfileRow,
+    ResolvedChromeMode, UiView, WINDOW_ICON_PNG, appearance_label, cache_category_label,
+    contrast_ratio, copy_button_label, decode_window_icon_rgba, engine_label, format_bytes,
     render_support_link, render_wallet_line,
     theme::{primary_button_bg_hex, primary_button_fg_hex},
-    to_iced_theme, truncate_commitment, verify_website_identity_unchanged, wallet_copied_status,
+    theme_mode_label, to_iced_theme, truncate_commitment, verify_website_identity_unchanged,
+    wallet_copied_status,
 };
 use core_updater::UpdateComponent;
 use std::{
@@ -23,13 +25,14 @@ use std::{
 
 type TestResult<T = ()> = Result<T, Box<dyn Error>>;
 
+// Exact palettes copied from Numera Browser dashboard/assets/app.css.
 const DARK: [&str; 14] = [
-    "#14181f", "#191d24", "#252b35", "#2c323e", "#ECEDF5", "#A2A7BC", "#39404e", "#2e343f",
-    "#8B7CFF", "#6D5CE8", "#4FE0B0", "#F2B84B", "#FF6B7A", "#B7ADFF",
+    "#0d0f14", "#11141b", "#171b24", "#1e2330", "#f1f3f8", "#a9b1c3", "#5c667d", "#262c3a",
+    "#8b7cff", "#6d5ce8", "#34d399", "#f5b942", "#ff6b7a", "#b7adff",
 ];
 const LIGHT: [&str; 14] = [
-    "#e4e7ee", "#F5F5FB", "#FFFFFF", "#F0F0F8", "#171826", "#5C5F79", "#E3E3EE", "#EDEDF5",
-    "#6D5CE8", "#5A48D6", "#12B886", "#B7860B", "#E5484D", "#5A48D6",
+    "#eceef3", "#f4f5f9", "#ffffff", "#f0f2f7", "#141720", "#4a5165", "#7b8499", "#dfe3ec",
+    "#5b4be0", "#5b4be0", "#0b7a53", "#7a5200", "#b41f2c", "#5b4be0",
 ];
 
 fn profile(engine_family: EngineFamily, website_appearance: WebsiteAppearance) -> ProfileRow {
@@ -38,7 +41,7 @@ fn profile(engine_family: EngineFamily, website_appearance: WebsiteAppearance) -
         display_name: format!("{engine_family:?} fixture"),
         engine_family,
         device_preset_id: "fixture-desktop".into(),
-        data_dir: PathBuf::from("local profiles").join("پروفایل تست 0123456789"),
+        data_dir: PathBuf::from("local profiles").join("fixture-0123456789"),
         website_appearance,
         identity_seed_commitment: match engine_family {
             EngineFamily::Chromium => "0123456789abcdef",
@@ -88,19 +91,19 @@ fn assert_palette(palette: &InkVioletPalette, mode: ResolvedChromeMode) -> TestR
         &palette.state_error,
         &palette.focus_ring_hex,
     ];
-    assert_eq!(
-        actual,
-        match mode {
-            ResolvedChromeMode::Dark => DARK,
-            ResolvedChromeMode::Light => LIGHT,
-        }
-    );
+    let expected = match mode {
+        ResolvedChromeMode::Dark => DARK,
+        ResolvedChromeMode::Light => LIGHT,
+    };
+    assert_eq!(actual, expected);
     for bg in [
         &palette.surface_page,
         &palette.surface_panel,
+        &palette.surface_raised,
         &palette.bg_rail,
     ] {
         assert!(contrast_ratio(&palette.text_primary, bg)? >= 4.5);
+        assert!(contrast_ratio(&palette.text_secondary, bg)? >= 4.5);
         assert!(contrast_ratio(&palette.focus_ring_hex, bg)? >= 3.0);
     }
     assert!(
@@ -116,6 +119,7 @@ fn assert_palette(palette: &InkVioletPalette, mode: ResolvedChromeMode) -> TestR
 #[derive(Debug, PartialEq, Eq)]
 enum Call {
     Launch(ProfileId),
+    LaunchEngine(EngineFamily),
     Stop(ProfileId),
     Check(UpdateComponent),
     Apply(UpdateComponent),
@@ -133,22 +137,22 @@ impl LauncherActions for RecordedActions {
         self.0.push(Call::Launch(id.clone()));
         Ok("Fixture launch accepted".into())
     }
-
+    fn launch_engine(&mut self, engine: EngineFamily) -> Result<String, CoreError> {
+        self.0.push(Call::LaunchEngine(engine));
+        Ok(format!("Fixture {engine:?} launched"))
+    }
     fn stop_profile(&mut self, id: &ProfileId) -> Result<String, CoreError> {
         self.0.push(Call::Stop(id.clone()));
         Ok("Fixture stop accepted".into())
     }
-
     fn check_updates(&mut self, component: UpdateComponent) -> Result<String, CoreError> {
         self.0.push(Call::Check(component));
-        Ok("Fixture update check complete".into())
+        Ok("Fixture update check completed".into())
     }
-
     fn apply_update(&mut self, component: UpdateComponent) -> Result<String, CoreError> {
         self.0.push(Call::Apply(component));
-        Ok("Fixture update accepted".into())
+        Ok("Fixture update applied".into())
     }
-
     fn set_auto_stable(
         &mut self,
         component: UpdateComponent,
@@ -157,91 +161,87 @@ impl LauncherActions for RecordedActions {
         self.0.push(Call::AutoStable(component, enabled));
         Ok(())
     }
-
     fn export_diagnostics(&mut self, target_dir: &Path) -> Result<PathBuf, CoreError> {
-        self.0.push(Call::Export(target_dir.to_path_buf()));
-        Ok(target_dir.join("fixture-diagnostics.json"))
+        self.0.push(Call::Export(target_dir.into()));
+        Ok(target_dir.join("diagnostics.json"))
     }
-
     fn inspect_cache(&mut self) -> Result<CacheInspectionReport, CoreError> {
         self.0.push(Call::InspectCache);
         Ok(fixture_cache_report())
     }
-
     fn purge_cache(&mut self, req: CachePurgeRequest) -> Result<CachePurgeReport, CoreError> {
         self.0.push(Call::PurgeCache(req.dry_run));
         Ok(CachePurgeReport {
-            deleted_files: if req.dry_run { 0 } else { 12 },
-            reclaimed_bytes: 5 * 1024 * 1024,
-            skipped_locked_count: 2,
             dry_run: req.dry_run,
+            reclaimed_bytes: 5 * 1024 * 1024,
+            deleted_files: 10,
+            skipped_locked_count: 2,
             categories: fixture_cache_report().categories,
         })
     }
 }
 
-fn assert_action_delegation(app: &mut LauncherApp, profile_id: &ProfileId) -> TestResult {
-    use LauncherMessage::*;
-    let mut actions = RecordedActions::default();
-    let component = UpdateComponent::Firefox;
-    let target = std::env::current_dir()?;
-    for message in [
-        SelectProfile(profile_id.clone()),
-        LaunchSelectedProfile,
-        StopSelectedProfile,
-        CheckComponentUpdate(component),
-        ApplyComponentUpdate(component),
-        ToggleAutoStable(component),
-        ExportDiagnostics,
-        InspectCache,
-        PurgeCache {
-            categories: None,
-            dry_run: true,
-        },
-        PurgeCache {
-            categories: None,
-            dry_run: false,
-        },
-    ] {
-        app.apply_message_with_actions(message, &mut actions)?;
-    }
-    assert_eq!(
-        actions.0,
-        [
-            Call::Launch(profile_id.clone()),
-            Call::Stop(profile_id.clone()),
-            Call::Check(component),
-            Call::Apply(component),
-            Call::AutoStable(component, false),
-            Call::Export(target),
-            Call::InspectCache,
-            Call::PurgeCache(true),
-            Call::PurgeCache(false),
-        ]
-    );
-    assert!(app.cache_panel().report.is_some());
-    assert!(app.cache_panel().last_purge.is_some());
-    assert!(app.last_status().contains("5.0 MiB"));
-    let mut unconfigured = CoreClientActions::new(None, None);
-    let failure = app
-        .apply_message_with_actions(CheckComponentUpdate(component), &mut unconfigured)
-        .err()
-        .ok_or("Unconfigured update check succeeded")?;
-    assert_eq!(failure.code, ErrorCode::UnsupportedCapability);
-    assert_eq!(app.last_status(), failure.message);
+#[test]
+fn embedded_window_icon_decodes_cleanly() -> TestResult {
+    let (rgba, width, height) =
+        decode_window_icon_rgba(WINDOW_ICON_PNG).ok_or("Failed to decode embedded window icon")?;
+    assert!(width > 0 && height > 0 && rgba.len() == (width as usize) * (height as usize) * 4);
+    assert!(decode_window_icon_rgba(b"invalid").is_none());
     Ok(())
 }
 
 #[test]
+fn gui_is_english_only_and_uses_orbita_runtime_console() -> TestResult {
+    let gui_src = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../apps/core-gui/src");
+    assert!(
+        !gui_src.join("views/profiles_view.rs").exists()
+            && gui_src.join("views/runtime_view.rs").exists()
+    );
+    for entry in walk_rs_files(&gui_src)? {
+        let content = std::fs::read_to_string(&entry)?;
+        assert!(
+            !content.contains("UiLocale") && !content.contains("PersianRtl"),
+            "Legacy locale enum found in {}",
+            entry.display()
+        );
+        assert!(
+            !content
+                .chars()
+                .any(|ch| matches!(ch, '\u{0600}'..='\u{06FF}')),
+            "Persian/Arabic script found in {}",
+            entry.display()
+        );
+    }
+    Ok(())
+}
+
+fn walk_rs_files(dir: &Path) -> TestResult<Vec<PathBuf>> {
+    let mut out = Vec::new();
+    for entry in std::fs::read_dir(dir)? {
+        let path = entry?.path();
+        if path.is_dir() {
+            out.extend(walk_rs_files(&path)?);
+        } else if path.extension().and_then(|ext| ext.to_str()) == Some("rs") {
+            out.push(path);
+        }
+    }
+    Ok(out)
+}
+
+#[test]
 fn theme_change_does_not_mutate_website_identity() -> TestResult {
-    use LauncherMessage::{SelectView, SetChromeThemeMode, SetHostSystemDark};
+    use LauncherMessage::{
+        ApplyComponentUpdate, CheckComponentUpdate, ExportDiagnostics, InspectCache, LaunchEngine,
+        LaunchSelectedProfile, PurgeCache, SelectProfile, SelectView, SetChromeThemeMode,
+        SetHostSystemDark, StopSelectedProfile, ToggleAutoStable,
+    };
     let originals = [
         profile(EngineFamily::Chromium, WebsiteAppearance::Light),
         profile(EngineFamily::Firefox, WebsiteAppearance::Dark),
     ];
     let mut app = LauncherApp::new(originals.to_vec(), true)?;
     let mut actions = RecordedActions::default();
-    for (message, mode, resolved) in [
+    let cases = [
         (
             SetChromeThemeMode(ChromeThemeMode::Dark),
             ChromeThemeMode::Dark,
@@ -267,7 +267,8 @@ fn theme_change_does_not_mutate_website_identity() -> TestResult {
             ChromeThemeMode::System,
             ResolvedChromeMode::Dark,
         ),
-    ] {
+    ];
+    for (message, mode, resolved) in cases {
         app.apply_message_with_actions(message, &mut actions)?;
         assert_eq!(app.chrome_theme().mode, mode);
         assert_palette(app.palette(), resolved)?;
@@ -279,11 +280,65 @@ fn theme_change_does_not_mutate_website_identity() -> TestResult {
         }
     }
     assert!(actions.0.is_empty());
-    assert_action_delegation(&mut app, &originals[1].profile_id)
+
+    let profile_id = &originals[1].profile_id;
+    let target = std::env::current_dir()?;
+    let msgs = [
+        LaunchEngine(EngineFamily::Chromium),
+        LaunchEngine(EngineFamily::Firefox),
+        SelectProfile(profile_id.clone()),
+        LaunchSelectedProfile,
+        StopSelectedProfile,
+        CheckComponentUpdate(UpdateComponent::Firefox),
+        ApplyComponentUpdate(UpdateComponent::Firefox),
+        ToggleAutoStable(UpdateComponent::Firefox),
+        ExportDiagnostics,
+        InspectCache,
+        PurgeCache {
+            categories: None,
+            dry_run: true,
+        },
+        PurgeCache {
+            categories: None,
+            dry_run: false,
+        },
+    ];
+    for message in msgs {
+        app.apply_message_with_actions(message, &mut actions)?;
+    }
+    assert_eq!(
+        actions.0,
+        [
+            Call::LaunchEngine(EngineFamily::Chromium),
+            Call::LaunchEngine(EngineFamily::Firefox),
+            Call::Launch(profile_id.clone()),
+            Call::Stop(profile_id.clone()),
+            Call::Check(UpdateComponent::Firefox),
+            Call::Apply(UpdateComponent::Firefox),
+            Call::AutoStable(UpdateComponent::Firefox, false),
+            Call::Export(target),
+            Call::InspectCache,
+            Call::PurgeCache(true),
+            Call::PurgeCache(false),
+        ]
+    );
+    assert!(app.cache_panel().report.is_some() && app.cache_panel().last_purge.is_some());
+    assert!(app.last_status().contains("5.0 MiB"));
+    let mut unconfigured = CoreClientActions::new(None, None);
+    let failure = app
+        .apply_message_with_actions(
+            CheckComponentUpdate(UpdateComponent::Firefox),
+            &mut unconfigured,
+        )
+        .err()
+        .ok_or("Unconfigured update check succeeded")?;
+    assert_eq!(failure.code, ErrorCode::UnsupportedCapability);
+    assert_eq!(app.last_status(), failure.message);
+    Ok(())
 }
 
 #[test]
-fn all_five_views_render_across_locales_and_themes() -> TestResult {
+fn all_five_views_render_across_dark_and_light_themes() -> TestResult {
     use LauncherMessage::*;
     let mut app = LauncherApp::new(
         vec![
@@ -292,17 +347,17 @@ fn all_five_views_render_across_locales_and_themes() -> TestResult {
         ],
         true,
     )?;
+    assert_eq!(app.active_view(), UiView::Runtime);
+    assert_eq!(UiView::ALL.len(), 5);
+
     let mut actions = RecordedActions::default();
     app.apply_message_with_actions(InspectCache, &mut actions)?;
     for mode in [ChromeThemeMode::Dark, ChromeThemeMode::Light] {
         app.apply_message_with_actions(SetChromeThemeMode(mode), &mut actions)?;
-        for locale in [UiLocale::EnglishLtr, UiLocale::PersianRtl] {
-            app.apply_message_with_actions(SetLocale(locale), &mut actions)?;
-            for view in UiView::ALL {
-                app.apply_message_with_actions(SelectView(view), &mut actions)?;
-                assert!(!view.label(locale).trim().is_empty());
-                drop(app.view());
-            }
+        for view in UiView::ALL {
+            app.apply_message_with_actions(SelectView(view), &mut actions)?;
+            assert!(!view.label().trim().is_empty());
+            drop(app.view());
         }
     }
     assert_eq!(
@@ -315,69 +370,30 @@ fn all_five_views_render_across_locales_and_themes() -> TestResult {
 }
 
 #[test]
-fn modular_component_setup_tracks_estimated_sizes() -> TestResult {
-    let mut app = LauncherApp::new(Vec::new(), true)?;
-    let mut actions = RecordedActions::default();
-    let initial = app.modular_setup().total_estimated_bytes();
-    assert!(app.modular_setup().is_selected(InstallComponent::Cli));
-    assert!(app.modular_setup().is_selected(InstallComponent::Gui));
-    assert!(app.modular_setup().is_selected(InstallComponent::Chromium));
-    assert!(!app.modular_setup().is_selected(InstallComponent::Firefox));
-
-    app.apply_message_with_actions(
-        LauncherMessage::ToggleInstallComponent(InstallComponent::Firefox),
-        &mut actions,
-    )?;
-    let with_firefox = app.modular_setup().total_estimated_bytes();
-    assert_eq!(
-        with_firefox,
-        initial + InstallComponent::Firefox.estimated_bytes()
-    );
-    assert!(app.last_status().contains("est."));
-
-    app.apply_message_with_actions(
-        LauncherMessage::ToggleInstallComponent(InstallComponent::Chromium),
-        &mut actions,
-    )?;
-    assert_eq!(
-        app.modular_setup().total_estimated_bytes(),
-        with_firefox - InstallComponent::Chromium.estimated_bytes()
-    );
-    assert_eq!(format_bytes(512), "512 B");
-    assert_eq!(format_bytes(2048), "2.0 KiB");
-    assert_eq!(format_bytes(5 * 1024 * 1024), "5.0 MiB");
-    assert_eq!(format_bytes(2 * 1024 * 1024 * 1024), "2.00 GiB");
-    Ok(())
-}
-
-#[test]
-fn keyboard_focus_is_accessible() -> TestResult {
+fn sun_moon_theme_toggle_and_keyboard_focus_work() -> TestResult {
     use LauncherMessage::*;
-    let profiles = vec![profile(EngineFamily::Chromium, WebsiteAppearance::Light)];
-    let mut app = LauncherApp::new(profiles, true)?;
+    let mut app = LauncherApp::new(Vec::new(), true)?;
     let expected = FocusTarget::ALL;
     assert_eq!(app.focus_order(), &expected);
     let mut actions = RecordedActions::default();
-    for locale in [UiLocale::EnglishLtr, UiLocale::PersianRtl] {
-        app.apply_message_with_actions(SetLocale(locale), &mut actions)?;
-        for target in expected {
-            assert!(!target.accessible_label(locale).trim().is_empty());
-            assert_eq!(app.focused_target(), target);
-            app.apply_message_with_actions(FocusNext, &mut actions)?;
-        }
-        assert_eq!(app.focused_target(), FocusTarget::EnginePicker);
-        for target in expected.into_iter().rev() {
-            app.apply_message_with_actions(FocusPrevious, &mut actions)?;
-            assert_eq!(app.focused_target(), target);
-        }
-        drop(app.view());
+    for target in expected {
+        assert!(!target.accessible_label().trim().is_empty());
+        assert_eq!(app.focused_target(), target);
+        app.apply_message_with_actions(FocusNext, &mut actions)?;
+    }
+    assert_eq!(app.focused_target(), FocusTarget::EnginePicker);
+    for target in expected.into_iter().rev() {
+        app.apply_message_with_actions(FocusPrevious, &mut actions)?;
+        assert_eq!(app.focused_target(), target);
     }
     app.apply_message_with_actions(FocusNext, &mut actions)?;
     app.apply_message_with_actions(FocusNext, &mut actions)?;
     assert_eq!(app.focused_target(), FocusTarget::SwitchTheme);
+
+    // Booted dark (System + host_dark=true): first click switches to Light, second to Dark.
     for (mode, focus_ring) in [
-        (ChromeThemeMode::Dark, "#B7ADFF"),
-        (ChromeThemeMode::Light, "#5A48D6"),
+        (ChromeThemeMode::Light, "#5b4be0"),
+        (ChromeThemeMode::Dark, "#b7adff"),
     ] {
         app.apply_message_with_actions(ActivateFocused, &mut actions)?;
         assert_eq!(app.chrome_theme().mode, mode);
@@ -387,205 +403,90 @@ fn keyboard_focus_is_accessible() -> TestResult {
     Ok(())
 }
 
-fn assert_rtl_value(rendered: &str, technical: &str) -> TestResult {
-    assert!(rendered.starts_with("\u{200f}\u{2067}"));
-    let (_, value) = rendered
-        .split_once('\u{2066}')
-        .ok_or("Missing technical value isolate")?;
-    let value = value
-        .strip_suffix("\u{2069}\u{2069}")
-        .ok_or("Missing technical and paragraph isolate terminators")?;
-    assert_eq!(value, technical);
-    assert!(
-        !rendered
-            .chars()
-            .any(|ch| matches!(ch, '\u{06f0}'..='\u{06f9}' | '\u{0660}'..='\u{0669}'))
+#[test]
+fn modular_setup_donate_and_state_helpers_work() -> TestResult {
+    let mut setup = ModularSetupState::default();
+    let initial = setup.total_estimated_bytes();
+    assert!(setup.is_selected(InstallComponent::Cli));
+    assert!(setup.is_selected(InstallComponent::Gui));
+    assert!(setup.is_selected(InstallComponent::Chromium));
+    assert!(!setup.is_selected(InstallComponent::Firefox));
+    setup.toggle(InstallComponent::Firefox);
+    assert_eq!(
+        setup.total_estimated_bytes(),
+        initial + InstallComponent::Firefox.estimated_bytes()
     );
-    Ok(())
-}
+    assert_eq!(format_bytes(512), "512 B");
+    assert_eq!(format_bytes(2048), "2.0 KiB");
+    assert_eq!(format_bytes(5 * 1024 * 1024), "5.0 MiB");
+    assert_eq!(format_bytes(2 * 1024 * 1024 * 1024), "2.00 GiB");
+    assert!(
+        !engine_label(EngineFamily::Chromium).is_empty()
+            && !engine_label(EngineFamily::Firefox).is_empty()
+    );
+    let app_modes = [
+        WebsiteAppearance::Dark,
+        WebsiteAppearance::Light,
+        WebsiteAppearance::FollowProfileDefault,
+    ];
+    let theme_modes = [
+        ChromeThemeMode::Dark,
+        ChromeThemeMode::Light,
+        ChromeThemeMode::System,
+    ];
+    assert!(
+        theme_modes
+            .into_iter()
+            .all(|m| !theme_mode_label(m).is_empty())
+    );
+    assert!(
+        app_modes
+            .into_iter()
+            .all(|a| !appearance_label(a).is_empty())
+    );
+    assert!(
+        CacheCategory::ALL
+            .into_iter()
+            .all(|c| !cache_category_label(c).is_empty())
+    );
 
-#[test]
-fn rtl_paths_keep_latin_digits() -> TestResult {
-    let mut row = profile(EngineFamily::Chromium, WebsiteAppearance::Light);
-    let digest = format!("sha256:{}", row.identity_seed_commitment);
-    row.data_dir = row.data_dir.join("159.0.8154.34").join("161.0");
-    let mut app = LauncherApp::new(vec![row.clone()], true)?;
-    app.apply_message_with_actions(
-        LauncherMessage::SetLocale(UiLocale::PersianRtl),
-        &mut RecordedActions::default(),
-    )?;
-    let path = row.data_dir.to_str().ok_or("Fixture path is not UTF-8")?;
-    assert_rtl_value(&app.render_profile_path_label(&row), path)?;
-    for value in [path, "159.0.8154.34", "161.0", digest.as_str()] {
-        assert_rtl_value(&format_rtl_isolated("مقدار:", value), value)?;
-    }
-    Ok(())
-}
-
-#[test]
-fn support_and_donate_panel_supports_toggle_rtl_isolation_and_copy() -> TestResult {
-    use LauncherMessage::*;
-    let mut app = LauncherApp::new(
-        vec![profile(EngineFamily::Chromium, WebsiteAppearance::Dark)],
-        true,
-    )?;
+    let mut app = LauncherApp::new(Vec::new(), true)?;
     let mut actions = RecordedActions::default();
-    assert!(!app.show_donate());
-    assert_eq!(app.copied_wallet_network(), None);
-
-    app.apply_message_with_actions(ToggleDonate, &mut actions)?;
+    app.apply_message_with_actions(LauncherMessage::ToggleDonate, &mut actions)?;
     assert!(app.show_donate());
     assert_eq!(app.active_view(), UiView::Donate);
     drop(app.view());
 
     let info = support_info();
     assert_eq!(info.wallets.len(), 8);
-    let first = &info.wallets[0];
-    assert!(render_wallet_line(UiLocale::EnglishLtr, first).contains(first.address));
-    assert!(
-        render_support_link(UiLocale::EnglishLtr, "Repo", "مخزن:", info.repository)
-            .contains(info.repository)
-    );
-    assert_eq!(
-        copy_button_label(UiLocale::EnglishLtr, first, false),
-        format!("Copy {}", first.network)
-    );
-
+    assert!(render_support_link("Docs", info.docs).contains(info.docs));
+    let first = info.wallets.first().ok_or("Missing canonical wallet")?;
+    assert!(render_wallet_line(first).contains(first.address));
     app.apply_message_with_actions(
-        CopyWalletAddress {
+        LauncherMessage::CopyWalletAddress {
             network: first.network.to_owned(),
             address: first.address.to_owned(),
         },
         &mut actions,
     )?;
     assert_eq!(app.copied_wallet_network(), Some(first.network));
+    assert_eq!(app.last_status(), wallet_copied_status(first));
     assert_eq!(
-        app.last_status(),
-        wallet_copied_status(UiLocale::EnglishLtr, first)
-    );
-    assert_eq!(
-        copy_button_label(UiLocale::EnglishLtr, first, true),
+        copy_button_label(first, true),
         format!("Copied {}", first.network)
     );
-
-    app.apply_message_with_actions(SetLocale(UiLocale::PersianRtl), &mut actions)?;
-    for wallet in info.wallets {
-        assert_rtl_value(
-            &render_wallet_line(UiLocale::PersianRtl, wallet),
-            wallet.address,
-        )?;
-    }
-    app.apply_message_with_actions(
-        CopyWalletAddress {
-            network: first.network.to_owned(),
-            address: first.address.to_owned(),
-        },
-        &mut actions,
-    )?;
-    assert_rtl_value(app.last_status(), first.address)?;
-    drop(app.view());
-
-    let invalid = app.apply_message_with_actions(
-        CopyWalletAddress {
-            network: "Unknown".to_owned(),
-            address: "not-a-canonical-wallet".to_owned(),
-        },
-        &mut actions,
+    assert!(
+        app.apply_message_with_actions(
+            LauncherMessage::CopyWalletAddress {
+                network: "Unknown".into(),
+                address: "invalid".into(),
+            },
+            &mut actions,
+        )
+        .is_err()
     );
-    assert!(invalid.is_err());
-
-    app.apply_message_with_actions(ToggleDonate, &mut actions)?;
+    app.apply_message_with_actions(LauncherMessage::ToggleDonate, &mut actions)?;
     assert!(!app.show_donate());
-    assert!(actions.0.is_empty());
-    Ok(())
-}
-
-#[test]
-fn state_helpers_and_all_views_render_in_both_locales_and_themes() -> TestResult {
-    use core_contracts::CacheCategory;
-    use core_domain::{ChromeThemeMode, EngineFamily, WebsiteAppearance};
-    use core_gui::{
-        InstallComponent,
-        LauncherMessage::{SelectView, SetChromeThemeMode, SetLocale},
-        ModularSetupState, UiView, appearance_label, cache_category_label, engine_label,
-        format_rtl_isolated, theme_mode_label, truncate_commitment,
-    };
-
-    let mut setup = ModularSetupState::default();
-    let baseline = setup.total_estimated_bytes();
-    assert!(baseline > 0);
-    let was_chromium = setup.is_selected(InstallComponent::Chromium);
-    setup.toggle(InstallComponent::Chromium);
-    let after_chromium = setup.total_estimated_bytes();
-    assert_eq!(setup.is_selected(InstallComponent::Chromium), !was_chromium);
-    if was_chromium {
-        assert!(after_chromium < baseline);
-    } else {
-        assert!(after_chromium > baseline);
-    }
-    setup.toggle(InstallComponent::Chromium);
-    assert_eq!(setup.total_estimated_bytes(), baseline);
-    let was_firefox = setup.is_selected(InstallComponent::Firefox);
-    setup.toggle(InstallComponent::Firefox);
-    assert_eq!(setup.is_selected(InstallComponent::Firefox), !was_firefox);
-    setup.toggle(InstallComponent::Cli);
-    assert!(setup.total_estimated_bytes() > 0);
-
-    for locale in [UiLocale::EnglishLtr, UiLocale::PersianRtl] {
-        assert!(!engine_label(EngineFamily::Chromium).is_empty());
-        assert!(!engine_label(EngineFamily::Firefox).is_empty());
-        for mode in [
-            ChromeThemeMode::Dark,
-            ChromeThemeMode::Light,
-            ChromeThemeMode::System,
-        ] {
-            assert!(!theme_mode_label(locale, mode).is_empty());
-        }
-        for app_mode in [
-            WebsiteAppearance::Dark,
-            WebsiteAppearance::Light,
-            WebsiteAppearance::FollowProfileDefault,
-        ] {
-            assert!(!appearance_label(locale, app_mode).is_empty());
-        }
-        for category in CacheCategory::ALL {
-            assert!(!cache_category_label(locale, category).is_empty());
-        }
-        for view in [
-            UiView::Profiles,
-            UiView::Updates,
-            UiView::Cache,
-            UiView::Diagnostics,
-            UiView::Donate,
-        ] {
-            assert!(!view.label(locale).is_empty());
-        }
-    }
-    assert_rtl_value(&format_rtl_isolated("مسیر:", "C:\\Numera"), "C:\\Numera")?;
-    let truncated = truncate_commitment(&"a".repeat(64));
-    assert!(truncated.len() < 64 && truncated.contains('a'));
-
-    let mut app = LauncherApp::new(Vec::new(), true)?;
-    let mut actions = RecordedActions::default();
-    for theme in [
-        ChromeThemeMode::Dark,
-        ChromeThemeMode::Light,
-        ChromeThemeMode::System,
-    ] {
-        app.apply_message_with_actions(SetChromeThemeMode(theme), &mut actions)?;
-        for locale in [UiLocale::EnglishLtr, UiLocale::PersianRtl] {
-            app.apply_message_with_actions(SetLocale(locale), &mut actions)?;
-            for view in [
-                UiView::Profiles,
-                UiView::Updates,
-                UiView::Cache,
-                UiView::Diagnostics,
-                UiView::Donate,
-            ] {
-                app.apply_message_with_actions(SelectView(view), &mut actions)?;
-                drop(app.view());
-            }
-        }
-    }
+    assert_eq!(app.active_view(), UiView::Runtime);
     Ok(())
 }

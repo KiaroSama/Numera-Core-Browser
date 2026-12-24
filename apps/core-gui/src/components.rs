@@ -1,87 +1,88 @@
-//! Reusable accessible Ink-Violet UI widgets and formatting helpers.
+//! Reusable accessible English-only UI widgets matching the Numera Browser palette.
 
 use iced::{
-    Alignment, Color, Element, Font, Length,
-    alignment::Horizontal,
+    Alignment, Color, Element, Length,
     widget::{Row, button, container, row, rule, text},
 };
 
 use crate::{
     LauncherMessage,
-    state::UiLocale,
+    icons::tinted_icon,
     theme::{
         BadgeTone, ButtonVariant, InkVioletPalette, badge_style, button_style, card_style,
         color_or, rule_style,
     },
 };
 
-pub const PERSIAN_FONT: Font = Font::with_name("Vazirmatn");
-
 /// Format a byte count into a compact human-readable binary unit (`B`, `KiB`, `MiB`, `GiB`).
 pub fn format_bytes(bytes: u64) -> String {
     const KIB: f64 = 1024.0;
     const MIB: f64 = KIB * 1024.0;
-    const GIB: f64 = MIB * 1024.0;
     let value = bytes as f64;
     if bytes < 1024 {
         format!("{bytes} B")
     } else if value < MIB {
         format!("{:.1} KiB", value / KIB)
-    } else if value < GIB {
+    } else if value < MIB * KIB {
         format!("{:.1} MiB", value / MIB)
     } else {
-        format!("{:.2} GiB", value / GIB)
+        format!("{:.2} GiB", value / (MIB * KIB))
     }
 }
 
-pub fn ui_text<'a>(locale: UiLocale, content: impl Into<String>) -> iced::widget::Text<'a> {
-    let widget = text(content.into()).shaping(iced::widget::text::Shaping::Advanced);
-    if locale == UiLocale::PersianRtl {
-        widget.font(PERSIAN_FONT).align_x(Horizontal::Right)
-    } else {
-        widget
-    }
-}
-
-pub fn ui_text_fill<'a>(locale: UiLocale, content: impl Into<String>) -> iced::widget::Text<'a> {
-    ui_text(locale, content).width(Length::Fill)
+pub fn ui_text<'a>(content: impl Into<String>) -> iced::widget::Text<'a> {
+    text(content.into())
 }
 
 pub fn muted_text<'a>(
     palette: &InkVioletPalette,
-    locale: UiLocale,
     content: impl Into<String>,
 ) -> iced::widget::Text<'a> {
-    let secondary = color_or(&palette.text_secondary, Color::from_rgb8(162, 167, 188));
-    ui_text(locale, content).size(13).color(secondary)
-}
-
-pub fn tech_text<'a>(content: impl Into<String>) -> iced::widget::Text<'a> {
-    text(content.into())
-        .shaping(iced::widget::text::Shaping::Advanced)
-        .size(13)
+    let secondary = color_or(&palette.text_secondary, Color::from_rgb8(169, 177, 195));
+    ui_text(content).size(13).color(secondary)
 }
 
 pub fn styled_button<'a>(
     palette: &InkVioletPalette,
-    locale: UiLocale,
     label: impl Into<String>,
     message: LauncherMessage,
     variant: ButtonVariant,
     focused: bool,
 ) -> Element<'a, LauncherMessage> {
-    let label_widget = ui_text(locale, label).size(14);
-    button(label_widget)
+    button(ui_text(label).size(13))
         .on_press(message)
-        .padding([10, 16])
-        .height(44)
+        .padding([9, 15])
+        .height(38)
         .style(button_style(palette, variant, focused))
         .into()
 }
 
+/// Compact 34x34 square icon button matching Numera Browser's header theme switcher.
+pub fn icon_button<'a>(
+    palette: &InkVioletPalette,
+    icon_svg: &'static [u8],
+    message: LauncherMessage,
+    focused: bool,
+) -> Element<'a, LauncherMessage> {
+    let fg = color_or(&palette.text_primary, Color::WHITE);
+    button(
+        container(tinted_icon(icon_svg, 16.0, fg))
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .align_x(Alignment::Center)
+            .align_y(Alignment::Center),
+    )
+    .on_press(message)
+    .padding(0)
+    .width(34)
+    .height(34)
+    .style(button_style(palette, ButtonVariant::Icon, focused))
+    .into()
+}
+
 pub fn nav_button<'a>(
     palette: &InkVioletPalette,
-    locale: UiLocale,
+    icon_svg: &'static [u8],
     label: impl Into<String>,
     message: LauncherMessage,
     active: bool,
@@ -92,37 +93,34 @@ pub fn nav_button<'a>(
     } else {
         ButtonVariant::NavIdle
     };
-    let text_widget = ui_text_fill(locale, label).size(14);
-    button(text_widget)
+    let icon_color = if active {
+        color_or(&palette.accent, Color::WHITE)
+    } else {
+        color_or(&palette.text_secondary, Color::WHITE)
+    };
+    let content = row![
+        tinted_icon(icon_svg, 16.0, icon_color),
+        ui_text(label).size(13).width(Length::Fill),
+    ]
+    .spacing(10)
+    .align_y(Alignment::Center);
+    button(content)
         .on_press(message)
-        .padding([10, 14])
+        .padding([9, 12])
         .width(Length::Fill)
-        .height(44)
+        .height(38)
         .style(button_style(palette, variant, focused))
         .into()
 }
 
 pub fn badge_pill<'a>(
     palette: &InkVioletPalette,
-    locale: UiLocale,
     label: impl Into<String>,
     tone: BadgeTone,
 ) -> Element<'a, LauncherMessage> {
     let style = badge_style(palette, tone);
-    container(ui_text(locale, label).size(12))
-        .padding([4, 10])
-        .style(move |_| style)
-        .into()
-}
-
-pub fn tech_badge<'a>(
-    palette: &InkVioletPalette,
-    label: impl Into<String>,
-    tone: BadgeTone,
-) -> Element<'a, LauncherMessage> {
-    let style = badge_style(palette, tone);
-    container(tech_text(label).size(12))
-        .padding([4, 10])
+    container(ui_text(label).size(11))
+        .padding([4, 9])
         .style(move |_| style)
         .into()
 }
@@ -134,55 +132,39 @@ pub fn card_frame<'a>(
     let style = card_style(palette);
     container(content)
         .width(Length::Fill)
-        .padding(16)
+        .padding(18)
         .style(move |_| style)
         .into()
 }
 
 pub fn section_header<'a>(
     palette: &InkVioletPalette,
-    locale: UiLocale,
     title: impl Into<String>,
     subtitle: impl Into<String>,
 ) -> Element<'a, LauncherMessage> {
-    let align = if locale == UiLocale::PersianRtl {
-        Alignment::End
-    } else {
-        Alignment::Start
-    };
     iced::widget::column![
-        ui_text_fill(locale, title).size(22),
-        muted_text(palette, locale, subtitle).width(Length::Fill),
+        ui_text(title).size(22),
+        muted_text(palette, subtitle).width(Length::Fill),
     ]
     .spacing(4)
-    .align_x(align)
     .width(Length::Fill)
     .into()
 }
 
 pub fn empty_state_card<'a>(
     palette: &InkVioletPalette,
-    locale: UiLocale,
     title: impl Into<String>,
     body: impl Into<String>,
-    action: Option<Element<'a, LauncherMessage>>,
 ) -> Element<'a, LauncherMessage> {
-    let align = if locale == UiLocale::PersianRtl {
-        Alignment::End
-    } else {
-        Alignment::Start
-    };
-    let mut col = iced::widget::column![
-        ui_text_fill(locale, title).size(18),
-        muted_text(palette, locale, body).width(Length::Fill),
-    ]
-    .spacing(8)
-    .align_x(align)
-    .width(Length::Fill);
-    if let Some(btn) = action {
-        col = col.push(btn);
-    }
-    card_frame(palette, col)
+    card_frame(
+        palette,
+        iced::widget::column![
+            ui_text(title).size(16),
+            muted_text(palette, body).width(Length::Fill),
+        ]
+        .spacing(6)
+        .width(Length::Fill),
+    )
 }
 
 pub fn divider<'a>(palette: &InkVioletPalette) -> Element<'a, LauncherMessage> {
@@ -190,24 +172,9 @@ pub fn divider<'a>(palette: &InkVioletPalette) -> Element<'a, LauncherMessage> {
     rule::horizontal(1).style(move |_| style).into()
 }
 
-/// Lay out horizontal children left-to-right in English and mirrored right-to-left in Persian.
-pub fn dir_row<'a>(
-    locale: UiLocale,
+pub fn hrow<'a>(
     spacing: f32,
     items: Vec<Element<'a, LauncherMessage>>,
 ) -> Row<'a, LauncherMessage> {
-    let ordered: Vec<Element<'a, LauncherMessage>> = if locale == UiLocale::PersianRtl {
-        items.into_iter().rev().collect()
-    } else {
-        items
-    };
-    row(ordered).spacing(spacing).align_y(Alignment::Center)
-}
-
-pub fn dir_align(locale: UiLocale) -> Alignment {
-    if locale == UiLocale::PersianRtl {
-        Alignment::End
-    } else {
-        Alignment::Start
-    }
+    row(items).spacing(spacing).align_y(Alignment::Center)
 }

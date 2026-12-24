@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 
 pub mod automation_broker;
+pub mod cli;
 pub mod ipc;
 pub mod journal;
 pub mod operations;
@@ -8,6 +9,8 @@ mod operations_extra;
 mod plan_fields;
 pub mod reconcile;
 pub mod service;
+
+pub use cli::run_main;
 
 use core_contracts::CoreError;
 use core_domain::{ErrorCode, RetryHint};

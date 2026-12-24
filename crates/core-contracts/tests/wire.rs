@@ -146,23 +146,34 @@ fn identity_parity_fields_round_trip() -> Result<(), Box<dyn std::error::Error>>
         "hardware_concurrency": 8,
         "device_memory_gib": 8,
         "max_touch_points": 0,
-        "ua_client_hints": {"platform": "Windows", "bitness": "64", "wow64": false}
+        "ua_client_hints": {"platform": "Windows", "bitness": "64", "wow64": false},
+        "http_client_hints": {"accept_language": "en-US,en;q=0.9", "sec_ch_ua_mobile": false, "sec_ch_ua_platform": "\"Windows\""},
+        "webgl_params": {"max_viewport_dims": [16384, 16384], "max_anisotropy": 16.0, "shader_precision_high_float": 23, "extensions_allowlist": ["OES_texture_float"]},
+        "audio_profile": {"sample_rate": 48000, "channel_count": 2, "base_latency_ms": 10.0},
+        "media_codecs": {"h264": true, "vp9": true, "av1": false, "aac": true, "opus": true},
+        "battery": {"charging": true, "charging_time_secs": 0.0, "discharging_time_secs": 3600.0, "level": 0.85},
+        "network_info": {"effective_type": "4g", "downlink_mbps": 10.0, "rtt_ms": 50, "save_data": false},
+        "match_media": {"color_scheme": "dark", "pointer": "fine", "hover": "hover", "color_gamut": "srgb", "dynamic_range": "standard", "reduced_motion": "no-preference"},
+        "screen_orientation": {"orientation_type": "landscape-primary", "angle": 0, "device_pixel_ratio": 2.0}
     });
     let frame = launch_frame(extra.clone())?;
     let request = decode_request(&serde_json::to_vec(&frame)?).map_err(|error| error.error)?;
     let encoded = serde_json::to_value(request)?;
-    assert_eq!(
-        encoded["payload"]["identity"]["geolocation"],
-        extra["geolocation"]
-    );
-    assert_eq!(
-        encoded["payload"]["identity"]["ua_client_hints"],
-        extra["ua_client_hints"]
-    );
-    assert_eq!(
-        encoded["payload"]["identity"]["webrtc_policy"],
-        extra["webrtc_policy"]
-    );
+    for key in [
+        "geolocation",
+        "ua_client_hints",
+        "webrtc_policy",
+        "http_client_hints",
+        "webgl_params",
+        "audio_profile",
+        "media_codecs",
+        "battery",
+        "network_info",
+        "match_media",
+        "screen_orientation",
+    ] {
+        assert_eq!(encoded["payload"]["identity"][key], extra[key], "{key}");
+    }
     Ok(())
 }
 
@@ -185,6 +196,23 @@ fn identity_parity_fields_reject_invalid_values() -> Result<(), Box<dyn std::err
         serde_json::json!({"ua_client_hints": {"bitness": "16"}}),
         serde_json::json!({"ua_client_hints": {"unknown": true}}),
         serde_json::json!({"webrtc_policy": "invalid"}),
+        serde_json::json!({"http_client_hints": {"accept_language": "en-US\r\nX-Injected: 1"}}),
+        serde_json::json!({"http_client_hints": {"sec_ch_ua": "a\nb"}}),
+        serde_json::json!({"webgl_params": {"max_viewport_dims": [0, 1024]}}),
+        serde_json::json!({"webgl_params": {"extensions_allowlist": ["a,b"]}}),
+        serde_json::json!({"audio_profile": {"sample_rate": 4000}}),
+        serde_json::json!({"audio_profile": {"channel_count": 9}}),
+        serde_json::json!({"audio_profile": {"base_latency_ms": -1.0}}),
+        serde_json::json!({"battery": {"level": 1.2}}),
+        serde_json::json!({"battery": {"charging_time_secs": -5.0}}),
+        serde_json::json!({"network_info": {"effective_type": "5g"}}),
+        serde_json::json!({"network_info": {"rtt_ms": 60001}}),
+        serde_json::json!({"match_media": {"color_scheme": "sepia"}}),
+        serde_json::json!({"match_media": {"color_gamut": "adobe"}}),
+        serde_json::json!({"match_media": {"dynamic_range": "hdr10"}}),
+        serde_json::json!({"screen_orientation": {"orientation_type": "tilted"}}),
+        serde_json::json!({"screen_orientation": {"angle": 45}}),
+        serde_json::json!({"screen_orientation": {"device_pixel_ratio": 6.0}}),
     ];
     for extra in cases {
         let frame = launch_frame(extra)?;

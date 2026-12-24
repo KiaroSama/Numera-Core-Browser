@@ -128,6 +128,18 @@ pub fn desktop_touch_pointer_warnings(request: &IdentityRequest) -> Vec<String> 
 pub fn identity_coherence_warnings(request: &IdentityRequest, host: &HostFacts) -> Vec<String> {
     let mut warnings = webgl_coherence_warnings(request, host);
     warnings.extend(desktop_touch_pointer_warnings(request));
+    if let Some(s) = &request.screen_orientation
+        && let (Some(kind), Some(angle)) = (s.orientation_type.as_deref(), s.angle)
+    {
+        let portrait_angle = matches!(angle, 0 | 180);
+        let is_portrait = kind.starts_with("portrait-");
+        let is_landscape = kind.starts_with("landscape-");
+        if (is_portrait && !portrait_angle) || (is_landscape && portrait_angle) {
+            warnings.push(
+                "screen_orientation.orientation_type and angle may conflict on standard desktop panels.".into(),
+            );
+        }
+    }
     warnings
 }
 
@@ -200,7 +212,8 @@ pub(crate) fn validate_wave_fields(request: &IdentityRequest) -> Result<(), Core
             .is_none_or(|v| matches!(v, 1 | 2 | 4 | 8))
         && request.max_touch_points.is_none_or(|v| v <= 32);
     if ok {
-        Ok(())
+        core_contracts::validate_identity_request(request)
+            .map_err(|_| invalid("A v0.5.0 identity parity field is out of bounds or malformed."))
     } else {
         Err(invalid(
             "A Wave 1-3 identity field is out of bounds or malformed.",

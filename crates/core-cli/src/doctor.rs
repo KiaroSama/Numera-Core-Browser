@@ -12,6 +12,17 @@ use serde::{Deserialize, Serialize};
 
 const MAX_MANIFEST_BYTES: u64 = 1024 * 1024;
 const DEVICE_SIMULATION_NOTE: &str = "Desktop simulation only. iPhone-like mode requires testing_only and does not provide Safari, WebKit, or a physical phone.";
+/// Additive v0.5.0 clean-room identity parity surfaces exposed across CLI, MCP, and contracts.
+pub const IDENTITY_PARITY_SURFACES: &[&str] = &[
+    "http_client_hints",
+    "webgl_params",
+    "audio_profile",
+    "media_codecs",
+    "battery",
+    "network_info",
+    "match_media",
+    "screen_orientation",
+];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -131,6 +142,7 @@ pub struct DoctorReport {
     pub device_catalog_version: Option<String>,
     pub device_preset_count: usize,
     pub device_simulation_note: String,
+    pub identity_parity_surfaces: &'static [&'static str],
 }
 
 impl DoctorReport {
@@ -171,6 +183,11 @@ impl DoctorReport {
                 .map_or("unavailable", |version| version),
             self.device_preset_count,
             self.device_simulation_note
+        )?;
+        writeln!(
+            sink,
+            "Identity parity surfaces: {}",
+            self.identity_parity_surfaces.join(", ")
         )
     }
 
@@ -197,6 +214,7 @@ pub fn inspect(package_root: Option<&Path>) -> DoctorReport {
         device_catalog_version,
         device_preset_count,
         device_simulation_note: DEVICE_SIMULATION_NOTE.to_owned(),
+        identity_parity_surfaces: IDENTITY_PARITY_SURFACES,
         cli_status: "ok",
         browser_readiness: engines.browser_readiness(),
         host: HostFacts {
