@@ -128,7 +128,7 @@ const [worker, mediaDevicesCount, speechVoicesCount, canvasToBlobHash, offscreen
       const bat = await navigator.getBattery();
       return { charging: Boolean(bat.charging), level: Number.isFinite(bat.level) ? bat.level : null };
     }),
-    optionalProbe(async () => ((await new Blob(['a\nb'], { endings: 'native' }).text()).includes('\r\n') ? 'crlf' : 'lf')),
+    optionalProbe(async () => ((await new Blob(['a\\nb'], { endings: 'native' }).text()).includes('\\r\\n') ? 'crlf' : 'lf')),
   ]);
 document.querySelector('#probe-json').textContent = JSON.stringify({
   userAgent: navigator.userAgent, platform: navigator.platform,
