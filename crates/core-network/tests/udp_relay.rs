@@ -169,6 +169,9 @@ async fn loopback_mock_socks5_udp_associate_roundtrip_and_drops_fragments() -> T
         })
         .map_err(|_| io::Error::other("Failed encoding reply datagram."))?;
         proxy_udp.send_to(&outbound, client_src).await?;
+        // Per RFC 1928, keep TCP control open until the client tears down the association.
+        let mut eof = [0u8; 1];
+        let _ = ctrl.read(&mut eof).await;
         Ok::<(), io::Error>(())
     });
 
