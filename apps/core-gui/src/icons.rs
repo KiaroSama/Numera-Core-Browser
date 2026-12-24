@@ -43,15 +43,15 @@ pub fn decode_window_icon_rgba(bytes: &[u8]) -> Option<(Vec<u8>, u32, u32)> {
         ColorType::Rgba => slice.to_vec(),
         ColorType::Rgb => {
             let mut out = Vec::with_capacity(expected_pixels.checked_mul(4)?);
-            for chunk in slice.chunks_exact(3) {
-                out.extend_from_slice(&[chunk[0], chunk[1], chunk[2], 255]);
+            for &[r, g, b] in slice.as_chunks::<3>().0 {
+                out.extend_from_slice(&[r, g, b, 255]);
             }
             out
         }
         ColorType::GrayscaleAlpha => {
             let mut out = Vec::with_capacity(expected_pixels.checked_mul(4)?);
-            for chunk in slice.chunks_exact(2) {
-                out.extend_from_slice(&[chunk[0], chunk[0], chunk[0], chunk[1]]);
+            for &[g, a] in slice.as_chunks::<2>().0 {
+                out.extend_from_slice(&[g, g, g, a]);
             }
             out
         }
