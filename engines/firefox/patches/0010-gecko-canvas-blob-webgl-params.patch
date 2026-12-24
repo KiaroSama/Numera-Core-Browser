@@ -56,7 +56,7 @@ diff --git a/dom/canvas/ClientWebGLContext.cpp b/dom/canvas/ClientWebGLContext.c
 +      StaticPrefs::numera_identity_webgl_extensionsAllowlist();
 +  if (!allowlist->IsEmpty()) {
 +    const nsDependentCString extName(GetExtensionName(ext));
-+    nsCharSeparatedTokenizer tokens(*allowlist, ',');
++    nsCCharSeparatedTokenizer tokens(*allowlist, ',');
 +    bool allowed = false;
 +    while (tokens.hasMoreTokens()) {
 +      nsAutoCString token(tokens.nextToken());
