@@ -223,3 +223,271 @@ impl LauncherApp {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ProfileRow;
+    use core_contracts::{CacheCategory, CacheInspectionReport, CachePurgeReport};
+    use core_domain::{ProfileId, WebsiteAppearance};
+    use std::path::{Path, PathBuf};
+
+    #[derive(Debug, Default)]
+    struct MockActions {
+        fail: bool,
+        profiles: Vec<ProfileRow>,
+    }
+
+    fn mock_err() -> CoreError {
+        error(ErrorCode::RecoveryRequired, "Mock failure.")
+    }
+
+    impl LauncherActions for MockActions {
+        fn refresh_profiles(&mut self) -> Result<Vec<ProfileRow>, CoreError> {
+            if self.fail {
+                Err(mock_err())
+            } else {
+                Ok(self.profiles.clone())
+            }
+        }
+        fn launch_profile(&mut self, _id: &ProfileId) -> Result<String, CoreError> {
+            if self.fail {
+                Err(mock_err())
+            } else {
+                Ok("Profile launched.".into())
+            }
+        }
+        fn launch_engine(&mut self, engine: EngineFamily) -> Result<String, CoreError> {
+            if self.fail {
+                Err(mock_err())
+            } else {
+                Ok(format!("{engine:?} launched."))
+            }
+        }
+        fn stop_profile(&mut self, _id: &ProfileId) -> Result<String, CoreError> {
+            if self.fail {
+                Err(mock_err())
+            } else {
+                Ok("Profile stopped.".into())
+            }
+        }
+        fn check_updates(&mut self, component: UpdateComponent) -> Result<String, CoreError> {
+            if self.fail {
+                Err(mock_err())
+            } else {
+                Ok(format!("{component}: up to date."))
+            }
+        }
+        fn apply_update(&mut self, component: UpdateComponent) -> Result<String, CoreError> {
+            if self.fail {
+                Err(mock_err())
+            } else {
+                Ok(format!("{component}: applied."))
+            }
+        }
+        fn set_auto_stable(
+            &mut self,
+            _component: UpdateComponent,
+            _enabled: bool,
+        ) -> Result<(), CoreError> {
+            if self.fail { Err(mock_err()) } else { Ok(()) }
+        }
+        fn export_diagnostics(&mut self, target_dir: &Path) -> Result<PathBuf, CoreError> {
+            if self.fail {
+                Err(mock_err())
+            } else {
+                Ok(target_dir.join("diag.json"))
+            }
+        }
+        fn inspect_cache(&mut self) -> Result<CacheInspectionReport, CoreError> {
+            if self.fail {
+                Err(mock_err())
+            } else {
+                Ok(CacheInspectionReport {
+                    total_bytes: 2048,
+                    file_count: 3,
+                    skipped_locked_count: 1,
+                    categories: Vec::new(),
+                })
+            }
+        }
+        fn purge_cache(&mut self, req: CachePurgeRequest) -> Result<CachePurgeReport, CoreError> {
+            if self.fail {
+                Err(mock_err())
+            } else {
+                Ok(CachePurgeReport {
+                    dry_run: req.dry_run,
+                    reclaimed_bytes: 1024,
+                    deleted_files: 2,
+                    skipped_locked_count: 0,
+                    categories: Vec::new(),
+                })
+            }
+        }
+    }
+
+    fn sample_row(engine_family: EngineFamily) -> ProfileRow {
+        ProfileRow {
+            profile_id: ProfileId::new_v4(),
+            display_name: "Demo".into(),
+            engine_family,
+            device_preset_id: "win11".into(),
+            data_dir: PathBuf::new(),
+            website_appearance: WebsiteAppearance::FollowProfileDefault,
+            identity_seed_commitment: "abc".into(),
+            active_session: false,
+        }
+    }
+
+    #[test]
+    fn handle_covers_all_messages_success_and_error_paths() -> Result<(), CoreError> {
+        let row_c = sample_row(EngineFamily::Chromium);
+        let row_f = sample_row(EngineFamily::Firefox);
+        let mut app = LauncherApp::new(Vec::new(), true)?;
+        let mut ok_actions = MockActions {
+            fail: false,
+            profiles: vec![row_c.clone(), row_f],
+        };
+        let mut fail_actions = MockActions {
+            fail: true,
+            profiles: Vec::new(),
+        };
+
+        assert!(
+            app.apply_message_with_actions(LauncherMessage::LaunchSelectedProfile, &mut ok_actions)
+                .is_err()
+        );
+        assert!(
+            app.apply_message_with_actions(LauncherMessage::StopSelectedProfile, &mut ok_actions)
+                .is_err()
+        );
+        assert!(
+            app.apply_message_with_actions(
+                LauncherMessage::SelectProfile(ProfileId::new_v4()),
+                &mut ok_actions
+            )
+            .is_err()
+        );
+
+        app.apply_message_with_actions(
+            LauncherMessage::SetChromeThemeMode(ChromeThemeMode::Light),
+            &mut ok_actions,
+        )?;
+        app.apply_message_with_actions(LauncherMessage::SetHostSystemDark(false), &mut ok_actions)?;
+        for view in UiView::ALL {
+            app.apply_message_with_actions(LauncherMessage::SelectView(view), &mut ok_actions)?;
+            assert_eq!(app.active_view(), view);
+        }
+        app.apply_message_with_actions(LauncherMessage::RefreshFromDaemon, &mut ok_actions)?;
+        assert!(app.daemon_connected());
+
+        app.apply_message_with_actions(
+            LauncherMessage::SelectEngine(EngineFamily::Firefox),
+            &mut ok_actions,
+        )?;
+        app.apply_message_with_actions(
+            LauncherMessage::SelectProfile(row_c.profile_id),
+            &mut ok_actions,
+        )?;
+        app.apply_message_with_actions(LauncherMessage::LaunchSelectedProfile, &mut ok_actions)?;
+        app.apply_message_with_actions(LauncherMessage::StopSelectedProfile, &mut ok_actions)?;
+        app.apply_message_with_actions(
+            LauncherMessage::LaunchEngine(EngineFamily::Chromium),
+            &mut ok_actions,
+        )?;
+        assert!(
+            app.apply_message_with_actions(
+                LauncherMessage::LaunchEngine(EngineFamily::Firefox),
+                &mut fail_actions
+            )
+            .is_err()
+        );
+
+        app.apply_message_with_actions(
+            LauncherMessage::CheckComponentUpdate(UpdateComponent::Chromium),
+            &mut ok_actions,
+        )?;
+        app.apply_message_with_actions(
+            LauncherMessage::ApplyComponentUpdate(UpdateComponent::Firefox),
+            &mut ok_actions,
+        )?;
+        app.apply_message_with_actions(
+            LauncherMessage::ToggleAutoStable(UpdateComponent::Chromium),
+            &mut ok_actions,
+        )?;
+        app.apply_message_with_actions(
+            LauncherMessage::ToggleAutoStable(UpdateComponent::Chromium),
+            &mut ok_actions,
+        )?;
+        assert!(
+            app.apply_message_with_actions(
+                LauncherMessage::CheckComponentUpdate(UpdateComponent::Core),
+                &mut fail_actions
+            )
+            .is_err()
+        );
+        app.apply_message_with_actions(
+            LauncherMessage::ToggleInstallComponent(crate::InstallComponent::Firefox),
+            &mut ok_actions,
+        )?;
+
+        app.apply_message_with_actions(LauncherMessage::InspectCache, &mut ok_actions)?;
+        app.apply_message_with_actions(
+            LauncherMessage::PurgeCache {
+                categories: Some(vec![CacheCategory::TempScratch]),
+                dry_run: true,
+            },
+            &mut ok_actions,
+        )?;
+        app.apply_message_with_actions(
+            LauncherMessage::PurgeCache {
+                categories: None,
+                dry_run: false,
+            },
+            &mut ok_actions,
+        )?;
+        assert!(
+            app.apply_message_with_actions(LauncherMessage::InspectCache, &mut fail_actions)
+                .is_err()
+        );
+
+        app.apply_message_with_actions(LauncherMessage::ExportDiagnostics, &mut ok_actions)?;
+        let donate_before = app.show_donate();
+        app.apply_message_with_actions(LauncherMessage::ToggleDonate, &mut ok_actions)?;
+        assert_eq!(app.show_donate(), !donate_before);
+        app.apply_message_with_actions(LauncherMessage::ToggleDonate, &mut ok_actions)?;
+        assert_eq!(app.show_donate(), donate_before);
+        let wallet = &support_info().wallets[0];
+        app.apply_message_with_actions(
+            LauncherMessage::CopyWalletAddress {
+                network: wallet.network.to_owned(),
+                address: wallet.address.to_owned(),
+            },
+            &mut ok_actions,
+        )?;
+        assert!(
+            app.apply_message_with_actions(
+                LauncherMessage::CopyWalletAddress {
+                    network: "unknown".into(),
+                    address: "0x0".into(),
+                },
+                &mut ok_actions
+            )
+            .is_err()
+        );
+
+        assert!(
+            app.apply_message_with_actions(LauncherMessage::RefreshFromDaemon, &mut fail_actions)
+                .is_err()
+        );
+        assert!(!app.daemon_connected());
+
+        app.apply_message_with_actions(LauncherMessage::FocusPrevious, &mut ok_actions)?;
+        for _ in 0..FocusTarget::ALL.len() {
+            app.apply_message_with_actions(LauncherMessage::FocusNext, &mut ok_actions)?;
+            let _ = app.message_for(app.focused_target());
+        }
+        app.apply_message_with_actions(LauncherMessage::ActivateFocused, &mut ok_actions)?;
+        Ok(())
+    }
+}

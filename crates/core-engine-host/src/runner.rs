@@ -342,3 +342,209 @@ fn write_ready(mut file: File, ready: &WorkerReady) -> io::Result<()> {
 fn diagnostic(message: &str) {
     let _ = writeln!(io::stderr().lock(), "numera-core-engine-host: {message}");
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::{BufRead, BufReader};
+
+    type TestResult = Result<(), Box<dyn std::error::Error>>;
+
+    fn os_args(items: &[&str]) -> Vec<OsString> {
+        items.iter().map(OsString::from).collect()
+    }
+
+    fn valid_nonce_hex() -> String {
+        "a".repeat(64)
+    }
+
+    fn sample_ready(endpoint: &str) -> WorkerReady {
+        WorkerReady {
+            pid: process::id(),
+            endpoint: endpoint.into(),
+            nonce: valid_nonce_hex(),
+            session_id: SessionId::new_v4(),
+            launch_id: LaunchId::new_v4(),
+        }
+    }
+
+    fn read_reply_line(stream: &mut TcpStream) -> Result<WorkerReply, Box<dyn std::error::Error>> {
+        stream.set_read_timeout(Some(IO_TIMEOUT))?;
+        let mut line = String::new();
+        BufReader::new(stream).read_line(&mut line)?;
+        Ok(serde_json::from_str(&line)?)
+    }
+
+    #[test]
+    fn run_main_validates_flags_ids_nonce_and_directories() -> TestResult {
+        let nonce = valid_nonce_hex();
+        let sid = SessionId::new_v4().to_string();
+        let lid = LaunchId::new_v4().to_string();
+        let dir = tempfile::tempdir()?;
+        let profile = dir.path().join("profile");
+        let cache = dir.path().join("cache");
+        let missing = dir.path().join("missing");
+        let ready = dir.path().join("ready.json");
+        fs::create_dir_all(&profile)?;
+        fs::create_dir_all(&cache)?;
+        let p = profile.to_str().ok_or("non-utf8 profile")?;
+        let c = cache.to_str().ok_or("non-utf8 cache")?;
+        let m = missing.to_str().ok_or("non-utf8 missing")?;
+        let r = ready.to_str().ok_or("non-utf8 ready")?;
+
+        assert_eq!(
+            run_main(os_args(&["engine-host", "--help"])),
+            ExitCode::SUCCESS
+        );
+        assert_eq!(
+            run_main(os_args(&["engine-host", "--version"])),
+            ExitCode::SUCCESS
+        );
+        assert_eq!(run_main(os_args(&["engine-host"])), ExitCode::from(2));
+        for (s, l, pd, cd, n, expected) in [
+            (sid.as_str(), lid.as_str(), p, c, "bad", 2),
+            ("not-a-uuid", lid.as_str(), p, c, nonce.as_str(), 2),
+            (sid.as_str(), "not-a-uuid", p, c, nonce.as_str(), 2),
+            (sid.as_str(), lid.as_str(), m, c, nonce.as_str(), 5),
+            (sid.as_str(), lid.as_str(), p, m, nonce.as_str(), 5),
+            (sid.as_str(), lid.as_str(), p, p, nonce.as_str(), 5),
+        ] {
+            assert_eq!(
+                run_main(os_args(&[
+                    "engine-host",
+                    "--session-id",
+                    s,
+                    "--launch-id",
+                    l,
+                    "--profile-dir",
+                    pd,
+                    "--cache-dir",
+                    cd,
+                    "--nonce",
+                    n,
+                    "--ready-file",
+                    r,
+                    "--test-worker",
+                ])),
+                ExitCode::from(expected)
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn cleanup_error_and_publish_ready_cover_success_and_rejections() -> TestResult {
+        assert_eq!(cleanup_error("base".into(), Ok(())), "base");
+        assert_eq!(
+            cleanup_error("base".into(), Err("extra".into())),
+            "base extra"
+        );
+
+        let dir = tempfile::tempdir()?;
+        let ready = sample_ready("127.0.0.1:40000");
+        assert!(publish_ready(Path::new("relative-ready.json"), &ready).is_err());
+
+        let existing = dir.path().join("existing.json");
+        fs::write(&existing, b"{}")?;
+        assert!(publish_ready(&existing, &ready).is_err());
+
+        let missing_parent = dir.path().join("nope").join("ready.json");
+        assert!(publish_ready(&missing_parent, &ready).is_err());
+
+        let target = dir.path().join("ready.json");
+        publish_ready(&target, &ready)?;
+        let decoded: WorkerReady = serde_json::from_slice(&fs::read(&target)?)?;
+        assert_eq!(decoded, ready);
+        Ok(())
+    }
+
+    #[test]
+    fn service_connection_rejects_bad_nonce_and_handles_ping_status_stop() -> TestResult {
+        let dir = tempfile::tempdir()?;
+        let profile = dir.path().join("profile");
+        fs::create_dir_all(&profile)?;
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
+        let addr = listener.local_addr()?;
+        let ready = sample_ready(&addr.to_string());
+        let lease = ProfileLease::bind(&profile, &ready)?;
+        let mut child = EngineChild::spawn_test_with_relay(None);
+
+        let exchange = |cmd: WorkerCommand,
+                        ready: &WorkerReady,
+                        lease: &ProfileLease,
+                        child: &mut EngineChild|
+         -> Result<(bool, WorkerReply), Box<dyn std::error::Error>> {
+            let mut client = TcpStream::connect(addr)?;
+            let (mut server, _) = listener.accept()?;
+            let payload = format!("{}\n", serde_json::to_string(&cmd)?);
+            client.write_all(payload.as_bytes())?;
+            let stopped = service_connection(&mut server, ready, lease, child);
+            let reply = read_reply_line(&mut client)?;
+            Ok((stopped, reply))
+        };
+
+        let (stopped, reply) = exchange(
+            WorkerCommand::Ping {
+                nonce: "b".repeat(64),
+            },
+            &ready,
+            &lease,
+            &mut child,
+        )?;
+        assert!(!stopped);
+        assert!(matches!(reply, WorkerReply::Error { .. }));
+
+        let (stopped, reply) = exchange(
+            WorkerCommand::Ping {
+                nonce: ready.nonce.clone(),
+            },
+            &ready,
+            &lease,
+            &mut child,
+        )?;
+        assert!(!stopped);
+        assert!(matches!(
+            reply,
+            WorkerReply::Ok {
+                child_alive: true,
+                ..
+            }
+        ));
+
+        let (stopped, reply) = exchange(
+            WorkerCommand::Status {
+                nonce: ready.nonce.clone(),
+            },
+            &ready,
+            &lease,
+            &mut child,
+        )?;
+        assert!(!stopped);
+        assert!(matches!(
+            reply,
+            WorkerReply::Ok {
+                child_alive: true,
+                ..
+            }
+        ));
+
+        let (stopped, reply) = exchange(
+            WorkerCommand::Stop {
+                nonce: ready.nonce.clone(),
+                grace_ms: 100,
+            },
+            &ready,
+            &lease,
+            &mut child,
+        )?;
+        assert!(stopped);
+        assert!(matches!(
+            reply,
+            WorkerReply::Ok {
+                child_alive: false,
+                ..
+            }
+        ));
+        Ok(())
+    }
+}
