@@ -55,7 +55,7 @@
       "regression_fixture": "tests/fixtures/identity/desktop-windows-coherent.json",
       "rebase_condition": "Rebase on every Chromium milestone update when RenderProcessHostImpl switch lists or platform BUILD.gn change.",
       "path": "engines/chromium/patches/0005-content-numera-switch-propagation.patch",
-      "sha256": "901ddb1586d8c87b446aaef240d86da70e6db766e345396b59d7480ad25d3e52"
+      "sha256": "f391cbf75a95fd441f329afe73bcad6e9f108973441797b867704dd65a8d5e04"
     },
     {
       "id": "blink-timezone-locale-override",
@@ -125,14 +125,14 @@
     },
     {
       "id": "blink-canvas-blob-webgl-params",
-      "rationale": "Guards F16/float canvas toBlob/convertToBlob readbacks and applies optional profile-scoped WebGL2 MAX_VIEWPORT_DIMS, MAX_TEXTURE_MAX_ANISOTROPY_EXT, shader precision, extensions allowlist, client_rects_seed, system_ui_font, and storage_quota_mib overrides via numera_identity.",
+      "rationale": "Guards F16/float canvas toBlob/convertToBlob readbacks and applies optional profile-scoped WebGL MAX_VIEWPORT_DIMS, MAX_TEXTURE_MAX_ANISOTROPY_EXT, shader high-float precision, extensions allowlist, and Element client-rects deterministic sub-pixel jitter via numera_identity.",
       "upstream_version": "158.0.8127.88,159.0.8154.34",
       "license": "BSD-3-Clause",
-      "affected_surface": "third_party/blink/renderer/core/html/canvas/html_canvas_element.cc,third_party/blink/renderer/core/offscreencanvas/offscreen_canvas.cc,third_party/blink/renderer/modules/webgl/webgl_rendering_context_base.cc",
+      "affected_surface": "third_party/blink/renderer/core/html/canvas/html_canvas_element.cc,third_party/blink/renderer/core/offscreencanvas/offscreen_canvas.cc,third_party/blink/renderer/modules/webgl/webgl_rendering_context_base.cc,third_party/blink/renderer/core/dom/element.cc",
       "regression_fixture": "tests/fixtures/identity/desktop-windows-coherent.json",
       "rebase_condition": "Rebase on every Chromium milestone update when Canvas blob or WebGL2 parameter accessors change.",
       "path": "engines/chromium/patches/0012-blink-canvas-blob-webgl-params.patch",
-      "sha256": "5256c04c3ce1249557ffef7b84b6965d42415b7eda54d2332fabb12b60118972"
+      "sha256": "bd85af1944ae26d6b548d02b8d524faea8c41fa48140644ebe05b261b1e2b578"
     },
     {
       "id": "content-http-client-hints-headers",
@@ -143,7 +143,7 @@
       "regression_fixture": "tests/fixtures/identity/desktop-windows-coherent.json",
       "rebase_condition": "Rebase on every Chromium milestone update when NavigationURLLoaderImpl header composition changes.",
       "path": "engines/chromium/patches/0013-content-http-client-hints-headers.patch",
-      "sha256": "0a6fcafa166d990beeb2b790ed1b7b69169f297e51920a2cead6b1843b2f176a"
+      "sha256": "12ea31bbbf2d8538c8c4b1b9c59451d511ed898031c89e7a35cf3cecbe0ee456"
     },
     {
       "id": "blink-audio-profile-media-codecs",
@@ -154,18 +154,18 @@
       "regression_fixture": "tests/fixtures/identity/desktop-windows-coherent.json",
       "rebase_condition": "Rebase on every Chromium milestone update when AudioContext or media codec support queries change.",
       "path": "engines/chromium/patches/0014-blink-audio-profile-media-codecs.patch",
-      "sha256": "45a026baa89b433f589618858082d7a5e6ff27a79a2af5d436af87c139a0f0ed"
+      "sha256": "55b697767ee86da11afe4388cbee4dfd1943969cbf56547009ef39a6061fa6b9"
     },
     {
       "id": "blink-battery-connection-matchmedia-orientation",
-      "rationale": "Applies optional profile-scoped BatteryManager, NetworkInformation, CSS matchMedia preference, screen.orientation, devicePixelRatio, webrtc_public_ip, webauthn_uvpaa, and bluetooth_available overrides via numera_identity.",
+      "rationale": "Applies optional profile-scoped BatteryManager, NetworkInformation, CSS matchMedia preference, screen.orientation, and WebRTC public-interface-only IP handling overrides via numera_identity.",
       "upstream_version": "158.0.8127.88,159.0.8154.34",
       "license": "BSD-3-Clause",
-      "affected_surface": "third_party/blink/renderer/modules/battery/battery_manager.cc,third_party/blink/renderer/modules/netinfo/network_information.cc,third_party/blink/renderer/core/css/media_query_evaluator.cc,third_party/blink/renderer/modules/screen_orientation/screen_orientation.cc",
+      "affected_surface": "third_party/blink/renderer/modules/battery/battery_manager.cc,third_party/blink/renderer/modules/netinfo/network_information.cc,third_party/blink/renderer/core/css/media_query_evaluator.cc,third_party/blink/renderer/modules/screen_orientation/screen_orientation.cc,third_party/blink/renderer/modules/peerconnection/peer_connection_dependency_factory.cc",
       "regression_fixture": "tests/fixtures/identity/desktop-windows-coherent.json",
       "rebase_condition": "Rebase on every Chromium milestone update when BatteryManager, NetworkInformation, MediaQueryEvaluator, or ScreenOrientation change.",
       "path": "engines/chromium/patches/0015-blink-battery-connection-matchmedia-orientation.patch",
-      "sha256": "6ce8eaa6c38ed31cb9376469a77478db691dbbaa91a4846a53036856db1de29e"
+      "sha256": "3c01cd432587e919806c50870d2f29da4287ed2cf736eb3534a1fa7ccc56ba8b"
     }
   ]
 }

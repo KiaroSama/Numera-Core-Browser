@@ -69,34 +69,34 @@
     {
       "id": "gecko-http-client-hints-headers",
       "path": "engines/firefox/patches/0009-gecko-http-client-hints-headers.patch",
-      "sha256": "527fac4228d356c63d6c5a48b934390612876b7d6d1ffa3a99ba273dfdb55678",
+      "sha256": "cd4bcd27cabc9ad5f82f273257a4f648d56ac118d6fcec8445d4b8a00f1b2f66",
       "upstream_version": "161.0",
       "license": "MPL-2.0",
-      "rationale": "Applies optional profile-scoped Accept-Language and Sec-CH-UA* HTTP request header parity in nsHttpHandler with strict CR/LF and control-character rejection."
+      "rationale": "Applies optional profile-scoped Accept-Language and Sec-CH-UA* HTTP request header overrides in nsHttpHandler::AddStandardRequestHeaders with strict ASCII CR/LF and control-character rejection."
     },
     {
       "id": "gecko-canvas-blob-webgl-params",
       "path": "engines/firefox/patches/0010-gecko-canvas-blob-webgl-params.patch",
-      "sha256": "2d8816385b2aed0d3e8321b2419b8ad2080468c1a9ee95794b581a5db2f79866",
+      "sha256": "c67c601c015afdd5d6fc0363570617c81faa6dbe0c5e2f920450f31fdbaf7cee",
       "upstream_version": "161.0",
       "license": "MPL-2.0",
-      "rationale": "Guards float/F16 OffscreenCanvas ConvertToBlob paths and applies optional profile-scoped WebGL2 MAX_VIEWPORT_DIMS, MAX_TEXTURE_MAX_ANISOTROPY_EXT, extensions allowlist, clientRects.seed, storage.quotaMib, and font.systemUi prefs."
+      "rationale": "Applies optional profile-scoped WebGL2 MAX_VIEWPORT_DIMS, MAX_TEXTURE_MAX_ANISOTROPY_EXT, and extensions allowlist filtering in ClientWebGLContext, deterministic sub-pixel clientRects nudging in Element, and storage.quotaMib override in StorageManager."
     },
     {
       "id": "gecko-audio-profile-media-codecs",
       "path": "engines/firefox/patches/0011-gecko-audio-profile-media-codecs.patch",
-      "sha256": "c255b1cf1c0252b96d6ff63c42d50e54c4fa5a83b9cf3f854880e8d6783824d1",
+      "sha256": "d779fc8d2b080fa5544690121c9ce8506c7299a835d7f52c7ce70af977897083",
       "upstream_version": "161.0",
       "license": "MPL-2.0",
-      "rationale": "Applies optional profile-scoped AudioContext sampleRate/baseLatency prefs and HTMLMediaElement.canPlayType codec policy filtering."
+      "rationale": "Applies optional profile-scoped AudioContext sampleRate and BaseLatency overrides and HTMLMediaElement::CanPlayType codec policy filtering."
     },
     {
       "id": "gecko-battery-connection-matchmedia-orientation",
       "path": "engines/firefox/patches/0012-gecko-battery-connection-matchmedia-orientation.patch",
-      "sha256": "81b38c82f5fac5b0b01c51142503d7c84fa1e7b1ac529aeacd88ab6a48b59de7",
+      "sha256": "8516177486bfeb7976883395172df2330d68e190f8c6487c92a3c83a6f3bb289",
       "upstream_version": "161.0",
       "license": "MPL-2.0",
-      "rationale": "Applies optional profile-scoped BatteryManager, NetworkInformation Connection, nsPresContext media feature, ScreenOrientation, webrtc.publicIp, webauthn.uvpaa, and bluetooth.available StaticPrefs overrides."
+      "rationale": "Applies optional profile-scoped BatteryManager, nsMediaFeatures (color-gamut, prefers-reduced-motion, prefers-color-scheme, dynamic-range, pointer, hover), ScreenOrientation GetType/GetAngle, and WebAuthn IsUVPAA StaticPrefs overrides."
     }
   ]
 }

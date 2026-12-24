@@ -489,7 +489,7 @@ mod tests {
         );
         assert_eq!(
             policy
-                .env
+                .env_overrides
                 .get("NUMERA_WEBRTC_PUBLIC_IP")
                 .map(String::as_str),
             Some("198.51.100.42")

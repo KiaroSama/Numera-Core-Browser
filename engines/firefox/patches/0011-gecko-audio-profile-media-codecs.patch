@@ -1,47 +1,92 @@
+diff --git a/dom/media/webaudio/AudioContext.h b/dom/media/webaudio/AudioContext.h
+--- a/dom/media/webaudio/AudioContext.h
++++ b/dom/media/webaudio/AudioContext.h
+@@ -194,11 +194,7 @@
+ 
+   AudioContextState State() const { return mAudioContextState; }
+ 
+-  double BaseLatency() const {
+-    // Gecko does not do any buffering between rendering the audio and sending
+-    // it to the audio subsystem.
+-    return 0.0;
+-  }
++  double BaseLatency() const;
+ 
+   double OutputLatency();
+ 
 diff --git a/dom/media/webaudio/AudioContext.cpp b/dom/media/webaudio/AudioContext.cpp
 --- a/dom/media/webaudio/AudioContext.cpp
 +++ b/dom/media/webaudio/AudioContext.cpp
-@@ -22,4 +22,4 @@
- #include "mozilla/StaticPrefs_numera.h"
- 
- namespace mozilla::dom {
- 
-@@ -420,2 +421,17 @@ float AudioContext::SampleRate() const {
-+  const int32_t rate = StaticPrefs::numera_identity_audio_sampleRate();
-+  if (rate >= 8000 && rate <= 192000) {
-+    return static_cast<float>(rate);
+@@ -43,6 +43,7 @@
+ #include "mozilla/Preferences.h"
+ #include "mozilla/RefPtr.h"
+ #include "mozilla/StaticPrefs_media.h"
++#include "mozilla/StaticPrefs_numera.h"
+ #include "mozilla/dom/AnalyserNode.h"
+ #include "mozilla/dom/AnalyserNodeBinding.h"
+ #include "mozilla/dom/AudioBufferSourceNodeBinding.h"
+@@ -148,10 +149,27 @@
+                                           bool aShouldResistFingerprinting) {
+   if (aIsOffline || aSampleRate != 0.0) {
+     return aSampleRate;
+-  } else {
+-    return static_cast<float>(
+-        CubebUtils::PreferredSampleRate(aShouldResistFingerprinting));
+-  }
 +  }
-   return mSampleRate;
- }
++  const int32_t numeraRate = StaticPrefs::numera_identity_audio_sampleRate();
++  if (numeraRate >= 8000 && numeraRate <= 192000) {
++    return static_cast<float>(numeraRate);
++  }
++  return static_cast<float>(
++      CubebUtils::PreferredSampleRate(aShouldResistFingerprinting));
++}
++
 +double AudioContext::BaseLatency() const {
-+  const auto lat = StaticPrefs::numera_identity_audio_baseLatencyMs();
-+  if (!lat->IsEmpty()) {
++  const auto latencyMs = StaticPrefs::numera_identity_audio_baseLatencyMs();
++  if (!latencyMs->IsEmpty()) {
 +    nsresult rv = NS_OK;
-+    const double ms = lat->ToDouble(&rv);
-+    if (NS_SUCCEEDED(rv) && ms >= 0.0) {
++    const double ms = latencyMs->ToDouble(&rv);
++    if (NS_SUCCEEDED(rv) && ms >= 0.0 && ms <= 1000.0) {
 +      return ms / 1000.0;
 +    }
 +  }
-+  return mBaseLatency;
-+}
-diff --git a/dom/html/HTMLMediaElement.cpp b/dom/html/HTMLMediaElement.cpp
---- a/dom/html/HTMLMediaElement.cpp
-+++ b/dom/html/HTMLMediaElement.cpp
-@@ -45,4 +45,4 @@
- #include "mozilla/StaticPrefs_numera.h"
++  // Gecko does not do any buffering between rendering the audio and sending
++  // it to the audio subsystem.
++  return 0.0;
+ }
  
- namespace mozilla::dom {
+ AudioContext::AudioContext(nsPIDOMWindowInner* aWindow, bool aIsOffline,
+diff --git a/dom/media/mediaelement/HTMLMediaElement.cpp b/dom/media/mediaelement/HTMLMediaElement.cpp
+--- a/dom/media/mediaelement/HTMLMediaElement.cpp
++++ b/dom/media/mediaelement/HTMLMediaElement.cpp
+@@ -66,6 +66,7 @@
+ #include "mozilla/Sprintf.h"
+ #include "mozilla/StaticPrefs_dom.h"
+ #include "mozilla/StaticPrefs_media.h"
++#include "mozilla/StaticPrefs_numera.h"
+ #include "mozilla/dom/AncestorIterator.h"
+ #include "mozilla/dom/AudioTrack.h"
+ #include "mozilla/dom/AudioTrackList.h"
+@@ -5912,6 +5913,21 @@
+ }
  
-@@ -1610,2 +1611,12 @@ void HTMLMediaElement::CanPlayType(const nsAString& aType,
+ void HTMLMediaElement::CanPlayType(const nsAString& aType, nsAString& aResult) {
 +  NS_ConvertUTF16toUTF8 mime(aType);
-+  ToLowerCase(mime);
-+  if ((mime.Find("avc1") != kNotFound && StaticPrefs::numera_identity_codec_h264() == 0) ||
-+      (mime.Find("vp9") != kNotFound && StaticPrefs::numera_identity_codec_vp9() == 0) ||
-+      (mime.Find("av01") != kNotFound && StaticPrefs::numera_identity_codec_av1() == 0) ||
-+      (mime.Find("mp4a") != kNotFound && StaticPrefs::numera_identity_codec_aac() == 0) ||
-+      (mime.Find("opus") != kNotFound && StaticPrefs::numera_identity_codec_opus() == 0)) {
++  nsContentUtils::ASCIIToLower(mime);
++  if ((mime.Find("avc1") != kNotFound &&
++       StaticPrefs::numera_identity_codec_h264() == 0) ||
++      (mime.Find("vp9") != kNotFound &&
++       StaticPrefs::numera_identity_codec_vp9() == 0) ||
++      (mime.Find("av01") != kNotFound &&
++       StaticPrefs::numera_identity_codec_av1() == 0) ||
++      (mime.Find("mp4a") != kNotFound &&
++       StaticPrefs::numera_identity_codec_aac() == 0) ||
++      (mime.Find("opus") != kNotFound &&
++       StaticPrefs::numera_identity_codec_opus() == 0)) {
 +    aResult.Truncate();
 +    return;
 +  }
-   CanPlayTypeInternal(aType, aResult);
- }
+   DecoderDoctorDiagnostics diagnostics;
+   CanPlayStatus canPlay = GetCanPlay(aType, &diagnostics);
+   diagnostics.StoreFormatDiagnostics(OwnerDoc(), aType, canPlay != CANPLAY_NO,

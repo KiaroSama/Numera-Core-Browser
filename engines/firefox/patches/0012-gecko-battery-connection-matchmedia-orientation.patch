@@ -1,109 +1,253 @@
 diff --git a/dom/battery/BatteryManager.cpp b/dom/battery/BatteryManager.cpp
 --- a/dom/battery/BatteryManager.cpp
 +++ b/dom/battery/BatteryManager.cpp
-@@ -12,4 +12,4 @@
- #include "mozilla/StaticPrefs_numera.h"
+@@ -11,6 +11,7 @@
+ #include "mozilla/DOMEventTargetHelper.h"
+ #include "mozilla/Hal.h"
+ #include "mozilla/Preferences.h"
++#include "mozilla/StaticPrefs_numera.h"
+ #include "mozilla/dom/BatteryManagerBinding.h"
+ #include "mozilla/dom/Document.h"
+ #include "nsContentUtils.h"
+@@ -51,6 +52,10 @@
  
- namespace mozilla::dom::battery {
- 
-@@ -85,2 +86,24 @@ bool BatteryManager::Charging() const {
-+  const int32_t c = StaticPrefs::numera_identity_battery_charging();
-+  if (c == 0 || c == 1) {
-+    return c == 1;
+ bool BatteryManager::Charging() const {
+   MOZ_ASSERT(NS_IsMainThread());
++  const int32_t charging = StaticPrefs::numera_identity_battery_charging();
++  if (charging == 0 || charging == 1) {
++    return charging == 1;
 +  }
-   return mCharging;
+   // For testing, unable to report the battery status information
+   if (Preferences::GetBool("dom.battery.test.default", false)) {
+     return true;
+@@ -67,6 +72,14 @@
+ 
+ double BatteryManager::DischargingTime() const {
+   MOZ_ASSERT(NS_IsMainThread());
++  const auto secs = StaticPrefs::numera_identity_battery_dischargingTimeSecs();
++  if (!secs->IsEmpty()) {
++    nsresult rv = NS_OK;
++    const double val = secs->ToDouble(&rv);
++    if (NS_SUCCEEDED(rv) && !std::isnan(val) && val >= 0.0) {
++      return val;
++    }
++  }
+   // For testing, unable to report the battery status information
+   if (Preferences::GetBool("dom.battery.test.default", false)) {
+     return std::numeric_limits<double>::infinity();
+@@ -84,6 +97,14 @@
+ 
+ double BatteryManager::ChargingTime() const {
+   MOZ_ASSERT(NS_IsMainThread());
++  const auto secs = StaticPrefs::numera_identity_battery_chargingTimeSecs();
++  if (!secs->IsEmpty()) {
++    nsresult rv = NS_OK;
++    const double val = secs->ToDouble(&rv);
++    if (NS_SUCCEEDED(rv) && !std::isnan(val) && val >= 0.0) {
++      return val;
++    }
++  }
+   // For testing, unable to report the battery status information
+   if (Preferences::GetBool("dom.battery.test.default", false)) {
+     return 0.0;
+@@ -101,6 +122,14 @@
+ 
+ double BatteryManager::Level() const {
+   MOZ_ASSERT(NS_IsMainThread());
++  const auto level = StaticPrefs::numera_identity_battery_level();
++  if (!level->IsEmpty()) {
++    nsresult rv = NS_OK;
++    const double val = level->ToDouble(&rv);
++    if (NS_SUCCEEDED(rv) && val >= 0.0 && val <= 1.0) {
++      return val;
++    }
++  }
+   // For testing, unable to report the battery status information
+   if (Preferences::GetBool("dom.battery.test.default")) {
+     return 1.0;
+diff --git a/layout/style/nsMediaFeatures.cpp b/layout/style/nsMediaFeatures.cpp
+--- a/layout/style/nsMediaFeatures.cpp
++++ b/layout/style/nsMediaFeatures.cpp
+@@ -10,6 +10,7 @@
+ #include "mozilla/RelativeLuminanceUtils.h"
+ #include "mozilla/StaticPrefs_browser.h"
+ #include "mozilla/StaticPrefs_gfx.h"
++#include "mozilla/StaticPrefs_numera.h"
+ #include "mozilla/StyleSheet.h"
+ #include "mozilla/StyleSheetInlines.h"
+ #include "mozilla/dom/BrowsingContextBinding.h"
+@@ -150,6 +151,18 @@
  }
-+double BatteryManager::ChargingTime() const {
-+  const auto s = StaticPrefs::numera_identity_battery_chargingTimeSecs();
-+  nsresult rv = NS_OK;
-+  if (!s->IsEmpty()) {
-+    const double v = s->ToDouble(&rv);
-+    if (NS_SUCCEEDED(rv) && v >= 0.0) return v;
-+  }
-+  return mChargingTime;
-+}
-+double BatteryManager::Level() const {
-+  const auto s = StaticPrefs::numera_identity_battery_level();
-+  nsresult rv = NS_OK;
-+  if (!s->IsEmpty()) {
-+    const double v = s->ToDouble(&rv);
-+    if (NS_SUCCEEDED(rv) && v >= 0.0 && v <= 1.0) return v;
-+  }
-+  return mLevel;
-+}
-diff --git a/dom/network/Connection.cpp b/dom/network/Connection.cpp
---- a/dom/network/Connection.cpp
-+++ b/dom/network/Connection.cpp
-@@ -10,4 +10,4 @@
- #include "mozilla/StaticPrefs_numera.h"
  
- namespace mozilla::dom::network {
- 
-@@ -110,2 +111,13 @@ int32_t Connection::Rtt() const {
-+  const int32_t rtt = StaticPrefs::numera_identity_network_rttMs();
-+  if (rtt >= 0 && rtt <= 60000) {
-+    return rtt;
+ StyleColorGamut Gecko_MediaFeatures_ColorGamut(const Document* aDocument) {
++  {
++    const auto gamut = StaticPrefs::numera_identity_media_colorGamut();
++    if (gamut->EqualsLiteral("rec2020")) {
++      return StyleColorGamut::Rec2020;
++    }
++    if (gamut->EqualsLiteral("p3")) {
++      return StyleColorGamut::P3;
++    }
++    if (gamut->EqualsLiteral("srgb")) {
++      return StyleColorGamut::Srgb;
++    }
 +  }
-   return mRtt;
+   auto* dx = GetDeviceContextFor(aDocument);
+   if (!dx || aDocument->ShouldResistFingerprinting(RFPTarget::CSSColorInfo)) {
+     return StyleColorGamut::Srgb;
+@@ -274,6 +287,15 @@
  }
-+bool Connection::SaveData() const {
-+  const int32_t sd = StaticPrefs::numera_identity_network_saveData();
-+  if (sd == 0 || sd == 1) {
-+    return sd == 1;
-+  }
-+  return mSaveData;
-+}
-diff --git a/layout/base/nsPresContext.cpp b/layout/base/nsPresContext.cpp
---- a/layout/base/nsPresContext.cpp
-+++ b/layout/base/nsPresContext.cpp
-@@ -42,4 +42,4 @@
- #include "mozilla/StaticPrefs_numera.h"
  
- namespace mozilla {
+ bool Gecko_MediaFeatures_PrefersReducedMotion(const Document* aDocument) {
++  {
++    const auto motion = StaticPrefs::numera_identity_media_reducedMotion();
++    if (motion->EqualsLiteral("reduce")) {
++      return true;
++    }
++    if (motion->EqualsLiteral("no-preference")) {
++      return false;
++    }
++  }
+   if (aDocument->ShouldResistFingerprinting(
+           RFPTarget::CSSPrefersReducedMotion)) {
+     return false;
+@@ -306,6 +328,15 @@
  
-@@ -2110,0 +2111,12 @@ nsresult nsPresContext::NumeraMediaFeatureOverride(const nsACString& aFeature,
-+                                                   const nsACString& aExpected,
-+                                                   bool* aMatches) {
-+  if (aFeature.EqualsLiteral("prefers-color-scheme")) {
-+    const auto val = StaticPrefs::numera_identity_media_colorScheme();
-+    if (!val->IsEmpty()) { *aMatches = val->Equals(aExpected); return NS_OK; }
+ StylePrefersColorScheme Gecko_MediaFeatures_PrefersColorScheme(
+     const Document* aDocument, bool aUseContent) {
++  {
++    const auto schemePref = StaticPrefs::numera_identity_media_colorScheme();
++    if (schemePref->EqualsLiteral("dark")) {
++      return StylePrefersColorScheme::Dark;
++    }
++    if (schemePref->EqualsLiteral("light")) {
++      return StylePrefersColorScheme::Light;
++    }
 +  }
-+  if (aFeature.EqualsLiteral("prefers-reduced-motion")) {
-+    const auto val = StaticPrefs::numera_identity_media_reducedMotion();
-+    if (!val->IsEmpty()) { *aMatches = val->Equals(aExpected); return NS_OK; }
+   auto scheme = aUseContent ? PreferenceSheet::ContentPrefs().mColorScheme
+                             : aDocument->PreferredColorScheme();
+   return scheme == ColorScheme::Dark ? StylePrefersColorScheme::Dark
+@@ -379,6 +410,15 @@
+ }
+ 
+ StyleDynamicRange Gecko_MediaFeatures_DynamicRange(const Document* aDocument) {
++  {
++    const auto range = StaticPrefs::numera_identity_media_dynamicRange();
++    if (range->EqualsLiteral("high")) {
++      return StyleDynamicRange::High;
++    }
++    if (range->EqualsLiteral("standard")) {
++      return StyleDynamicRange::Standard;
++    }
 +  }
-+  return NS_ERROR_NOT_AVAILABLE;
-+}
+   // Bug 1759772: Once HDR color is available, update each platform
+   // LookAndFeel implementation to return StyleDynamicRange::High when
+   // appropriate.
+@@ -437,6 +477,37 @@
+ #else
+       PointerCapabilities::Fine | PointerCapabilities::Hover;
+ #endif
++  {
++    const auto pointerPref = StaticPrefs::numera_identity_media_pointer();
++    const auto hoverPref = StaticPrefs::numera_identity_media_hover();
++    if (!pointerPref->IsEmpty() || !hoverPref->IsEmpty()) {
++      int32_t caps = 0;
++      if (!pointerPref->IsEmpty()) {
++        if (pointerPref->EqualsLiteral("fine")) {
++          caps |= 2;
++        } else if (pointerPref->EqualsLiteral("coarse")) {
++          caps |= 1;
++        }
++      } else {
++        int32_t existing = 0;
++        if (NS_SUCCEEDED(LookAndFeel::GetInt(aID, &existing))) {
++          caps |= existing & 3;
++        }
++      }
++      if (!hoverPref->IsEmpty()) {
++        if (hoverPref->EqualsLiteral("hover")) {
++          caps |= 4;
++        }
++      } else {
++        int32_t existing = 0;
++        if (NS_SUCCEEDED(LookAndFeel::GetInt(aID, &existing))) {
++          caps |= existing & 4;
++        }
++      }
++      return static_cast<PointerCapabilities>(caps);
++    }
++  }
++
+   if (aDocument->ShouldResistFingerprinting(
+           RFPTarget::CSSPointerCapabilities)) {
+     return kDefaultCapabilities;
 diff --git a/dom/base/ScreenOrientation.cpp b/dom/base/ScreenOrientation.cpp
 --- a/dom/base/ScreenOrientation.cpp
 +++ b/dom/base/ScreenOrientation.cpp
-@@ -14,4 +14,4 @@
- #include "mozilla/StaticPrefs_numera.h"
+@@ -8,6 +8,7 @@
+ #include "mozilla/Hal.h"
+ #include "mozilla/Preferences.h"
+ #include "mozilla/StaticPrefs_browser.h"
++#include "mozilla/StaticPrefs_numera.h"
+ #include "mozilla/dom/ContentChild.h"
+ #include "mozilla/dom/Document.h"
+ #include "mozilla/dom/Event.h"
+@@ -761,6 +762,21 @@
  
- namespace mozilla::dom {
+ OrientationType ScreenOrientation::GetType(CallerType aCallerType,
+                                            ErrorResult& aRv) const {
++  if (aCallerType != CallerType::System) {
++    const auto kind = StaticPrefs::numera_identity_screen_orientationType();
++    if (kind->EqualsLiteral("portrait-primary")) {
++      return OrientationType::Portrait_primary;
++    }
++    if (kind->EqualsLiteral("portrait-secondary")) {
++      return OrientationType::Portrait_secondary;
++    }
++    if (kind->EqualsLiteral("landscape-primary")) {
++      return OrientationType::Landscape_primary;
++    }
++    if (kind->EqualsLiteral("landscape-secondary")) {
++      return OrientationType::Landscape_secondary;
++    }
++  }
+   Document* doc = GetResponsibleDocument();
+   BrowsingContext* bc = doc ? doc->GetBrowsingContext() : nullptr;
+   if (!bc) {
+@@ -780,6 +796,12 @@
  
-@@ -190,2 +191,24 @@ uint16_t ScreenOrientation::Angle() const {
-+  const int32_t angle = StaticPrefs::numera_identity_screen_orientationAngle();
-+  if (angle == 0 || angle == 90 || angle == 180 || angle == 270) {
-+    return static_cast<uint16_t>(angle);
+ uint16_t ScreenOrientation::GetAngle(CallerType aCallerType,
+                                      ErrorResult& aRv) const {
++  if (aCallerType != CallerType::System) {
++    const int32_t angle = StaticPrefs::numera_identity_screen_orientationAngle();
++    if (angle == 0 || angle == 90 || angle == 180 || angle == 270) {
++      return static_cast<uint16_t>(angle);
++    }
 +  }
-   return mAngle;
- }
-+void ScreenOrientation::GetType(nsACString& aType) const {
-+  const auto kind = StaticPrefs::numera_identity_screen_orientationType();
-+  if (!kind->IsEmpty()) {
-+    aType.Assign(*kind);
-+    return;
+   Document* doc = GetResponsibleDocument();
+   BrowsingContext* bc = doc ? doc->GetBrowsingContext() : nullptr;
+   if (!bc) {
+diff --git a/dom/webauthn/PublicKeyCredential.cpp b/dom/webauthn/PublicKeyCredential.cpp
+--- a/dom/webauthn/PublicKeyCredential.cpp
++++ b/dom/webauthn/PublicKeyCredential.cpp
+@@ -6,6 +6,7 @@
+ 
+ #include "mozilla/Base64.h"
+ #include "mozilla/Preferences.h"
++#include "mozilla/StaticPrefs_numera.h"
+ #include "mozilla/StaticPrefs_security.h"
+ #include "mozilla/dom/AuthenticatorResponse.h"
+ #include "mozilla/dom/ChromeUtils.h"
+@@ -113,6 +114,12 @@
+       Promise::Create(xpc::CurrentNativeGlobal(aGlobal.Context()), aError);
+   if (aError.Failed()) {
+     return nullptr;
 +  }
-+  aType.Assign(mType);
-+}
-+void NumeraWebRtcPublicIpOverride(nsACString& aIp) {
-+  const auto ip = StaticPrefs::numera_identity_webrtc_publicIp();
-+  if (!ip->IsEmpty()) { aIp.Assign(*ip); }
-+}
-+int32_t NumeraWebAuthnUvpaaOverride() {
-+  return StaticPrefs::numera_identity_webauthn_uvpaa();
-+}
-+int32_t NumeraBluetoothAvailableOverride() {
-+  return StaticPrefs::numera_identity_bluetooth_available();
-+}
++
++  const int32_t uvpaa = StaticPrefs::numera_identity_webauthn_uvpaa();
++  if (uvpaa == 0 || uvpaa == 1) {
++    promise->MaybeResolve(uvpaa == 1);
++    return promise.forget();
+   }
+ 
+   RefPtr<WebAuthnHandler> handler =

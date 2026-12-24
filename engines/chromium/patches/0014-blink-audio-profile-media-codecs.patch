@@ -1,13 +1,29 @@
 diff --git a/third_party/blink/renderer/modules/webaudio/audio_context.cc b/third_party/blink/renderer/modules/webaudio/audio_context.cc
 --- a/third_party/blink/renderer/modules/webaudio/audio_context.cc
 +++ b/third_party/blink/renderer/modules/webaudio/audio_context.cc
-@@ -35,4 +35,5 @@
+@@ -53,6 +53,7 @@
+ #include "third_party/blink/renderer/modules/webaudio/realtime_audio_destination_handler.h"
+ #include "third_party/blink/renderer/modules/webaudio/realtime_audio_destination_node.h"
  #include "third_party/blink/renderer/platform/audio/audio_utilities.h"
 +#include "third_party/blink/renderer/platform/numera_identity.h"
+ #include "third_party/blink/renderer/platform/audio/vector_math.h"
+ #include "third_party/blink/renderer/platform/bindings/exception_messages.h"
+ #include "third_party/blink/renderer/platform/bindings/exception_state.h"
+@@ -460,6 +461,10 @@
+   std::optional<float> sample_rate;
+   if (context_options->hasSampleRate()) {
+     sample_rate = context_options->sampleRate();
++  } else if (const int numera_rate = ReadNumeraPositiveInt(
++                 "numera-audio-sample-rate", "NUMERA_AUDIO_SAMPLE_RATE");
++             numera_rate >= 8000 && numera_rate <= 192000) {
++    sample_rate = static_cast<float>(numera_rate);
+   }
  
- namespace blink {
+   std::optional<uint32_t> render_quantum_frames = 128;
+@@ -1307,6 +1312,11 @@
+   DCHECK_CALLED_ON_VALID_SEQUENCE(main_thread_sequence_checker_);
+   DCHECK(destinationNode());
  
-@@ -180,2 +181,15 @@ double AudioContext::baseLatency() const {
 +  if (const std::optional<double> lat_ms = ReadNumeraDouble(
 +          "numera-audio-base-latency-ms", "NUMERA_AUDIO_BASE_LATENCY_MS");
 +      lat_ms.has_value() && *lat_ms >= 0.0) {
@@ -15,67 +31,72 @@ diff --git a/third_party/blink/renderer/modules/webaudio/audio_context.cc b/thir
 +  }
    return base_latency_;
  }
-+float AudioContext::sampleRate() const {
-+  if (const int rate = ReadNumeraPositiveInt("numera-audio-sample-rate",
-+                                             "NUMERA_AUDIO_SAMPLE_RATE");
-+      rate >= 8000 && rate <= 192000) {
-+    return static_cast<float>(rate);
-+  }
-+  return BaseAudioContext::sampleRate();
-+}
+ 
 diff --git a/third_party/blink/renderer/core/html/media/html_media_element.cc b/third_party/blink/renderer/core/html/media/html_media_element.cc
 --- a/third_party/blink/renderer/core/html/media/html_media_element.cc
 +++ b/third_party/blink/renderer/core/html/media/html_media_element.cc
-@@ -55,4 +55,5 @@
- #include "third_party/blink/renderer/platform/media/media_player_util.h"
+@@ -116,6 +116,7 @@
+ #include "third_party/blink/renderer/platform/heap/member.h"
+ #include "third_party/blink/renderer/platform/instrumentation/use_counter.h"
+ #include "third_party/blink/renderer/platform/media/remote_playback_client.h"
 +#include "third_party/blink/renderer/platform/numera_identity.h"
+ #include "third_party/blink/renderer/platform/mediastream/media_stream_descriptor.h"
+ #include "third_party/blink/renderer/platform/network/mime/content_type.h"
+ #include "third_party/blink/renderer/platform/network/mime/mime_type_from_url.h"
+@@ -1072,6 +1073,22 @@
  
- namespace blink {
- 
-@@ -1220,2 +1221,18 @@ String HTMLMediaElement::canPlayType(const String& mime_type) const {
-+  const std::string mime = mime_type.LowerASCII().Utf8();
-+  const auto blocked = [&](const char* needle, const char* sw,
-+                           const char* env) {
-+    if (mime.find(needle) == std::string::npos) {
+ V8CanPlayTypeResult HTMLMediaElement::canPlayType(
+     const String& mime_type) const {
++  const std::string mime_lower = mime_type.LowerASCII().Utf8();
++  const auto numera_codec_blocked = [&](const char* needle, const char* sw,
++                                        const char* env) {
++    if (mime_lower.find(needle) == std::string::npos) {
 +      return false;
 +    }
 +    const std::optional<bool> enabled = ReadNumeraBool(sw, env);
 +    return enabled.has_value() && !*enabled;
 +  };
-+  if (blocked("avc1", "numera-codec-h264", "NUMERA_CODEC_H264") ||
-+      blocked("vp9", "numera-codec-vp9", "NUMERA_CODEC_VP9") ||
-+      blocked("av01", "numera-codec-av1", "NUMERA_CODEC_AV1") ||
-+      blocked("mp4a", "numera-codec-aac", "NUMERA_CODEC_AAC") ||
-+      blocked("opus", "numera-codec-opus", "NUMERA_CODEC_OPUS")) {
-+    return g_empty_string;
++  if (numera_codec_blocked("avc1", "numera-codec-h264", "NUMERA_CODEC_H264") ||
++      numera_codec_blocked("vp9", "numera-codec-vp9", "NUMERA_CODEC_VP9") ||
++      numera_codec_blocked("av01", "numera-codec-av1", "NUMERA_CODEC_AV1") ||
++      numera_codec_blocked("mp4a", "numera-codec-aac", "NUMERA_CODEC_AAC") ||
++      numera_codec_blocked("opus", "numera-codec-opus", "NUMERA_CODEC_OPUS")) {
++    return V8CanPlayTypeResult(V8CanPlayTypeResult::Enum::k);
 +  }
-   return CanPlayTypeInternal(mime_type);
- }
+   MIMETypeRegistry::SupportsType support =
+       GetSupportsType(ContentType(mime_type));
+ 
 diff --git a/third_party/blink/renderer/modules/mediasource/media_source.cc b/third_party/blink/renderer/modules/mediasource/media_source.cc
 --- a/third_party/blink/renderer/modules/mediasource/media_source.cc
 +++ b/third_party/blink/renderer/modules/mediasource/media_source.cc
-@@ -40,4 +40,5 @@
- #include "third_party/blink/renderer/platform/bindings/exception_state.h"
+@@ -51,6 +51,7 @@
+ #include "third_party/blink/renderer/platform/instrumentation/use_counter.h"
+ #include "third_party/blink/renderer/platform/network/mime/content_type.h"
+ #include "third_party/blink/renderer/platform/network/mime/mime_type_registry.h"
 +#include "third_party/blink/renderer/platform/numera_identity.h"
- 
- namespace blink {
- 
-@@ -310,2 +311,18 @@ bool MediaSource::isTypeSupported(ExecutionContext* context,
-+  const std::string mime = type.LowerASCII().Utf8();
-+  const auto blocked = [&](const char* needle, const char* sw,
-+                           const char* env) {
-+    if (mime.find(needle) == std::string::npos) {
+ #include "third_party/blink/renderer/platform/wtf/functional.h"
+ #include "third_party/blink/renderer/platform/wtf/text/wtf_string.h"
+ #include "third_party/perfetto/include/perfetto/tracing/track.h"
+@@ -520,6 +521,22 @@
+ // static
+ bool MediaSource::isTypeSupported(ExecutionContext* context,
+                                   const String& type) {
++  const std::string mime_lower = type.LowerASCII().Utf8();
++  const auto numera_codec_blocked = [&](const char* needle, const char* sw,
++                                        const char* env) {
++    if (mime_lower.find(needle) == std::string::npos) {
 +      return false;
 +    }
 +    const std::optional<bool> enabled = ReadNumeraBool(sw, env);
 +    return enabled.has_value() && !*enabled;
 +  };
-+  if (blocked("avc1", "numera-codec-h264", "NUMERA_CODEC_H264") ||
-+      blocked("vp9", "numera-codec-vp9", "NUMERA_CODEC_VP9") ||
-+      blocked("av01", "numera-codec-av1", "NUMERA_CODEC_AV1") ||
-+      blocked("mp4a", "numera-codec-aac", "NUMERA_CODEC_AAC") ||
-+      blocked("opus", "numera-codec-opus", "NUMERA_CODEC_OPUS")) {
++  if (numera_codec_blocked("avc1", "numera-codec-h264", "NUMERA_CODEC_H264") ||
++      numera_codec_blocked("vp9", "numera-codec-vp9", "NUMERA_CODEC_VP9") ||
++      numera_codec_blocked("av01", "numera-codec-av1", "NUMERA_CODEC_AV1") ||
++      numera_codec_blocked("mp4a", "numera-codec-aac", "NUMERA_CODEC_AAC") ||
++      numera_codec_blocked("opus", "numera-codec-opus", "NUMERA_CODEC_OPUS")) {
 +    return false;
 +  }
-   return IsTypeSupportedInternal(type);
- }
+   bool result = IsTypeSupportedInternal(
+       context, type, true /* Require fully specified mime and codecs */);
+   DVLOG(2) << __func__ << "(" << type << ") -> " << base::ToString(result);
