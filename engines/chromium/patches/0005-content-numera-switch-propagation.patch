@@ -100,7 +100,7 @@ diff --git a/third_party/blink/renderer/platform/numera_identity.cc b/third_part
 new file mode 100644
 --- /dev/null
 +++ b/third_party/blink/renderer/platform/numera_identity.cc
-@@ -0,0 +1,161 @@
+@@ -0,0 +1,163 @@
 +// Copyright 2026 The Numera Authors. All rights reserved.
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -154,17 +154,19 @@ new file mode 100644
 +  if (switch_name && *switch_name &&
 +      base::CommandLine::InitializedForCurrentProcess()) {
 +    // Cache command-line switch lookups per process without exit-time dtors.
-+    static base::NoDestructor<std::mutex> kSwitchCacheMutex;
-+    static base::NoDestructor<std::unordered_map<std::string, std::string>>
-+        kSwitchCache;
-+    std::lock_guard<std::mutex> lock(*kSwitchCacheMutex);
-+    auto it = kSwitchCache->find(switch_name);
-+    if (it != kSwitchCache->end()) {
++    struct SwitchCache {
++      std::mutex mutex;
++      std::unordered_map<std::string, std::string> entries;
++    };
++    static base::NoDestructor<SwitchCache> kSwitchCache;
++    std::lock_guard<std::mutex> lock(kSwitchCache->mutex);
++    auto it = kSwitchCache->entries.find(switch_name);
++    if (it != kSwitchCache->entries.end()) {
 +      value = it->second;
 +    } else {
 +      value = base::CommandLine::ForCurrentProcess()->GetSwitchValueASCII(
 +          switch_name);
-+      kSwitchCache->emplace(switch_name, value);
++      kSwitchCache->entries.emplace(switch_name, value);
 +    }
 +  }
 +  if (value.empty() && env_name && *env_name) {

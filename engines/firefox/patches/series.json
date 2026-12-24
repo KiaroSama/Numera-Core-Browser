@@ -77,7 +77,7 @@
     {
       "id": "gecko-canvas-blob-webgl-params",
       "path": "engines/firefox/patches/0010-gecko-canvas-blob-webgl-params.patch",
-      "sha256": "c67c601c015afdd5d6fc0363570617c81faa6dbe0c5e2f920450f31fdbaf7cee",
+      "sha256": "5312950551f528aa34d1f497b90085e3a4954190e0bfe8880ef7baa74aaf4265",
       "upstream_version": "161.0",
       "license": "MPL-2.0",
       "rationale": "Applies optional profile-scoped WebGL2 MAX_VIEWPORT_DIMS, MAX_TEXTURE_MAX_ANISOTROPY_EXT, and extensions allowlist filtering in ClientWebGLContext, deterministic sub-pixel clientRects nudging in Element, and storage.quotaMib override in StorageManager."
