@@ -55,7 +55,7 @@
       "regression_fixture": "tests/fixtures/identity/desktop-windows-coherent.json",
       "rebase_condition": "Rebase on every Chromium milestone update when RenderProcessHostImpl switch lists or platform BUILD.gn change.",
       "path": "engines/chromium/patches/0005-content-numera-switch-propagation.patch",
-      "sha256": "f391cbf75a95fd441f329afe73bcad6e9f108973441797b867704dd65a8d5e04"
+      "sha256": "1167d4419df68dad52c896475b824513b8700c45bfe12370ae96d80143a72230"
     },
     {
       "id": "blink-timezone-locale-override",
