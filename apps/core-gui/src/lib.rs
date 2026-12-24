@@ -403,14 +403,25 @@ mod tests {
         let _ = app.theme();
         let _ = app.subscription();
         let _ = app.apply_message(LauncherMessage::SetChromeThemeMode(ChromeThemeMode::Dark));
+        for view in UiView::ALL {
+            let _ = app.apply_message(LauncherMessage::SelectView(view));
+            let _ = app.view();
+        }
+        let _ = app.apply_message(LauncherMessage::SelectView(UiView::Runtime));
         let _ = app.apply_message(LauncherMessage::SetChromeThemeMode(ChromeThemeMode::Light));
         assert!(app.active_sweep().is_some());
         assert!(app.previous_palette().is_some());
+        let _ = app.view();
+        let _ = app.subscription();
         let done_at =
             std::time::Instant::now() + SWEEP_DURATION + std::time::Duration::from_millis(5);
         let _ = app.apply_message(LauncherMessage::ThemeSweepTick(done_at));
         assert!(app.active_sweep().is_none());
         assert!(app.previous_palette().is_none());
+        for os in OsFamilyFilter::ALL {
+            let _ = app.apply_message(LauncherMessage::SelectOsFamily(os));
+            let _ = app.view();
+        }
         let _ = app.apply_message(LauncherMessage::SelectOsFamily(OsFamilyFilter::Macos));
         assert_eq!(app.device_sim().preset_id, "desktop-macos-1440p");
         let _ = app.apply_message(LauncherMessage::SelectOsFamily(OsFamilyFilter::Ios));
@@ -421,7 +432,10 @@ mod tests {
             "android-pixel-9".into(),
         ));
         assert!(app.device_sim().portrait);
-        let _ = app.view();
+        for view in UiView::ALL {
+            let _ = app.apply_message(LauncherMessage::SelectView(view));
+            let _ = app.view();
+        }
         Ok(())
     }
 }

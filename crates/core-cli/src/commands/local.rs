@@ -353,4 +353,49 @@ mod tests {
         }
         Ok(())
     }
+
+    #[test]
+    fn device_list_and_inspect_cover_all_os_families_and_errors()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let all = run_device_list(None).map_err(|f| f.message)?;
+        assert_eq!(all["count"], 8);
+        for os in ["windows", "linux", "macos", "android", "ios"] {
+            let filtered = run_device_list(Some(os)).map_err(|f| f.message)?;
+            assert!(filtered["count"].as_u64().is_some_and(|n| n >= 1));
+        }
+
+        assert!(run_device_inspect("desktop-macos-1440p", "chromium", None, "strict").is_ok());
+        assert!(
+            run_device_inspect(
+                "desktop-windows-1080p",
+                "firefox",
+                Some("landscape"),
+                "testing_only"
+            )
+            .is_ok()
+        );
+        assert!(
+            run_device_inspect(
+                "iphone-16-pro-sim",
+                "chromium",
+                Some("portrait"),
+                "testing_only"
+            )
+            .is_ok()
+        );
+        assert!(run_device_inspect("iphone-16-pro-sim", "chromium", None, "strict").is_err());
+        assert!(run_device_inspect("bad preset", "chromium", None, "strict").is_err());
+        assert!(run_device_inspect("desktop-windows-1080p", "safari", None, "strict").is_err());
+        assert!(
+            run_device_inspect(
+                "desktop-windows-1080p",
+                "chromium",
+                Some("diagonal"),
+                "strict"
+            )
+            .is_err()
+        );
+        assert!(run_device_inspect("desktop-windows-1080p", "chromium", None, "relaxed").is_err());
+        Ok(())
+    }
 }

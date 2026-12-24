@@ -398,4 +398,29 @@ mod tests {
         assert!(sweep.is_complete(start + SWEEP_DURATION));
         assert_eq!(sweep.cut_fraction(start + SWEEP_DURATION), 1.0);
     }
+
+    #[test]
+    fn overlay_widget_metadata_debug_and_tree_diff() {
+        let start = Instant::now();
+        let sweep = ThemeSweepState::start(false, start);
+        let old_el: Element<'_, ()> = iced::widget::text("old").into();
+        let new_el: Element<'_, ()> = iced::widget::text("new").into();
+        let overlay =
+            ThemeSweepOverlay::new(old_el, new_el, sweep, start + Duration::from_millis(120));
+        let dbg = format!("{overlay:?}");
+        assert!(dbg.contains("ThemeSweepOverlay"));
+        assert_eq!(
+            Widget::<(), Theme, iced::Renderer>::size(&overlay),
+            Size::new(Length::Fill, Length::Fill)
+        );
+        let mut tree = Tree::new(Element::from(overlay));
+        assert_eq!(tree.children.len(), 2);
+        let old_el2: Element<'_, ()> = iced::widget::text("old2").into();
+        let new_el2: Element<'_, ()> = iced::widget::text("new2").into();
+        let overlay2 =
+            ThemeSweepOverlay::new(old_el2, new_el2, sweep, start + Duration::from_millis(340));
+        Widget::<(), Theme, iced::Renderer>::diff(&overlay2, &mut tree);
+        assert_eq!(tree.children.len(), 2);
+        let _as_el: Element<'_, ()> = overlay2.into();
+    }
 }

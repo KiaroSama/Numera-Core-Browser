@@ -235,6 +235,15 @@ mod tests {
                 .default_preset_id(DeviceMode::Desktop, HostPlatform::LinuxX8664)
                 .is_err()
         );
+        for os in ["windows", "linux", "macos", "android", "ios"] {
+            assert!(
+                !catalog.presets_by_os_family(os).is_empty(),
+                "expected presets for {os}"
+            );
+            assert!(catalog.default_for_os(os).is_some());
+        }
+        assert!(catalog.presets_by_os_family("unknown").is_empty());
+        assert!(catalog.default_for_os("unknown").is_none());
         Ok(())
     }
 }

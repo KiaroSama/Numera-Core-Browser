@@ -29,7 +29,7 @@
     {
       "id": "gecko-numera-static-prefs",
       "path": "engines/firefox/patches/0004-gecko-numera-static-prefs.patch",
-      "sha256": "1141cdeb110d68b19a15c450c3869726e787fe2a77d0dbc49ed85fabc794c841",
+      "sha256": "bb08909e296d81a43b28f1c74123b4c760d9b843b3ff78053df16196fa0657e3",
       "upstream_version": "161.0",
       "license": "MPL-2.0",
       "rationale": "Registers the worker-safe mirrored numera StaticPrefs group (RelaxedAtomicInt32 and DataMutexString preferences, including extended v0.5.0 4-browser parity prefs) in libpref moz.build and StaticPrefList.yaml."
