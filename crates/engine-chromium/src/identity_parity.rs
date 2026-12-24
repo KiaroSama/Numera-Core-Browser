@@ -283,6 +283,58 @@ pub(crate) fn validate_and_emit_parity(
             out.put("numera-screen-dpr", "NUMERA_SCREEN_DPR", dpr);
         }
     }
+    if let Some(ip_str) = &identity.webrtc_public_ip {
+        check_text("webrtc_public_ip", ip_str)?;
+        let ip = ip_str
+            .parse::<std::net::IpAddr>()
+            .map_err(|_| invalid("Chromium webrtc_public_ip is invalid.".into()))?;
+        if ip.is_unspecified() || ip.is_multicast() {
+            return Err(invalid(
+                "Chromium webrtc_public_ip cannot be unspecified or multicast.".into(),
+            ));
+        }
+        out.put("numera-webrtc-public-ip", "NUMERA_WEBRTC_PUBLIC_IP", ip_str);
+    }
+    if let Some(seed) = &identity.client_rects_seed {
+        check_text("client_rects_seed", seed)?;
+        if seed.is_empty() || seed.len() > 128 || !seed.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return Err(invalid("Chromium client_rects_seed is invalid.".into()));
+        }
+        out.put("numera-client-rects-seed", "NUMERA_CLIENT_RECTS_SEED", seed);
+    }
+    if let Some(font) = &identity.system_ui_font {
+        check_text("system_ui_font", font)?;
+        if font.trim().is_empty() || font.chars().count() > 128 || font.contains([',', ';']) {
+            return Err(invalid("Chromium system_ui_font is invalid.".into()));
+        }
+        out.put("numera-system-ui-font", "NUMERA_SYSTEM_UI_FONT", font);
+    }
+    if let Some(uvpaa) = identity.webauthn_uvpaa {
+        out.put(
+            "numera-webauthn-uvpaa",
+            "NUMERA_WEBAUTHN_UVPAA",
+            u8::from(uvpaa),
+        );
+    }
+    if let Some(bt) = identity.bluetooth_available {
+        out.put(
+            "numera-bluetooth-available",
+            "NUMERA_BLUETOOTH_AVAILABLE",
+            u8::from(bt),
+        );
+    }
+    if let Some(quota) = identity.storage_quota_mib {
+        if !(16..=1_048_576).contains(&quota) {
+            return Err(invalid(
+                "Chromium storage_quota_mib is out of range.".into(),
+            ));
+        }
+        out.put(
+            "numera-storage-quota-mib",
+            "NUMERA_STORAGE_QUOTA_MIB",
+            quota,
+        );
+    }
     Ok(())
 }
 
@@ -394,6 +446,12 @@ mod tests {
                 angle: Some(0),
                 device_pixel_ratio: Some(2.0),
             }),
+            webrtc_public_ip: Some("198.51.100.42".into()),
+            client_rects_seed: Some("a".repeat(64)),
+            system_ui_font: Some("Segoe UI".into()),
+            webauthn_uvpaa: Some(true),
+            bluetooth_available: Some(false),
+            storage_quota_mib: Some(2048),
         }
     }
 
@@ -412,18 +470,60 @@ mod tests {
             "--numera-media-color-scheme=dark",
             "--numera-screen-orientation-type=landscape-primary",
             "--numera-screen-dpr=2",
+            "--numera-webrtc-public-ip=198.51.100.42",
+            "--numera-system-ui-font=Segoe UI",
+            "--numera-webauthn-uvpaa=1",
+            "--numera-bluetooth-available=0",
+            "--numera-storage-quota-mib=2048",
         ] {
             assert!(
                 policy.cli_args.iter().any(|a| a == expected),
                 "missing {expected}"
             );
         }
+        assert!(
+            policy
+                .cli_args
+                .iter()
+                .any(|a| a.starts_with("--numera-client-rects-seed="))
+        );
+        assert_eq!(
+            policy
+                .env
+                .get("NUMERA_WEBRTC_PUBLIC_IP")
+                .map(String::as_str),
+            Some("198.51.100.42")
+        );
         let mut bad = sample_identity();
         if let Some(h) = bad.http_client_hints.as_mut() {
             h.accept_language = Some("en-US\r\nX-Injected: 1".into());
         }
         assert_eq!(
             build_chromium_identity_policy(&bad).err().map(|e| e.code),
+            Some(ErrorCode::InvalidConfiguration)
+        );
+        let mut bad_ip = sample_identity();
+        bad_ip.webrtc_public_ip = Some("0.0.0.0".into());
+        assert_eq!(
+            build_chromium_identity_policy(&bad_ip)
+                .err()
+                .map(|e| e.code),
+            Some(ErrorCode::InvalidConfiguration)
+        );
+        let mut bad_font = sample_identity();
+        bad_font.system_ui_font = Some("Segoe UI;Arial".into());
+        assert_eq!(
+            build_chromium_identity_policy(&bad_font)
+                .err()
+                .map(|e| e.code),
+            Some(ErrorCode::InvalidConfiguration)
+        );
+        let mut bad_quota = sample_identity();
+        bad_quota.storage_quota_mib = Some(8);
+        assert_eq!(
+            build_chromium_identity_policy(&bad_quota)
+                .err()
+                .map(|e| e.code),
             Some(ErrorCode::InvalidConfiguration)
         );
         Ok(())

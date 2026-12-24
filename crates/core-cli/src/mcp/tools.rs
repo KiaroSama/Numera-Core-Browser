@@ -295,7 +295,7 @@ pub fn tool_definitions() -> Vec<ToolDefinition> {
         },
         ToolDefinition {
             name: "launch_plan",
-            description: "Compute a verified launch plan for a LaunchSnapshot including v0.5.0 identity parity fields (http_client_hints, webgl_params, audio_profile, media_codecs, battery, network_info, match_media, screen_orientation).",
+            description: "Compute a verified launch plan for a LaunchSnapshot including v0.5.0 identity parity fields (http_client_hints, webgl_params, audio_profile, media_codecs, battery, network_info, match_media, screen_orientation, webrtc_public_ip, client_rects_noise, system_ui_font, webauthn_uvpaa, bluetooth_available, storage_quota_mib).",
             input_schema: open_object_schema(
                 "NCB-2 LaunchSnapshot object.",
                 &[

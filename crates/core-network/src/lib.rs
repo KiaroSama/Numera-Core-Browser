@@ -18,7 +18,7 @@ pub use policy::{
 };
 pub use relay::{
     PreparedNetwork, RouteEvidence, RouteTest, SessionRelay, TransportClassification,
-    classify_transport, prepare_network, verify_route,
+    classify_transport, prepare_network, sanitize_proxy_request_headers, verify_route,
 };
 pub use tls::{ProxyTlsConfig, build_proxy_tls_config};
 pub use udp_relay::{

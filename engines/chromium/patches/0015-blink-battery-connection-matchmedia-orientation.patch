@@ -148,3 +148,21 @@ diff --git a/third_party/blink/renderer/modules/screen_orientation/screen_orient
 +  }
 +  return fallback;
 +}
+diff --git a/third_party/blink/renderer/modules/peerconnection/peer_connection_dependency_factory.cc b/third_party/blink/renderer/modules/peerconnection/peer_connection_dependency_factory.cc
+--- a/third_party/blink/renderer/modules/peerconnection/peer_connection_dependency_factory.cc
++++ b/third_party/blink/renderer/modules/peerconnection/peer_connection_dependency_factory.cc
+@@ -18,3 +18,4 @@
+ #include "third_party/blink/renderer/core/frame/local_dom_window.h"
++#include "third_party/blink/renderer/platform/numera_identity.h"
+ 
+ namespace blink {
+@@ -100,0 +101,9 @@ std::string NumeraWebRtcPublicIpOverride() {
++  return ReadNumeraSetting("numera-webrtc-public-ip", "NUMERA_WEBRTC_PUBLIC_IP");
++}
++std::optional<bool> NumeraWebAuthnUvpaaOverride() {
++  return ReadNumeraBool("numera-webauthn-uvpaa", "NUMERA_WEBAUTHN_UVPAA");
++}
++std::optional<bool> NumeraBluetoothAvailableOverride() {
++  return ReadNumeraBool("numera-bluetooth-available",
++                        "NUMERA_BLUETOOTH_AVAILABLE");
++}

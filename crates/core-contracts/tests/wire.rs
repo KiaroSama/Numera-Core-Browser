@@ -154,7 +154,13 @@ fn identity_parity_fields_round_trip() -> Result<(), Box<dyn std::error::Error>>
         "battery": {"charging": true, "charging_time_secs": 0.0, "discharging_time_secs": 3600.0, "level": 0.85},
         "network_info": {"effective_type": "4g", "downlink_mbps": 10.0, "rtt_ms": 50, "save_data": false},
         "match_media": {"color_scheme": "dark", "pointer": "fine", "hover": "hover", "color_gamut": "srgb", "dynamic_range": "standard", "reduced_motion": "no-preference"},
-        "screen_orientation": {"orientation_type": "landscape-primary", "angle": 0, "device_pixel_ratio": 2.0}
+        "screen_orientation": {"orientation_type": "landscape-primary", "angle": 0, "device_pixel_ratio": 2.0},
+        "webrtc_public_ip": "198.51.100.42",
+        "client_rects_noise": true,
+        "system_ui_font": "Segoe UI",
+        "webauthn_uvpaa": true,
+        "bluetooth_available": false,
+        "storage_quota_mib": 2048
     });
     let frame = launch_frame(extra.clone())?;
     let request = decode_request(&serde_json::to_vec(&frame)?).map_err(|error| error.error)?;
@@ -171,6 +177,12 @@ fn identity_parity_fields_round_trip() -> Result<(), Box<dyn std::error::Error>>
         "network_info",
         "match_media",
         "screen_orientation",
+        "webrtc_public_ip",
+        "client_rects_noise",
+        "system_ui_font",
+        "webauthn_uvpaa",
+        "bluetooth_available",
+        "storage_quota_mib",
     ] {
         assert_eq!(encoded["payload"]["identity"][key], extra[key], "{key}");
     }
@@ -213,6 +225,17 @@ fn identity_parity_fields_reject_invalid_values() -> Result<(), Box<dyn std::err
         serde_json::json!({"screen_orientation": {"orientation_type": "tilted"}}),
         serde_json::json!({"screen_orientation": {"angle": 45}}),
         serde_json::json!({"screen_orientation": {"device_pixel_ratio": 6.0}}),
+        serde_json::json!({"webrtc_public_ip": "0.0.0.0"}),
+        serde_json::json!({"webrtc_public_ip": "::"}),
+        serde_json::json!({"webrtc_public_ip": "224.0.0.1"}),
+        serde_json::json!({"webrtc_public_ip": "not-an-ip"}),
+        serde_json::json!({"webrtc_public_ip": "198.51.100.1\n"}),
+        serde_json::json!({"system_ui_font": "Segoe UI;Arial"}),
+        serde_json::json!({"system_ui_font": "Segoe UI,Tahoma"}),
+        serde_json::json!({"system_ui_font": "Segoe\rUI"}),
+        serde_json::json!({"system_ui_font": "   "}),
+        serde_json::json!({"storage_quota_mib": 15}),
+        serde_json::json!({"storage_quota_mib": 1048577}),
     ];
     for extra in cases {
         let frame = launch_frame(extra)?;

@@ -12,7 +12,7 @@ diff --git a/modules/libpref/moz.build b/modules/libpref/moz.build
 diff --git a/modules/libpref/init/StaticPrefList.yaml b/modules/libpref/init/StaticPrefList.yaml
 --- a/modules/libpref/init/StaticPrefList.yaml
 +++ b/modules/libpref/init/StaticPrefList.yaml
-@@ -17874,6 +17874,295 @@
+@@ -17874,6 +17874,325 @@
    mirror: always
  
  #---------------------------------------------------------------------------
@@ -59,7 +59,17 @@ diff --git a/modules/libpref/init/StaticPrefList.yaml b/modules/libpref/init/Sta
 +  value: ""
 +  mirror: always
 +
++- name: numera.identity.bluetooth.available
++  type: RelaxedAtomicInt32
++  value: -1
++  mirror: always
++
 +- name: numera.identity.canvas.seed
++  type: DataMutexString
++  value: ""
++  mirror: always
++
++- name: numera.identity.clientRects.seed
 +  type: DataMutexString
 +  value: ""
 +  mirror: always
@@ -87,6 +97,11 @@ diff --git a/modules/libpref/init/StaticPrefList.yaml b/modules/libpref/init/Sta
 +- name: numera.identity.codec.vp9
 +  type: RelaxedAtomicInt32
 +  value: -1
++  mirror: always
++
++- name: numera.identity.font.systemUi
++  type: DataMutexString
++  value: ""
 +  mirror: always
 +
 +- name: numera.identity.hardwareConcurrency
@@ -239,9 +254,19 @@ diff --git a/modules/libpref/init/StaticPrefList.yaml b/modules/libpref/init/Sta
 +  value: ""
 +  mirror: always
 +
++- name: numera.identity.storage.quotaMib
++  type: RelaxedAtomicInt32
++  value: 0
++  mirror: always
++
 +- name: numera.identity.timezone
 +  type: DataMutexString
 +  value: ""
++  mirror: always
++
++- name: numera.identity.webauthn.uvpaa
++  type: RelaxedAtomicInt32
++  value: -1
 +  mirror: always
 +
 +- name: numera.identity.webgl.extensionsAllowlist
@@ -280,6 +305,11 @@ diff --git a/modules/libpref/init/StaticPrefList.yaml b/modules/libpref/init/Sta
 +  mirror: always
 +
 +- name: numera.identity.webgl.vendor
++  type: DataMutexString
++  value: ""
++  mirror: always
++
++- name: numera.identity.webrtc.publicIp
 +  type: DataMutexString
 +  value: ""
 +  mirror: always

@@ -240,4 +240,59 @@ pub struct EffectiveIdentity {
     pub match_media: Option<MatchMediaRequest>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub screen_orientation: Option<ScreenOrientationRequest>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub webrtc_public_ip: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub client_rects_seed: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub system_ui_font: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub webauthn_uvpaa: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bluetooth_available: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub storage_quota_mib: Option<u32>,
+}
+
+/// Returns a cohesive OS font allowlist including dialog/form-control and Persian/Arabic coverage.
+#[must_use]
+pub fn cohesive_os_fonts(os: &str) -> &'static [&'static str] {
+    match os.trim().to_ascii_lowercase().as_str() {
+        "windows" => &[
+            "Segoe UI",
+            "Tahoma",
+            "Microsoft Sans Serif",
+            "Arial",
+            "Calibri",
+            "Consolas",
+            "Times New Roman",
+            "Courier New",
+            "Segoe UI Symbol",
+            "Vazirmatn",
+            "Noto Sans Arabic",
+        ],
+        "macos" | "darwin" => &[
+            "San Francisco",
+            "SF Pro Text",
+            "Helvetica Neue",
+            "Helvetica",
+            "Arial",
+            "Menlo",
+            "Times New Roman",
+            "Geeza Pro",
+            "Vazirmatn",
+            "Noto Sans Arabic",
+        ],
+        _ => &[
+            "DejaVu Sans",
+            "Liberation Sans",
+            "Noto Sans",
+            "Noto Sans Mono",
+            "Ubuntu",
+            "Cantarell",
+            "DejaVu Serif",
+            "Noto Sans Arabic",
+            "Vazirmatn",
+        ],
+    }
 }

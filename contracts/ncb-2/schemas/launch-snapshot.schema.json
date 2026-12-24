@@ -226,7 +226,19 @@
             }
           ]
         },
+        "bluetooth_available": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
         "canvas_noise": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "client_rects_noise": {
           "type": [
             "boolean",
             "null"
@@ -426,8 +438,22 @@
             "null"
           ]
         },
+        "storage_quota_mib": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
         "strict": {
           "type": "boolean"
+        },
+        "system_ui_font": {
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "timezone": {
           "type": [
@@ -459,6 +485,12 @@
             {
               "type": "null"
             }
+          ]
+        },
+        "webauthn_uvpaa": {
+          "type": [
+            "boolean",
+            "null"
           ]
         },
         "webgl_max_texture_size": {
@@ -499,6 +531,12 @@
             {
               "type": "null"
             }
+          ]
+        },
+        "webrtc_public_ip": {
+          "type": [
+            "string",
+            "null"
           ]
         },
         "window_outer": {

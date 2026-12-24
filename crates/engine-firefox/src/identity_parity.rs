@@ -216,6 +216,52 @@ pub(crate) fn validate_and_emit_parity(
             set("layout.css.devPixelsPerPx", Str(format!("{dpr:.2}")));
         }
     }
+    if let Some(ip_str) = &identity.webrtc_public_ip {
+        if contains_line_break_or_control(ip_str) {
+            return Err(invalid("Firefox webrtc_public_ip is invalid."));
+        }
+        let ip = ip_str
+            .parse::<std::net::IpAddr>()
+            .map_err(|_| invalid("Firefox webrtc_public_ip is invalid."))?;
+        if ip.is_unspecified() || ip.is_multicast() {
+            return Err(invalid(
+                "Firefox webrtc_public_ip cannot be unspecified or multicast.",
+            ));
+        }
+        set("numera.identity.webrtc.publicIp", Str(ip_str.clone()));
+    }
+    if let Some(seed) = &identity.client_rects_seed {
+        if seed.is_empty()
+            || seed.len() > 128
+            || contains_line_break_or_control(seed)
+            || !seed.bytes().all(|b| b.is_ascii_hexdigit())
+        {
+            return Err(invalid("Firefox client_rects_seed is invalid."));
+        }
+        set("numera.identity.clientRects.seed", Str(seed.clone()));
+    }
+    if let Some(font) = &identity.system_ui_font {
+        if font.trim().is_empty()
+            || font.chars().count() > 128
+            || contains_line_break_or_control(font)
+            || font.contains([',', ';'])
+        {
+            return Err(invalid("Firefox system_ui_font is invalid."));
+        }
+        set("numera.identity.font.systemUi", Str(font.clone()));
+    }
+    if let Some(uvpaa) = identity.webauthn_uvpaa {
+        set("numera.identity.webauthn.uvpaa", Int(i64::from(uvpaa)));
+    }
+    if let Some(bt) = identity.bluetooth_available {
+        set("numera.identity.bluetooth.available", Int(i64::from(bt)));
+    }
+    if let Some(quota) = identity.storage_quota_mib {
+        if !(16..=1_048_576).contains(&quota) {
+            return Err(invalid("Firefox storage_quota_mib is out of range."));
+        }
+        set("numera.identity.storage.quotaMib", Int(i64::from(quota)));
+    }
     Ok(())
 }
 
@@ -327,6 +373,12 @@ mod tests {
                 angle: Some(0),
                 device_pixel_ratio: Some(2.0),
             }),
+            webrtc_public_ip: Some("2001:db8::1".into()),
+            client_rects_seed: Some("b".repeat(64)),
+            system_ui_font: Some("DejaVu Sans".into()),
+            webauthn_uvpaa: Some(false),
+            bluetooth_available: Some(true),
+            storage_quota_mib: Some(4096),
         }
     }
 
@@ -351,6 +403,12 @@ mod tests {
             ),
             ("numera.identity.screen.dpr", Str("2.00".into())),
             ("layout.css.devPixelsPerPx", Str("2.00".into())),
+            ("numera.identity.webrtc.publicIp", Str("2001:db8::1".into())),
+            ("numera.identity.clientRects.seed", Str("b".repeat(64))),
+            ("numera.identity.font.systemUi", Str("DejaVu Sans".into())),
+            ("numera.identity.webauthn.uvpaa", Int(0)),
+            ("numera.identity.bluetooth.available", Int(1)),
+            ("numera.identity.storage.quotaMib", Int(4096)),
         ] {
             assert_eq!(prefs.get(key), Some(&value), "{key}");
         }
@@ -360,6 +418,28 @@ mod tests {
         }
         assert_eq!(
             build_firefox_identity_prefs(&bad).err().map(|e| e.code),
+            Some(ErrorCode::InvalidConfiguration)
+        );
+        let mut bad_ip = sample_identity();
+        bad_ip.webrtc_public_ip = Some("::".into());
+        assert_eq!(
+            build_firefox_identity_prefs(&bad_ip).err().map(|e| e.code),
+            Some(ErrorCode::InvalidConfiguration)
+        );
+        let mut bad_font = sample_identity();
+        bad_font.system_ui_font = Some("DejaVu Sans,Arial".into());
+        assert_eq!(
+            build_firefox_identity_prefs(&bad_font)
+                .err()
+                .map(|e| e.code),
+            Some(ErrorCode::InvalidConfiguration)
+        );
+        let mut bad_quota = sample_identity();
+        bad_quota.storage_quota_mib = Some(2_000_000);
+        assert_eq!(
+            build_firefox_identity_prefs(&bad_quota)
+                .err()
+                .map(|e| e.code),
             Some(ErrorCode::InvalidConfiguration)
         );
         Ok(())

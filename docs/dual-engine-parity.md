@@ -4,7 +4,7 @@ Last updated: 2026-12-24 UTC
 
 Numera Core Browser keeps all profile identity derivation, validation, and policy mapping in pure Rust (`core-contracts`, `core-identity`, `core-daemon`, `core-engine-host`, `engine-chromium`, `engine-firefox`) and forwards validated profile settings into thin clean-room C++ hooks in both Chromium (`158.0.8127.88` Linux / `159.0.8154.34` Windows) and Firefox (`161.0` Linux and Windows).
 
-- **v0.5.0 clean-room Camoufox parity & SOCKS5 UDP relay:** `crates/core-contracts/src/identity_parity.rs`, `crates/core-identity/src/resolve/`, `crates/engine-chromium/src/identity_parity.rs`, and `crates/engine-firefox/src/identity_parity.rs` add eight validated, additive parity surfaces (`http_client_hints`, `webgl_params`, `audio_profile`, `media_codecs`, `battery`, `network_info`, `match_media`, `screen_orientation`) with strict CR/LF header-injection rejection and deterministic resolution. `crates/core-network/src/udp_relay.rs` adds RFC 1928 SOCKS5 `UDP ASSOCIATE` loopback relay with fragment rejection and fail-closed auth handling.
+- **v0.5.0 clean-room 4-browser parity & SOCKS5 UDP relay:** `crates/core-contracts/src/identity_parity.rs`, `crates/core-identity/src/resolve/`, `crates/engine-chromium/src/identity_parity.rs`, and `crates/engine-firefox/src/identity_parity.rs` add 14 validated, additive parity surfaces (`http_client_hints`, `webgl_params`, `audio_profile`, `media_codecs`, `battery`, `network_info`, `match_media`, `screen_orientation`, `webrtc_public_ip`, `client_rects_noise`, `system_ui_font`, `webauthn_uvpaa`, `bluetooth_available`, `storage_quota_mib`) with strict IP/header/delimiter validation, deterministic `client_rects_seed` derivation, process-local switch caching in Blink (`0005`), and cohesive per-OS font lists (`cohesive_os_fonts`). `crates/core-network/src/udp_relay.rs` adds RFC 1928 SOCKS5 `UDP ASSOCIATE` loopback relay with fragment rejection and fail-closed auth handling.
 - **v0.4.0 clean-room control-plane coherence:** `crates/core-identity/src/resolve/` enforces fail-closed IANA timezone validation (`validate_timezone`), trims and deduplicates `font_allowlist` while preserving CSS generic families (`normalize_font_allowlist`), checks software-renderer WebGL mismatches (`is_software_renderer_name` / `webgl_coherence_warnings`), and flags desktop `touch == true` pointer/hover mismatches (`desktop_touch_pointer_warnings`).
 
 - **Patch series inventory:** Chromium has 15 patches (`0001`-`0015`) in `engines/chromium/patches/series.json`; Firefox has 12 patches (`0001`-`0012`) in `engines/firefox/patches/series.json`. Prior Waves 1-3 (`0001`-`0011` Chromium, `0001`-`0008` Firefox) were verified `--fuzz=0`; `0012`-`0015` Chromium and `0009`-`0012` Firefox are verified against live upstream source trees via CI.
@@ -38,6 +38,27 @@ Numera Core Browser keeps all profile identity derivation, validation, and polic
 | Wave 4 | Audio profile & media codecs | `audio_profile`, `media_codecs` | `0014`: `AudioContext` `sampleRate`/`baseLatency`, `canPlayType`/`MediaSource` codecs | `0011`: `AudioContext` & `canPlayType` codec policy |
 | Wave 4 | Battery, NetworkInfo, `matchMedia`, Orientation | `battery`, `network_info`, `match_media`, `screen_orientation` | `0015`: `getBattery`, `navigator.connection`, `matchMedia`, `screen.orientation`/`devicePixelRatio` | `0012`: `BatteryManager`, `NetworkInformation`, `MediaQueryList`, `ScreenOrientation` |
 | Wave 4 | SOCKS5 `UDP ASSOCIATE` relay | `core-network/src/udp_relay.rs` | Loopback RFC 1928 relay (fragment rejection, fail-closed auth) | Loopback RFC 1928 relay (fragment rejection, fail-closed auth) |
+| Wave 4b | WebRTC public IP override | `webrtc_public_ip` (validated `IpAddr`, rejects unspecified/multicast) | `0005` + `0015`: `--numera-webrtc-public-ip` | `0004` + `0012`: `numera.identity.webrtc.publicIp` |
+| Wave 4b | ClientRects deterministic seed | `client_rects_noise` -> SHA-256 `client_rects_seed` | `0005` + `0012`: `--numera-client-rects-seed` | `0004` + `0010`: `numera.identity.clientRects.seed` |
+| Wave 4b | System UI font & cohesive OS fonts | `system_ui_font` + `cohesive_os_fonts()` | `0005` + `0012`: `--numera-system-ui-font` | `0004` + `0010`: `numera.identity.font.systemUi` |
+| Wave 4b | WebAuthn UVPAA toggle | `webauthn_uvpaa` | `0005` + `0015`: `--numera-webauthn-uvpaa` | `0004` + `0012`: `numera.identity.webauthn.uvpaa` |
+| Wave 4b | Bluetooth availability toggle | `bluetooth_available` | `0005` + `0015`: `--numera-bluetooth-available` | `0004` + `0012`: `numera.identity.bluetooth.available` |
+| Wave 4b | Storage quota cap (MiB) | `storage_quota_mib` (`16..=1_048_576`) | `0005` + `0012`: `--numera-storage-quota-mib` | `0004` + `0010`: `numera.identity.storage.quotaMib` |
+
+## 4-Browser Legitimate Parity Matrix (v0.5.0)
+
+| Reference Browser | Implemented Legitimate Surface | Numera Field / Helper | Engines |
+| --- | --- | --- | --- |
+| Camoufox / Camoucat | WebRTC public IP spoof (`webrtc-ip-spoofing`) | `webrtc_public_ip` | Chromium `0005`/`0015`, Firefox `0004`/`0012` |
+| Camoufox / Camoucat | ClientRects noise (`anti-font-fingerprinting`) | `client_rects_noise` -> `client_rects_seed` | Chromium `0005`/`0012`, Firefox `0004`/`0010` |
+| Camoufox / Camoucat | System UI font (`system-ui-font-spoofing`) + cohesive OS fonts | `system_ui_font`, `cohesive_os_fonts()` | Chromium `0005`/`0012`, Firefox `0004`/`0010` |
+| Camoufox / Camoucat | WebAuthn client capabilities (`webauthn-client-capabilities`) | `webauthn_uvpaa` | Chromium `0005`/`0015`, Firefox `0004`/`0012` |
+| Camoufox / Camoucat | Switch-value lookup caching (#1295/#984) | Process-local cache in `numera_identity.cc` | Chromium `0005` |
+| Camoufox / Camoucat | HTTP client hints, WebGL2 params, audio profile, media codecs, battery, netinfo, `matchMedia`, orientation | Wave 4 parity fields (8 surfaces) | Chromium `0012`-`0015`, Firefox `0009`-`0012` |
+| CloakBrowser | WebRTC IP flag (`--fingerprint-webrtc-ip`) | `webrtc_public_ip` | Chromium `0005`/`0015`, Firefox `0004`/`0012` |
+| CloakBrowser | Bluetooth availability (`--fingerprint-bluetooth`) | `bluetooth_available` | Chromium `0005`/`0015`, Firefox `0004`/`0012` |
+| Ungoogled-Chromium | Incognito/profile storage quota (`incognito-storage-quota`) | `storage_quota_mib` (`16..=1_048_576`) | Chromium `0005`/`0012`, Firefox `0004`/`0010` |
+| GoLogin / Orbita | Cohesive OS profile fonts (incl. Windows dialogs + Arabic/Persian), deterministic Canvas/Audio/WebGL, SOCKS5 UDP relay | `cohesive_os_fonts()`, Waves 1-4 + `udp_relay.rs` | Chromium & Firefox |
 
 ## Known Technical Limits (Pending Live Compiled Binary Builds)
 
@@ -45,9 +66,10 @@ Numera Core Browser keeps all profile identity derivation, validation, and polic
 
 ## Features Intentionally Not Implemented (Excluded Scope)
 
-The following categories from `daijro/camoufox` are explicitly excluded from Numera Core Browser and will not be copied or implemented:
+The following categories from Camoufox/Camoucat, CloakBrowser, Ungoogled-Chromium, and GoLogin/Orbita are explicitly excluded from Numera Core Browser and will not be copied or implemented:
 
 1. **Anti-detection, automation hiding, and CAPTCHA evasion:**
+   - CAPTCHA solvers and challenge-bypass drivers (e.g., Turnstile/reCAPTCHA auto-solvers)
    - `debugger-invisible-to-content` (hiding DevTools/debugger inspection from page scripts)
    - `trusted-automation-events` (forging `isTrusted` on synthetic input events)
    - `shadow-root-bypass` (exposing closed Shadow DOM roots for stealth scraping)

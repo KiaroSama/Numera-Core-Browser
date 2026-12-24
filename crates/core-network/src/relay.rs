@@ -105,6 +105,51 @@ struct Upstream {
     tls: Option<ProxyTlsConfig>,
 }
 
+impl std::fmt::Debug for Upstream {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Upstream")
+            .field("scheme", &self.spec.scheme)
+            .field("host", &self.spec.host)
+            .field("port", &self.spec.port)
+            .field("dns_mode", &self.dns_mode)
+            .field("principal", &self.principal)
+            .field("session_id", &self.session_id)
+            .field("has_credentials", &self.spec.secret_ref.is_some())
+            .field("tls", &self.tls.is_some())
+            .finish()
+    }
+}
+
+/// Strips proxy-identifying request headers before forwarding over an upstream HTTP proxy.
+pub fn sanitize_proxy_request_headers(raw_header: &str) -> String {
+    let mut lines = raw_header.split("\r\n");
+    let Some(request_line) = lines.next() else {
+        return String::new();
+    };
+    let mut out = String::with_capacity(raw_header.len());
+    out.push_str(request_line);
+    out.push_str("\r\n");
+    for line in lines {
+        if line.is_empty() {
+            break;
+        }
+        let drop_header = line.split_once(':').is_some_and(|(name, _)| {
+            let trimmed = name.trim();
+            trimmed.eq_ignore_ascii_case("proxy-connection")
+                || trimmed.eq_ignore_ascii_case("proxy-authorization")
+                || trimmed.eq_ignore_ascii_case("x-forwarded-for")
+                || trimmed.eq_ignore_ascii_case("via")
+                || trimmed.eq_ignore_ascii_case("forwarded")
+        });
+        if !drop_header {
+            out.push_str(line);
+            out.push_str("\r\n");
+        }
+    }
+    out.push_str("\r\n");
+    out
+}
+
 pub async fn prepare_network(
     spec: &ProxySpec,
     auth_policy: UnencryptedAuthPolicy,
@@ -497,4 +542,24 @@ pub async fn verify_route(relay: &SessionRelay, test: &RouteTest) -> RouteEviden
         }
     }
     evidence
+}
+
+#[cfg(test)]
+mod tests {
+    use super::sanitize_proxy_request_headers;
+
+    #[test]
+    fn sanitize_strips_proxy_leak_headers_and_preserves_target_headers() {
+        let raw = "GET / HTTP/1.1\r\nHost: example.com\r\nProxy-Connection: keep-alive\r\nProxy-Authorization: Basic secret\r\nX-Forwarded-For: 10.0.0.1\r\nVia: 1.1 proxy\r\nForwarded: for=10.0.0.1\r\nUser-Agent: Test/1.0\r\n\r\n";
+        let out = sanitize_proxy_request_headers(raw);
+        assert!(out.starts_with("GET / HTTP/1.1\r\n"));
+        assert!(out.contains("Host: example.com\r\n"));
+        assert!(out.contains("User-Agent: Test/1.0\r\n"));
+        assert!(!out.contains("Proxy-Connection"));
+        assert!(!out.contains("Proxy-Authorization"));
+        assert!(!out.contains("X-Forwarded-For"));
+        assert!(!out.contains("Via:"));
+        assert!(!out.contains("Forwarded:"));
+        assert!(out.ends_with("\r\n\r\n"));
+    }
 }

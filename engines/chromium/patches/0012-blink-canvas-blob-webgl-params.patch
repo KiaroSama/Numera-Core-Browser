@@ -87,3 +87,22 @@ diff --git a/third_party/blink/renderer/modules/webgl/webgl_rendering_context_ba
 +  }
 +  return result;
 +}
+diff --git a/third_party/blink/renderer/core/dom/element.cc b/third_party/blink/renderer/core/dom/element.cc
+--- a/third_party/blink/renderer/core/dom/element.cc
++++ b/third_party/blink/renderer/core/dom/element.cc
+@@ -120,0 +121,15 @@ double NumeraClientRectsJitter(uint64_t rect_index) {
++  const std::string seed =
++      ReadNumeraSetting("numera-client-rects-seed", "NUMERA_CLIENT_RECTS_SEED");
++  if (seed.empty()) {
++    return 0.0;
++  }
++  const uint64_t h = NumeraMixSeed(seed, rect_index);
++  // Sub-pixel deterministic offset in [-0.0005, +0.0005] CSS px.
++  return (static_cast<double>(h & 0x3ffU) / 1023.0 - 0.5) * 0.001;
++}
++std::string NumeraSystemUiFontOverride() {
++  return ReadNumeraSetting("numera-system-ui-font", "NUMERA_SYSTEM_UI_FONT");
++}
++std::optional<int> NumeraStorageQuotaMibOverride() {
++  return ReadNumeraInt("numera-storage-quota-mib", "NUMERA_STORAGE_QUOTA_MIB");
++}

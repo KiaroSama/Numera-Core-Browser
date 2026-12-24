@@ -22,6 +22,12 @@ pub const IDENTITY_PARITY_SURFACES: &[&str] = &[
     "network_info",
     "match_media",
     "screen_orientation",
+    "webrtc_public_ip",
+    "client_rects_noise",
+    "system_ui_font",
+    "webauthn_uvpaa",
+    "bluetooth_available",
+    "storage_quota_mib",
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]

@@ -44,7 +44,7 @@
     },
     {
       "id": "content-numera-switch-propagation",
-      "rationale": "Forwards the explicit allowlist of --numera-* switches across the Windows and Linux renderer sandbox boundary and adds the shared Blink platform numera_identity helper.",
+      "rationale": "Forwards the explicit allowlist of --numera-* switches (including extended v0.5.0 4-browser parity switches) across the Windows and Linux renderer sandbox boundary and adds the shared Blink platform numera_identity helper with process-local switch-value caching.",
       "upstream_version": "158.0.8127.88,159.0.8154.34",
       "license": "BSD-3-Clause",
       "affected_surface": "content/browser/renderer_host/render_process_host_impl.cc,third_party/blink/renderer/platform/numera_identity.{h,cc}",
@@ -124,10 +124,10 @@
     },
     {
       "id": "blink-canvas-blob-webgl-params",
-      "rationale": "Guards F16/float canvas toBlob/convertToBlob readbacks and applies optional profile-scoped WebGL2 MAX_VIEWPORT_DIMS, MAX_TEXTURE_MAX_ANISOTROPY_EXT, shader precision, and extensions allowlist overrides via numera_identity.",
+      "rationale": "Guards F16/float canvas toBlob/convertToBlob readbacks and applies optional profile-scoped WebGL2 MAX_VIEWPORT_DIMS, MAX_TEXTURE_MAX_ANISOTROPY_EXT, shader precision, extensions allowlist, client_rects_seed, system_ui_font, and storage_quota_mib overrides via numera_identity.",
       "upstream_version": "158.0.8127.88,159.0.8154.34",
       "license": "BSD-3-Clause",
-      "affected_surface": "third_party/blink/renderer/core/html/canvas/html_canvas_element.cc,third_party/blink/renderer/core/offscreencanvas/offscreen_canvas.cc,third_party/blink/renderer/modules/webgl/webgl_rendering_context_base.cc",
+      "affected_surface": "third_party/blink/renderer/core/html/canvas/html_canvas_element.cc,third_party/blink/renderer/core/offscreencanvas/offscreen_canvas.cc,third_party/blink/renderer/modules/webgl/webgl_rendering_context_base.cc,third_party/blink/renderer/core/dom/element.cc",
       "regression_fixture": "tests/fixtures/identity/desktop-windows-coherent.json",
       "rebase_condition": "Rebase on every Chromium milestone update when Canvas blob or WebGL2 parameter accessors change.",
       "status": "applied"
@@ -154,10 +154,10 @@
     },
     {
       "id": "blink-battery-connection-matchmedia-orientation",
-      "rationale": "Applies optional profile-scoped BatteryManager, NetworkInformation, CSS matchMedia preference, screen.orientation, and devicePixelRatio overrides via numera_identity.",
+      "rationale": "Applies optional profile-scoped BatteryManager, NetworkInformation, CSS matchMedia preference, screen.orientation, devicePixelRatio, webrtc_public_ip, webauthn_uvpaa, and bluetooth_available overrides via numera_identity.",
       "upstream_version": "158.0.8127.88,159.0.8154.34",
       "license": "BSD-3-Clause",
-      "affected_surface": "third_party/blink/renderer/modules/battery/battery_manager.cc,third_party/blink/renderer/modules/netinfo/network_information.cc,third_party/blink/renderer/core/css/media_query_evaluator.cc,third_party/blink/renderer/modules/screen_orientation/screen_orientation.cc",
+      "affected_surface": "third_party/blink/renderer/modules/battery/battery_manager.cc,third_party/blink/renderer/modules/netinfo/network_information.cc,third_party/blink/renderer/core/css/media_query_evaluator.cc,third_party/blink/renderer/modules/screen_orientation/screen_orientation.cc,third_party/blink/renderer/modules/peerconnection/peer_connection_dependency_factory.cc",
       "regression_fixture": "tests/fixtures/identity/desktop-windows-coherent.json",
       "rebase_condition": "Rebase on every Chromium milestone update when BatteryManager, NetworkInformation, MediaQueryEvaluator, or ScreenOrientation change.",
       "status": "applied"

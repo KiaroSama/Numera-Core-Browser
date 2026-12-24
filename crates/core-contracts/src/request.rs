@@ -226,6 +226,18 @@ pub struct IdentityRequest {
     pub match_media: Option<crate::MatchMediaRequest>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub screen_orientation: Option<crate::ScreenOrientationRequest>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub webrtc_public_ip: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub client_rects_noise: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub system_ui_font: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub webauthn_uvpaa: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bluetooth_available: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub storage_quota_mib: Option<u32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]

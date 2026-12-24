@@ -1,7 +1,7 @@
 diff --git a/content/browser/renderer_host/render_process_host_impl.cc b/content/browser/renderer_host/render_process_host_impl.cc
 --- a/content/browser/renderer_host/render_process_host_impl.cc
 +++ b/content/browser/renderer_host/render_process_host_impl.cc
-@@ -4087,6 +4087,76 @@ void RenderProcessHostImpl::PropagateBrowserCommandLineToRenderer(
+@@ -4087,6 +4087,82 @@ void RenderProcessHostImpl::PropagateBrowserCommandLineToRenderer(
  #if BUILDFLAG(IS_CHROMEOS)
        switches::kSchedulerBoostUrgent,
  #endif
@@ -75,6 +75,12 @@ diff --git a/content/browser/renderer_host/render_process_host_impl.cc b/content
 +      "numera-screen-orientation-type",
 +      "numera-screen-orientation-angle",
 +      "numera-screen-dpr",
++      "numera-webrtc-public-ip",
++      "numera-client-rects-seed",
++      "numera-system-ui-font",
++      "numera-webauthn-uvpaa",
++      "numera-bluetooth-available",
++      "numera-storage-quota-mib",
    };
    renderer_cmd->CopySwitchesFrom(browser_cmd, kSwitchNames);
  
@@ -94,7 +100,7 @@ diff --git a/third_party/blink/renderer/platform/numera_identity.cc b/third_part
 new file mode 100644
 --- /dev/null
 +++ b/third_party/blink/renderer/platform/numera_identity.cc
-@@ -0,0 +1,151 @@
+@@ -0,0 +1,164 @@
 +// Copyright 2026 The Numera Authors. All rights reserved.
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -104,7 +110,9 @@ new file mode 100644
 +#include <charconv>
 +#include <cmath>
 +#include <cstdlib>
++#include <mutex>
 +#include <system_error>
++#include <unordered_map>
 +
 +#include "base/command_line.h"
 +
@@ -144,8 +152,19 @@ new file mode 100644
 +  std::string value;
 +  if (switch_name && *switch_name &&
 +      base::CommandLine::InitializedForCurrentProcess()) {
-+    value = base::CommandLine::ForCurrentProcess()->GetSwitchValueASCII(
-+        switch_name);
++    // Cache command-line switch lookups per process (avoids repeated scans).
++    static auto* const kSwitchCacheMutex = new std::mutex();
++    static auto* const kSwitchCache =
++        new std::unordered_map<std::string, std::string>();
++    std::lock_guard<std::mutex> lock(*kSwitchCacheMutex);
++    auto it = kSwitchCache->find(switch_name);
++    if (it != kSwitchCache->end()) {
++      value = it->second;
++    } else {
++      value = base::CommandLine::ForCurrentProcess()->GetSwitchValueASCII(
++          switch_name);
++      kSwitchCache->emplace(switch_name, value);
++    }
 +  }
 +  if (value.empty() && env_name && *env_name) {
 +    if (const char* env = std::getenv(env_name)) {
