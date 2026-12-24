@@ -205,6 +205,8 @@ async fn https_case(
     let cert = rcgen::generate_simple_self_signed(vec![san.into()])?;
     let der = cert.cert.der().clone();
     let key = PrivatePkcs8KeyDer::from(cert.signing_key.serialize_der()).into();
+    // Keep ring provider on rustls 0.23.49 to avoid pulling aws-lc-rs CMake/NASM on Windows.
+    #[allow(deprecated)]
     let config = rustls::ServerConfig::builder_with_provider(Arc::new(
         rustls::crypto::ring::default_provider(),
     ))

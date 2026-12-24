@@ -131,10 +131,10 @@ pub fn identity_coherence_warnings(request: &IdentityRequest, host: &HostFacts) 
     if let Some(s) = &request.screen_orientation
         && let (Some(kind), Some(angle)) = (s.orientation_type.as_deref(), s.angle)
     {
-        let portrait_angle = matches!(angle, 0 | 180);
+        let landscape_angle = matches!(angle, 0 | 180);
         let is_portrait = kind.starts_with("portrait-");
         let is_landscape = kind.starts_with("landscape-");
-        if (is_portrait && !portrait_angle) || (is_landscape && portrait_angle) {
+        if (is_landscape && !landscape_angle) || (is_portrait && landscape_angle) {
             warnings.push(
                 "screen_orientation.orientation_type and angle may conflict on standard desktop panels.".into(),
             );
