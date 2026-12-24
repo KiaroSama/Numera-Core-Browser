@@ -1,8 +1,8 @@
 # Numera Core Browser Architecture
 
-Last updated: 2026-12-23 UTC
+Last updated: 2026-12-24 UTC
 
-This document maps the active v0.5.0 architecture of Numera Core Browser. The authoritative greenfield plan is `Numera-Core-Browser-Greenfield-Roadmap-2026-11-28.md` (maintained locally alongside project comments).
+This document maps the active v0.6.0 architecture of Numera Core Browser. The authoritative greenfield plan is `Numera-Core-Browser-Greenfield-Roadmap-2026-11-28.md` (maintained locally alongside project comments).
 
 ## Control-Plane Design (Multi-Call Consolidation)
 
@@ -10,7 +10,7 @@ The control plane is pure Rust (`rust-toolchain.toml` pins Rust `1.100.1`). `cor
 
 - **`Numera-Browser-core-cli __daemon` (`crates/core-daemon`):** Long-running local service exposing the 28-operation [NCB-2 contract](../contracts/ncb-2/PROTOCOL.md) over an ACL-restricted Windows named pipe or Unix domain socket. It persists profile leases, sessions, operations, and update policies in SQLite WAL.
 - **`Numera-Browser-core-cli __engine-host` (`crates/core-engine-host`):** One isolated worker per active profile. It reads validated bootstrap settings from a private stdin pipe (`--bootstrap-stdin`), launches either patched Chromium or patched Firefox, and fails closed through a worker-owned loopback TCP/SOCKS5 relay (with RFC 1928 `UDP ASSOCIATE`) when a proxy is required.
-- **`core-identity` (`crates/core-identity`):** Modularized identity derivation and coherence validation (`device_catalog/`, `resolve/`), including fail-closed IANA timezone checks, font allowlist normalization, software-renderer WebGL warnings, desktop touch/pointer checks, HTTP Client Hints, extended WebGL2/audio/codec profiles, battery/network info, `matchMedia`, and screen orientation.
+- **`core-identity` (`crates/core-identity`):** Modularized identity derivation and coherence validation (`device_catalog/`, `resolve/`), cached via `OnceLock` with 8 presets across 5 OS families (`windows`, `linux`, `macos`, `android`, `ios`) and 18 parity surfaces including fail-closed IANA timezone checks, cohesive per-OS font and emoji fallback lists, bidirectional CRLF/LF line-break parity, headless window frame insets, and telemetry opt-out defaults.
 - **`core-updater` (`crates/core-updater`):** Ed25519-signed TUF `v1.0.37` verification, lease-safe storage scanning and purging (`cache.rs`), and guarded update activation (`apply_guarded_update` in `activate.rs`) that refuses to remove active leases or running sessions.
 - **`core-contracts` & `core-client`:** Shared wire framing, JSON schemas, conformance bundle digest, and typed client operations for all 28 NCB-2 operations (including `cache.inspect` and `cache.purge`).
 
@@ -18,9 +18,9 @@ The control plane is pure Rust (`rust-toolchain.toml` pins Rust `1.100.1`). `cor
 
 Every non-visual capability must exist across all three user and agent surfaces at the same time:
 
-1. **Desktop Runtime Console (`Numera core Browser`):** English-only Orbita-style Ink-Violet `iced 0.14.0` runtime console (`apps/core-gui/`) matching `Numera Browser`'s exact palette and Sun/Moon icon theme toggle, with an embedded titlebar window icon, suppressed Windows console window, and five views (`Runtime`, `Engines & Updates`, `Storage & Cache`, `Diagnostics`, and `Support & Donate`). Profile management lives in `Numera Browser`.
-2. **Headless Multi-Call CLI (`Numera-Browser-core-cli`):** Standalone binary (`crates/core-cli/`) exposing all 28 NCB-2 operations plus offline `doctor`, `media-inventory`, `donate`, `install {plan|repair|uninstall}`, `cache {inspect|purge}`, and hidden `__daemon` / `__engine-host` entrypoints with deterministic exit codes and `--json` stdout.
-3. **Stdio MCP Server (`Numera-Browser-core-cli mcp`):** Newline-delimited JSON-RPC 2.0 server supporting MCP `2026-07-28` (`server/discover`) and `2025-11-25` (`initialize`). It publishes 33 sorted tools backed by the same command and daemon handlers used by the CLI and GUI. Logs go strictly to stderr.
+1. **Desktop Runtime Console (`Numera core Browser`):** English-only Ink-Violet `iced 0.14.0` runtime console (`apps/core-gui/`) with bundled static SIL OFL 1.1 fonts (`Inter`, `Space Grotesk`, `JetBrains Mono`), a 680 ms Glimm silver horizontal theme sweep (Dark to Light right-to-left, Light to Dark left-to-right), pill toggle switches, a live status and `v0.6.0` footer, embedded titlebar icon, suppressed Windows console window, and five views (`Runtime` with built-in OS/device simulation, `Engines & Updates`, `Storage & Cache`, `Diagnostics`, and `Support & Donate`). Profile management lives in `Numera Browser`.
+2. **Headless Multi-Call CLI (`Numera-Browser-core-cli`):** Standalone binary (`crates/core-cli/`) exposing all 28 NCB-2 operations plus offline `doctor`, `device {list|inspect}`, `media-inventory`, `donate`, `install {plan|repair|uninstall}`, `cache {inspect|purge}`, and hidden `__daemon` / `__engine-host` entrypoints with deterministic exit codes and `--json` stdout.
+3. **Stdio MCP Server (`Numera-Browser-core-cli mcp`):** Newline-delimited JSON-RPC 2.0 server supporting MCP `2026-07-28` (`server/discover`) and `2025-11-25` (`initialize`). It publishes 35 sorted tools backed by the same command and daemon handlers used by the CLI and GUI. Logs go strictly to stderr.
 
 Parity is enforced in CI by `tests/integration/cli_mcp_gui_parity.rs`.
 
@@ -35,6 +35,6 @@ v0.4.0 extends NCB-2 from 26 to 28 operations by adding:
 
 - **Windows:** Per-user WiX v4/v5 MSI (`MajorUpgrade Schedule="afterInstallInitialize"`) with modular `CoreCliFeature` (CLI/MCP/daemon/worker + `uninstall.exe`, usable headless via `ADDLOCAL=CoreCliFeature`) and `GuiFeature` (`Numera core Browser.exe` + shortcut), plus a 2-file portable `.zip` (`Numera core Browser.exe` + `Numera-Browser-core-cli.exe`) and a standalone `Numera-Browser-core-cli-<ver>-windows-<arch>.exe`.
 - **Linux:** `.deb`, AppImage, and `Numera-Browser-core-cli-linux-<arch>.tar.gz` for `x86_64` and `aarch64` (consolidated to `Numera core Browser` and `Numera-Browser-core-cli`).
-- **Release trust:** GitHub Actions protected `numera-signing` environment applies Authenticode + DigiCert RFC 3161 timestamps, detached CMS `.sig` files, SLSA build provenance, and monotonic Ed25519 TUF `v1.0.37` metadata (`v0.5.0` uses metadata version `4` or higher).
+- **Release trust:** GitHub Actions protected `numera-signing` environment applies Authenticode + DigiCert RFC 3161 timestamps, detached CMS `.sig` files, SLSA build provenance, and monotonic Ed25519 TUF `v1.0.37` metadata (`v0.6.0` increments metadata version monotonically past `4`).
 - **E2E harness:** `tests/browser-e2e/` is strict TypeScript (`src/{daemon-client,fixture-server,probes,run-e2e}.ts`, all `<500L`) checked by `Oxlint` (`@cloudflare/oxlint-config`), `Oxfmt`, and `tsc`.
 - **Browser engines:** Source-built patched Chromium (`158` Linux / `159` Windows) and Firefox (`161.0` Linux and Windows) run with strictly separated profile directories. See [dual-engine-parity.md](dual-engine-parity.md) for patch coverage and excluded anti-detection features.

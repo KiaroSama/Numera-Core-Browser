@@ -8,7 +8,10 @@ use serde::Serialize;
 use serde_json::Value;
 
 use crate::commands::live::Failure;
-use crate::commands::types::{Command, InstallAction, InstallCmd};
+use crate::commands::types::{
+    Command, Device, DeviceEngineArg, DeviceOrientationArg, DeviceStrictnessArg, InstallAction,
+    InstallCmd,
+};
 use crate::install::{self, InstallComponent};
 
 /// Outcome of attempting a local offline command before falling back to the daemon.
@@ -83,6 +86,27 @@ pub(crate) fn try_dispatch(command: Command) -> LocalDispatch {
             )
         }
         Command::MediaInventory { extension } => run_media_inventory(extension.as_deref()),
+        Command::Device(Device::List { os }) => run_device_list(os.as_deref()),
+        Command::Device(Device::Inspect {
+            preset_id,
+            engine,
+            orientation,
+            strictness,
+        }) => {
+            let eng = match engine {
+                DeviceEngineArg::Chromium => "chromium",
+                DeviceEngineArg::Firefox => "firefox",
+            };
+            let orient = orientation.map(|o| match o {
+                DeviceOrientationArg::Portrait => "portrait",
+                DeviceOrientationArg::Landscape => "landscape",
+            });
+            let strict = match strictness {
+                DeviceStrictnessArg::Strict => "strict",
+                DeviceStrictnessArg::TestingOnly => "testing_only",
+            };
+            run_device_inspect(&preset_id, eng, orient, strict)
+        }
         other => return LocalDispatch::Remote(Box::new(other)),
     };
     LocalDispatch::Handled(result)
@@ -151,6 +175,101 @@ pub(crate) fn run_media_inventory(extension: Option<&Path>) -> Result<Value, Fai
         Some(path) => encode_result(install::inspect_extension_provenance(path)),
         None => encode_value(install::media_codec_inventory()),
     }
+}
+
+pub(crate) fn run_device_list(os_filter: Option<&str>) -> Result<Value, Failure> {
+    let catalog = core_identity::builtin_catalog().map_err(|_| Failure {
+        code: ErrorCode::InvalidConfiguration,
+        message: "Device catalog is unavailable.",
+    })?;
+    let presets: Vec<_> = match os_filter.map(str::trim).filter(|s| !s.is_empty()) {
+        Some(os) => catalog.presets_by_os_family(os),
+        None => catalog.presets.iter().collect(),
+    };
+    let rows: Vec<Value> = presets
+        .into_iter()
+        .map(|preset| {
+            serde_json::json!({
+                "preset_id": preset.preset_id,
+                "display_name": preset.display_name,
+                "os_family": core_identity::DeviceCatalog::preset_os_family(preset),
+                "device_mode": preset.device_mode,
+                "navigator_platform": preset.navigator_platform,
+                "base_orientation": preset.base_orientation,
+                "geometry": preset.geometry,
+                "interaction": preset.interaction,
+                "requires_testing_only": preset.requires_testing_only_on_desktop_engines,
+                "os_fonts": core_identity::cohesive_os_fonts(
+                    core_identity::DeviceCatalog::preset_os_family(preset)
+                ),
+            })
+        })
+        .collect();
+    Ok(serde_json::json!({
+        "catalog_version": catalog.catalog_version,
+        "count": rows.len(),
+        "os_families": ["windows", "linux", "macos", "android", "ios"],
+        "presets": rows,
+    }))
+}
+
+pub(crate) fn run_device_inspect(
+    preset_id: &str,
+    engine: &str,
+    orientation: Option<&str>,
+    strictness: &str,
+) -> Result<Value, Failure> {
+    let catalog = core_identity::builtin_catalog().map_err(|_| Failure {
+        code: ErrorCode::InvalidConfiguration,
+        message: "Device catalog is unavailable.",
+    })?;
+    let id = core_identity::DevicePresetId::parse(preset_id)
+        .map_err(|_| Failure::invalid("Invalid device preset_id."))?;
+    let (engine_family, engine_version) = match engine.trim().to_ascii_lowercase().as_str() {
+        "chromium" => (core_domain::EngineFamily::Chromium, "159.0.8154.34"),
+        "firefox" => (core_domain::EngineFamily::Firefox, "161.0"),
+        _ => return Err(Failure::invalid("engine must be 'chromium' or 'firefox'.")),
+    };
+    let host_platform =
+        core_domain::HostPlatform::current().unwrap_or(core_domain::HostPlatform::WindowsX8664);
+    let build = core_identity::EngineBuild {
+        engine_family,
+        engine_version: engine_version.to_owned(),
+        host_platform,
+    };
+    let strict = match strictness.trim().to_ascii_lowercase().as_str() {
+        "strict" => core_identity::DeviceStrictness::Strict,
+        "testing_only" => core_identity::DeviceStrictness::TestingOnly,
+        _ => {
+            return Err(Failure::invalid(
+                "strictness must be 'strict' or 'testing_only'.",
+            ));
+        }
+    };
+    let orient = match orientation
+        .map(|s| s.trim().to_ascii_lowercase())
+        .as_deref()
+    {
+        None | Some("") => None,
+        Some("portrait") => Some(core_identity::DeviceOrientation::Portrait),
+        Some("landscape") => Some(core_identity::DeviceOrientation::Landscape),
+        Some(_) => {
+            return Err(Failure::invalid(
+                "orientation must be 'portrait' or 'landscape'.",
+            ));
+        }
+    };
+    let resolved =
+        core_identity::resolve_device_with_overrides(&catalog, &id, &build, strict, orient, None)
+            .map_err(|err| Failure {
+            code: err.code,
+            message: if err.code == ErrorCode::UnsupportedCapability {
+                "iPhone-like simulation requires testing_only strictness on desktop engines."
+            } else {
+                "Could not resolve the requested device preset."
+            },
+        })?;
+    encode_value(resolved)
 }
 
 fn encode_result<T: Serialize>(result: Result<T, CoreError>) -> Result<Value, Failure> {

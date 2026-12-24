@@ -6,32 +6,28 @@ use iced::{Element, Length, widget::Column};
 use crate::{
     LauncherApp, LauncherMessage,
     components::{
-        badge_pill, card_frame, hrow, muted_text, section_header, styled_button, ui_text,
+        badge_pill, card_frame, card_title, compact_chip, hrow, mono_badge, muted_text,
+        styled_button,
     },
     state::{
         CORE_VERSION, FocusTarget, appearance_label, engine_label, theme_mode_label,
         truncate_commitment,
     },
-    theme::{BadgeTone, ButtonVariant},
+    theme::{BadgeTone, ButtonVariant, InkVioletPalette},
 };
 
 impl LauncherApp {
-    pub(crate) fn diagnostics_view(&self) -> Element<'_, LauncherMessage> {
-        let palette = self.palette();
-
-        let header = section_header(
-            palette,
-            "Diagnostics",
-            "Inspect build and identity parity, export redacted diagnostics, and choose launcher theme mode.",
-        );
-
+    pub(crate) fn diagnostics_view<'a>(
+        &'a self,
+        palette: &'a InkVioletPalette,
+    ) -> Element<'a, LauncherMessage> {
         let active_profile = self
             .selected_profile_id()
             .and_then(|id| self.profiles().iter().find(|row| &row.profile_id == id));
         let preset = active_profile
             .map(|row| row.device_preset_id.as_str())
             .filter(|value| !value.is_empty())
-            .unwrap_or("none");
+            .unwrap_or_else(|| self.device_sim().preset_id.as_str());
         let commitment = active_profile.map_or_else(
             || "none".to_owned(),
             |row| truncate_commitment(&row.identity_seed_commitment),
@@ -45,29 +41,29 @@ impl LauncherApp {
             Column::new()
                 .spacing(10)
                 .width(Length::Fill)
-                .push(ui_text("Build & Identity Parity").size(16))
+                .push(card_title("Build & Parity Status"))
                 .push(hrow(
                     8.0,
                     vec![
-                        badge_pill(palette, format!("v{CORE_VERSION}"), BadgeTone::Accent),
-                        badge_pill(palette, "Multi-call: Numera-Browser-core-cli", BadgeTone::Ok),
+                        mono_badge(palette, format!("v{CORE_VERSION}"), BadgeTone::Accent),
+                        badge_pill(palette, "Multi-call CLI + MCP (35 tools)", BadgeTone::Ok),
                         badge_pill(
                             palette,
                             format!("Engine: {}", engine_label(self.selected_engine())),
                             BadgeTone::Neutral,
                         ),
-                        badge_pill(palette, format!("Preset: {preset}"), BadgeTone::Neutral),
-                        badge_pill(palette, format!("Identity: {commitment}"), BadgeTone::Neutral),
+                        mono_badge(palette, preset, BadgeTone::Neutral),
+                        mono_badge(palette, format!("Seed: {commitment}"), BadgeTone::Neutral),
                         badge_pill(palette, appearance, BadgeTone::Ok),
                     ],
                 ))
                 .push(muted_text(
                     palette,
-                    "Camoufox parity surfaces: WebRTC leak guard, canvas/WebGL/audio coherence, font allowlist, locale/timezone alignment, and isolated website appearance.",
+                    "18 validated parity surfaces cover Client Hints, WebGL2, audio, codecs, battery, network, matchMedia, orientation, WebRTC IP, ClientRects, fonts, emoji fallback, line-break style, headless frame, WebAuthn, Bluetooth, storage quota, and telemetry opt-out.",
                 ))
                 .push(muted_text(
                     palette,
-                    "Only a truncated commitment prefix is shown here. Raw identity seeds never leave the daemon.",
+                    "Only a truncated commitment prefix appears here. Raw identity seeds stay inside the daemon.",
                 )),
         );
 
@@ -76,7 +72,7 @@ impl LauncherApp {
             Column::new()
                 .spacing(10)
                 .width(Length::Fill)
-                .push(ui_text("Appearance").size(16))
+                .push(card_title("Appearance"))
                 .push(hrow(
                     8.0,
                     [
@@ -86,15 +82,11 @@ impl LauncherApp {
                     ]
                     .into_iter()
                     .map(|mode| {
-                        styled_button(
+                        compact_chip(
                             palette,
                             theme_mode_label(mode),
                             LauncherMessage::SetChromeThemeMode(mode),
-                            if self.chrome_theme().mode == mode {
-                                ButtonVariant::PillActive
-                            } else {
-                                ButtonVariant::PillIdle
-                            },
+                            self.chrome_theme().mode == mode,
                             false,
                         )
                     })
@@ -102,7 +94,7 @@ impl LauncherApp {
                 ))
                 .push(muted_text(
                     palette,
-                    "Changes launcher chrome only. Website prefers-color-scheme stays isolated.",
+                    "Changes launcher chrome only. Dark-to-light sweeps right to left; light-to-dark sweeps left to right.",
                 )),
         );
 
@@ -111,14 +103,14 @@ impl LauncherApp {
             Column::new()
                 .spacing(10)
                 .width(Length::Fill)
-                .push(ui_text("Export Redacted Diagnostics").size(16))
+                .push(card_title("Export Diagnostics"))
                 .push(muted_text(
                     palette,
                     "Writes a sanitized JSON report to your local diagnostics folder with owner-only permissions on Unix.",
                 ))
                 .push(styled_button(
                     palette,
-                    "Export Redacted Diagnostics",
+                    "Export redacted report",
                     LauncherMessage::ExportDiagnostics,
                     ButtonVariant::Primary,
                     self.focused_target() == FocusTarget::ExportDiagnostics,
@@ -130,7 +122,7 @@ impl LauncherApp {
             Column::new()
                 .spacing(6)
                 .width(Length::Fill)
-                .push(ui_text("Keyboard Shortcuts").size(16))
+                .push(card_title("Keyboard Shortcuts"))
                 .push(muted_text(palette, "Tab / Shift+Tab: move focus ring"))
                 .push(muted_text(
                     palette,
@@ -145,7 +137,6 @@ impl LauncherApp {
         Column::new()
             .spacing(14)
             .width(Length::Fill)
-            .push(header)
             .push(build_card)
             .push(theme_card)
             .push(export_card)

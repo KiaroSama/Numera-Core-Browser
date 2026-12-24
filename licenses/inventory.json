@@ -257,8 +257,8 @@
       "ships_in": [
         "Numera-Browser-core-cli"
       ],
-      "source_url": "https://crates.io/crates/rustls/0.23.47",
-      "revision": "0.23.47"
+      "source_url": "https://crates.io/crates/rustls/0.23.49",
+      "revision": "0.23.49"
     },
     {
       "id": "tokio-rustls",
@@ -371,6 +371,68 @@
       ],
       "source_url": "https://crates.io/crates/embed-resource/3.0.12",
       "revision": "3.0.12"
+    },
+    {
+      "id": "png",
+      "kind": "dependency",
+      "disposition": "adopt",
+      "purpose": "PNG decoding for embedded application window icon.",
+      "license_expression": "MIT OR Apache-2.0",
+      "license_paths": [],
+      "notice_paths": [],
+      "ships_in": [
+        "Numera core Browser"
+      ],
+      "source_url": "https://crates.io/crates/png/0.18.1",
+      "revision": "0.18.1"
+    },
+    {
+      "id": "inter-font",
+      "kind": "font",
+      "disposition": "adopt",
+      "purpose": "Bundled Inter static UI typeface for crisp cross-platform GUI rendering.",
+      "license_expression": "OFL-1.1",
+      "license_paths": [
+        "licenses/OFL-1.1.txt"
+      ],
+      "notice_paths": [],
+      "ships_in": [
+        "Numera core Browser"
+      ],
+      "source_url": "https://github.com/rsms/inter/releases/tag/v4.1",
+      "revision": "4.1"
+    },
+    {
+      "id": "space-grotesk-font",
+      "kind": "font",
+      "disposition": "adopt",
+      "purpose": "Bundled Space Grotesk static display typeface for headings.",
+      "license_expression": "OFL-1.1",
+      "license_paths": [
+        "licenses/OFL-1.1.txt"
+      ],
+      "notice_paths": [],
+      "ships_in": [
+        "Numera core Browser"
+      ],
+      "source_url": "https://github.com/floriankarsten/space-grotesk/releases/tag/2.0.0",
+      "revision": "2.0.0"
+    },
+    {
+      "id": "jetbrains-mono-font",
+      "kind": "font",
+      "disposition": "adopt",
+      "purpose": "Bundled JetBrains Mono static monospace typeface for versions, metrics, and identifiers.",
+      "license_expression": "OFL-1.1",
+      "license_paths": [
+        "licenses/OFL-1.1.txt"
+      ],
+      "notice_paths": [],
+      "ships_in": [
+        "Numera core Browser"
+      ],
+      "source_url": "https://github.com/JetBrains/JetBrainsMono/releases/tag/v2.304",
+      "revision": "2.304"
     },
     {
       "id": "numera-brand-logo",

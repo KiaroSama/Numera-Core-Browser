@@ -9,9 +9,9 @@ use iced::{
 use crate::{
     LauncherApp, LauncherMessage,
     components::{
-        badge_pill, card_frame, hrow, muted_text, section_header, styled_button, ui_text,
+        badge_pill, card_frame, card_title, hrow, mono_text, muted_text, styled_button, ui_medium,
     },
-    theme::{BadgeTone, ButtonVariant},
+    theme::{BadgeTone, ButtonVariant, InkVioletPalette},
 };
 
 /// Format one wallet summary line.
@@ -45,28 +45,41 @@ pub fn render_support_link(label: &str, url: &str) -> String {
 }
 
 impl LauncherApp {
-    pub(crate) fn donate_section(&self) -> Element<'_, LauncherMessage> {
+    pub(crate) fn donate_section<'a>(
+        &'a self,
+        palette: &'a InkVioletPalette,
+    ) -> Element<'a, LauncherMessage> {
         let info = support_info();
-        let palette = self.palette();
 
         let links_card = card_frame(
             palette,
             Column::new()
                 .spacing(6)
                 .width(Length::Fill)
-                .push(ui_text("Project Links").size(16))
-                .push(muted_text(
+                .push(card_title(format!(
+                    "{} v{} Links",
+                    info.project, info.version
+                )))
+                .push(muted_text(palette, info.thank_you))
+                .push(mono_text(
                     palette,
                     render_support_link("Repository", info.repository),
+                    11.5,
                 ))
-                .push(muted_text(palette, render_support_link("Docs", info.docs)))
-                .push(muted_text(
+                .push(mono_text(
+                    palette,
+                    render_support_link("Docs", info.docs),
+                    11.5,
+                ))
+                .push(mono_text(
                     palette,
                     render_support_link("Releases", info.releases),
+                    11.5,
                 ))
-                .push(muted_text(
+                .push(mono_text(
                     palette,
                     render_support_link("Issues", info.issues),
+                    11.5,
                 )),
         );
 
@@ -74,7 +87,7 @@ impl LauncherApp {
         for chunk in info.wallets.chunks(2) {
             let mut pair = row![].spacing(12).width(Length::Fill);
             for wallet in chunk {
-                pair = pair.push(self.wallet_card(wallet));
+                pair = pair.push(self.wallet_card(palette, wallet));
             }
             if chunk.len() == 1 {
                 pair = pair.push(space().width(Length::FillPortion(1)));
@@ -85,18 +98,16 @@ impl LauncherApp {
         Column::new()
             .spacing(16)
             .width(Length::Fill)
-            .push(section_header(
-                palette,
-                format!("Support & Donate ({} {})", info.project, info.version),
-                info.thank_you,
-            ))
             .push(links_card)
             .push(grid)
             .into()
     }
 
-    fn wallet_card(&self, wallet: &'static DonationWallet) -> Element<'_, LauncherMessage> {
-        let palette = self.palette();
+    fn wallet_card<'a>(
+        &'a self,
+        palette: &'a InkVioletPalette,
+        wallet: &'static DonationWallet,
+    ) -> Element<'a, LauncherMessage> {
         let copied = self.copied_wallet_network() == Some(wallet.network);
         let tone = if copied {
             BadgeTone::Ok
@@ -104,9 +115,9 @@ impl LauncherApp {
             BadgeTone::Accent
         };
         let variant = if copied {
-            ButtonVariant::Secondary
-        } else {
             ButtonVariant::Primary
+        } else {
+            ButtonVariant::Secondary
         };
 
         container(card_frame(
@@ -117,12 +128,12 @@ impl LauncherApp {
                 .push(hrow(
                     8.0,
                     vec![
-                        ui_text(wallet.currency).size(14).into(),
+                        ui_medium(wallet.currency).size(13.5).into(),
                         badge_pill(palette, wallet.network, tone),
                         space().width(Length::Fill).into(),
                     ],
                 ))
-                .push(muted_text(palette, wallet.address))
+                .push(mono_text(palette, wallet.address, 11.0))
                 .push(styled_button(
                     palette,
                     copy_button_label(wallet, copied),

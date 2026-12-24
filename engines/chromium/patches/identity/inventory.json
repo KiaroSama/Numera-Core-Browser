@@ -161,6 +161,26 @@
       "regression_fixture": "tests/fixtures/identity/desktop-windows-coherent.json",
       "rebase_condition": "Rebase on every Chromium milestone update when BatteryManager, NetworkInformation, MediaQueryEvaluator, or ScreenOrientation change.",
       "status": "applied"
+    },
+    {
+      "id": "chromium-privacy-telemetry-hardening",
+      "rationale": "Disables background network-time query pings and background variations/field-trial telemetry fetches while preserving Chromium sandbox, site isolation, and HTTPS TLS validation.",
+      "upstream_version": "158.0.8127.88,159.0.8154.34",
+      "license": "BSD-3-Clause",
+      "affected_surface": "components/network_time/network_time_tracker.cc,components/variations/service/variations_service.cc",
+      "regression_fixture": "tests/fixtures/identity/desktop-windows-coherent.json",
+      "rebase_condition": "Rebase on every Chromium milestone update in engines/chromium/lock.json.",
+      "status": "applied"
+    },
+    {
+      "id": "blink-cross-os-persona-and-headless-parity",
+      "rationale": "Applies optional profile-scoped --numera-line-break-crlf override in BlobData::AppendText for bidirectional cross-OS CRLF/LF parity via numera_identity.",
+      "upstream_version": "158.0.8127.88,159.0.8154.34",
+      "license": "BSD-3-Clause",
+      "affected_surface": "third_party/blink/renderer/platform/blob/blob_data.cc",
+      "regression_fixture": "tests/fixtures/identity/desktop-windows-coherent.json",
+      "rebase_condition": "Rebase on every Chromium milestone update in engines/chromium/lock.json.",
+      "status": "applied"
     }
   ]
 }

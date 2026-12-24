@@ -77,17 +77,20 @@ fn main() {
     };
     let window_settings = window::Settings {
         icon: load_window_icon(),
-        size: Size::new(1080.0, 740.0),
-        min_size: Some(Size::new(880.0, 600.0)),
+        size: Size::new(1120.0, 760.0),
+        min_size: Some(Size::new(900.0, 620.0)),
         ..Default::default()
     };
-    if let Err(error) = iced::application(boot, update, view)
+    let mut app_builder = iced::application(boot, update, view)
         .title("Numera Core Browser")
         .window(window_settings)
+        .default_font(core_gui::fonts::FONT_UI)
         .theme(|state: &GuiRuntime| state.app.theme())
-        .subscription(|state: &GuiRuntime| state.app.subscription())
-        .run()
-    {
+        .subscription(|state: &GuiRuntime| state.app.subscription());
+    for font_bytes in core_gui::fonts::ALL_FONT_BYTES {
+        app_builder = app_builder.font(*font_bytes);
+    }
+    if let Err(error) = app_builder.run() {
         eprintln!("Cannot start Numera Core Browser: {error}");
         std::process::exit(1);
     }

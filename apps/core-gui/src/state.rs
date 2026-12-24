@@ -5,6 +5,96 @@ use core_domain::{ChromeThemeMode, EngineFamily, ErrorCode, RetryHint, WebsiteAp
 
 pub const CORE_VERSION: &str = env!("CARGO_PKG_VERSION");
 
+/// OS families shown in the Runtime view's built-in Device & OS Simulation bar.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum OsFamilyFilter {
+    #[default]
+    Windows,
+    Linux,
+    Macos,
+    Android,
+    Ios,
+}
+
+impl OsFamilyFilter {
+    pub const ALL: [Self; 5] = [
+        Self::Windows,
+        Self::Linux,
+        Self::Macos,
+        Self::Android,
+        Self::Ios,
+    ];
+
+    pub const fn as_key(&self) -> &'static str {
+        match self {
+            Self::Windows => "windows",
+            Self::Linux => "linux",
+            Self::Macos => "macos",
+            Self::Android => "android",
+            Self::Ios => "ios",
+        }
+    }
+
+    pub const fn label(&self) -> &'static str {
+        match self {
+            Self::Windows => "Windows",
+            Self::Linux => "Linux",
+            Self::Macos => "macOS",
+            Self::Android => "Android",
+            Self::Ios => "iPhone (iOS)",
+        }
+    }
+}
+
+/// Active Device & OS Simulation selection shared between Runtime UI and browser launch.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DeviceSimState {
+    pub os_family: OsFamilyFilter,
+    pub preset_id: String,
+    pub portrait: bool,
+}
+
+impl Default for DeviceSimState {
+    fn default() -> Self {
+        Self {
+            os_family: OsFamilyFilter::Windows,
+            preset_id: "desktop-windows-1080p".to_owned(),
+            portrait: false,
+        }
+    }
+}
+
+impl DeviceSimState {
+    pub fn select_os(&mut self, os: OsFamilyFilter) {
+        self.os_family = os;
+        let (preset, portrait) = match os {
+            OsFamilyFilter::Windows => ("desktop-windows-1080p", false),
+            OsFamilyFilter::Linux => ("desktop-linux-1080p", false),
+            OsFamilyFilter::Macos => ("desktop-macos-1440p", false),
+            OsFamilyFilter::Android => ("android-pixel-9", true),
+            OsFamilyFilter::Ios => ("iphone-16-pro-sim", true),
+        };
+        self.preset_id = preset.to_owned();
+        self.portrait = portrait;
+    }
+
+    pub fn select_preset(&mut self, preset_id: String) {
+        self.portrait = preset_id.starts_with("android-") || preset_id.starts_with("iphone-");
+        self.preset_id = preset_id;
+    }
+
+    pub fn toggle_orientation(&mut self) {
+        self.portrait = !self.portrait;
+    }
+
+    pub fn is_mobile(&self) -> bool {
+        matches!(
+            self.os_family,
+            OsFamilyFilter::Android | OsFamilyFilter::Ios
+        )
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum UiView {
     #[default]
@@ -59,7 +149,7 @@ impl FocusTarget {
 
     pub const fn accessible_label(&self) -> &'static str {
         match self {
-            Self::EnginePicker => "Switch engine",
+            Self::EnginePicker => "Switch device or engine",
             Self::LaunchProfile => "Launch browser engine",
             Self::SwitchTheme => "Toggle light or dark theme",
             Self::CheckUpdates => "Check for updates",

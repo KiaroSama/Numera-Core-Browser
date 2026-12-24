@@ -1,0 +1,63 @@
+diff --git a/dom/file/BlobSet.cpp b/dom/file/BlobSet.cpp
+--- a/dom/file/BlobSet.cpp
++++ b/dom/file/BlobSet.cpp
+@@ -7,6 +7,7 @@
+ #include "MemoryBlobImpl.h"
+ #include "MultipartBlobImpl.h"
+ #include "StringBlobImpl.h"
++#include "mozilla/StaticPrefs_numera.h"
+ #include "mozilla/dom/File.h"
+ 
+ namespace mozilla::dom {
+@@ -50,12 +51,20 @@ nsresult BlobSet::AppendUTF8String(const nsACString& aUTF8String,
+         return NS_ERROR_OUT_OF_MEMORY;
+       }
+     }
++    const int32_t crlfPref = StaticPrefs::numera_identity_lineBreak_crlf();
++    const bool useCrlf =
++        (crlfPref == 1) || (crlfPref < 0 &&
+ #ifdef XP_WIN
+-    if (NS_WARN_IF(
++                            true
++#else
++                            false
++#endif
++                           );
++    if (useCrlf &&
++        NS_WARN_IF(
+             !utf8Str.ReplaceSubstring("\n", "\r\n", mozilla::fallible))) {
+       return NS_ERROR_OUT_OF_MEMORY;
+     }
+-#endif
+   }
+ 
+   RefPtr<StringBlobImpl> blobImpl = StringBlobImpl::Create(utf8Str, u""_ns);
+diff --git a/dom/serializers/nsPlainTextSerializer.cpp b/dom/serializers/nsPlainTextSerializer.cpp
+--- a/dom/serializers/nsPlainTextSerializer.cpp
++++ b/dom/serializers/nsPlainTextSerializer.cpp
+@@ -8,6 +8,7 @@
+  * (eg for copy/paste as plaintext).
+  */
+ 
++#include "mozilla/StaticPrefs_numera.h"
+ #include "nsPlainTextSerializer.h"
+ 
+ #include "mozilla/Casting.h"
+@@ -99,8 +100,15 @@ static void DetermineLineBreak(const int32_t aFlags, nsAString& aLineBreak) {
+     // Unix/DOM
+     aLineBreak.AssignLiteral(u"\n");
+   } else {
+-    // Platform/default
+-    aLineBreak.AssignLiteral(NS_ULINEBREAK);
++    // Platform/default (optional profile-scoped CRLF/LF parity override)
++    const int32_t crlfPref = mozilla::StaticPrefs::numera_identity_lineBreak_crlf();
++    if (crlfPref == 1) {
++      aLineBreak.AssignLiteral(u"\r\n");
++    } else if (crlfPref == 0) {
++      aLineBreak.AssignLiteral(u"\n");
++    } else {
++      aLineBreak.AssignLiteral(NS_ULINEBREAK);
++    }
+   }
+ }
+ 

@@ -7,5 +7,7 @@ ac_add_options --disable-debug-symbols
 ac_add_options --disable-tests
 ac_add_options --disable-updater
 ac_add_options --disable-crashreporter
+export MOZ_TELEMETRY_REPORTING=
+export MOZ_DATA_REPORTING=
 ac_add_options --target=x86_64-pc-windows-msvc
 mk_add_options MOZ_OBJDIR=@TOPSRCDIR@/obj-numera

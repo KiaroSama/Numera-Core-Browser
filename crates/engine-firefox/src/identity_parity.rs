@@ -262,6 +262,50 @@ pub(crate) fn validate_and_emit_parity(
         }
         set("numera.identity.storage.quotaMib", Int(i64::from(quota)));
     }
+    if let Some(style) = identity.line_break_style {
+        let crlf = i64::from(matches!(style, core_contracts::LineBreakStyle::Crlf));
+        set("numera.identity.lineBreak.crlf", Int(crlf));
+    }
+    if let Some(font) = &identity.emoji_fallback_font {
+        if font.trim().is_empty()
+            || font.chars().count() > 128
+            || contains_line_break_or_control(font)
+            || font.contains([',', ';'])
+        {
+            return Err(invalid("Firefox emoji_fallback_font is invalid."));
+        }
+        set("numera.identity.font.emojiFallback", Str(font.clone()));
+    }
+    if let Some(frame) = &identity.headless_window_frame {
+        set(
+            "numera.identity.headless.frameInsetTop",
+            Int(i64::from(frame.inset_top_px.unwrap_or(0))),
+        );
+        set(
+            "numera.identity.headless.frameInsetSide",
+            Int(i64::from(frame.inset_side_px.unwrap_or(0))),
+        );
+        set(
+            "numera.identity.headless.frameInsetBottom",
+            Int(i64::from(frame.inset_bottom_px.unwrap_or(0))),
+        );
+    }
+    if identity.telemetry_disabled.unwrap_or(false) {
+        set(
+            "toolkit.telemetry.reportingpolicy.firstRun",
+            FirefoxPrefValue::Bool(false),
+        );
+        set(
+            "datareporting.healthreport.uploadEnabled",
+            FirefoxPrefValue::Bool(false),
+        );
+        set("app.normandy.enabled", FirefoxPrefValue::Bool(false));
+        set(
+            "browser.newtabpage.activity-stream.asrouter.userprefs.cfr.addons",
+            FirefoxPrefValue::Bool(false),
+        );
+        set("dom.push.connection.enabled", FirefoxPrefValue::Bool(false));
+    }
     Ok(())
 }
 
@@ -379,6 +423,14 @@ mod tests {
             webauthn_uvpaa: Some(false),
             bluetooth_available: Some(true),
             storage_quota_mib: Some(4096),
+            line_break_style: Some(core_contracts::LineBreakStyle::Lf),
+            emoji_fallback_font: Some("Noto Color Emoji".into()),
+            headless_window_frame: Some(core_contracts::WindowFrameConfig {
+                inset_top_px: Some(28),
+                inset_side_px: Some(0),
+                inset_bottom_px: Some(0),
+            }),
+            telemetry_disabled: Some(true),
         }
     }
 

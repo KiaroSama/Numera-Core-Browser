@@ -1,0 +1,28 @@
+diff --git a/a/third_party/blink/renderer/platform/blob/blob_data.cc b/b/third_party/blink/renderer/platform/blob/blob_data.cc
+--- a/a/third_party/blink/renderer/platform/blob/blob_data.cc
++++ b/b/third_party/blink/renderer/platform/blob/blob_data.cc
+@@ -48,6 +48,7 @@
+ #include "third_party/blink/public/platform/file_path_conversion.h"
+ #include "third_party/blink/public/platform/platform.h"
+ #include "third_party/blink/renderer/platform/blob/blob_bytes_provider.h"
++#include "third_party/blink/renderer/platform/numera_identity.h"
+ #include "third_party/blink/renderer/platform/instrumentation/tracing/trace_event.h"
+ #include "third_party/blink/renderer/platform/wtf/cross_thread_functional.h"
+ #include "third_party/blink/renderer/platform/wtf/text/line_ending.h"
+@@ -169,6 +170,16 @@ void BlobData::AppendText(const String& text,
+       Utf8Encoding().Encode(text, UnencodableHandling::kNone);
+ 
+   if (do_normalize_line_endings_to_native) {
++    if (const std::optional<bool> force_crlf =
++            ReadNumeraBool("numera-line-break-crlf", "NUMERA_LINE_BREAK_CRLF");
++        force_crlf.has_value()) {
++      const String normalized = *force_crlf ? NormalizeLineEndingsToCrLf(text)
++                                            : NormalizeLineEndingsToLf(text);
++      const std::string encoded =
++          Utf8Encoding().Encode(normalized, UnencodableHandling::kNone);
++      AppendDataInternal(base::as_byte_span(encoded));
++      return;
++    }
+     if (utf8_text.length() >
+         BlobBytesProvider::kMaxConsolidatedItemSizeInBytes) {
+       auto raw_data = RawData::Create();

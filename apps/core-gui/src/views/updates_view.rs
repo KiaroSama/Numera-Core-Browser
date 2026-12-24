@@ -1,39 +1,33 @@
-//! Engines & Updates view with TUF v4 badge, guarded activation, and modular setup.
+//! Engines & Updates view with restrained button hierarchy, real pill toggle switches, and modular setup.
 
 use core_updater::UpdateComponent;
 use iced::{
-    Color, Element, Length,
+    Element, Length,
     widget::{Column, space},
 };
 
 use crate::{
     LauncherApp, LauncherMessage,
     components::{
-        badge_pill, card_frame, divider, format_bytes, hrow, muted_text, section_header,
-        styled_button, ui_text,
+        badge_pill, card_frame, card_title, divider, format_bytes, hrow, mono_badge, muted_text,
+        styled_button, toggle_switch, ui_medium,
     },
     icons::{SHIELD_ICON_SVG, tinted_icon},
     state::{FocusTarget, InstallComponent},
-    theme::{BadgeTone, ButtonVariant, color_or},
+    theme::{BadgeTone, ButtonVariant, InkVioletPalette},
 };
 
 impl LauncherApp {
-    pub(crate) fn updates_view(&self) -> Element<'_, LauncherMessage> {
-        let palette = self.palette();
-        let ok_color = color_or(&palette.state_ok, Color::WHITE);
-
-        let header = section_header(
-            palette,
-            "Engines & Updates",
-            "Update Core Runtime, Chromium, and Firefox independently without interrupting active sessions.",
-        );
-
+    pub(crate) fn updates_view<'a>(
+        &'a self,
+        palette: &'a InkVioletPalette,
+    ) -> Element<'a, LauncherMessage> {
         let toolbar = hrow(
             10.0,
             vec![
                 styled_button(
                     palette,
-                    "Check Updates",
+                    "Check all updates",
                     self.message_for(FocusTarget::CheckUpdates),
                     ButtonVariant::Primary,
                     self.focused_target() == FocusTarget::CheckUpdates,
@@ -41,20 +35,16 @@ impl LauncherApp {
                 hrow(
                     6.0,
                     vec![
-                        tinted_icon(SHIELD_ICON_SVG, 15.0, ok_color).into(),
+                        tinted_icon(SHIELD_ICON_SVG, 15.0, palette.colors.state_ok).into(),
                         badge_pill(palette, "TUF v4 Verified", BadgeTone::Ok),
                     ],
                 )
                 .into(),
-                badge_pill(palette, "Guarded rollback kept", BadgeTone::Accent),
+                badge_pill(palette, "Rollback kept", BadgeTone::Neutral),
             ],
         );
 
-        let mut list = Column::new()
-            .spacing(14)
-            .width(Length::Fill)
-            .push(header)
-            .push(toolbar);
+        let mut list = Column::new().spacing(14).width(Length::Fill).push(toolbar);
 
         for row in &self.update_panel().components {
             let name = component_name(row.component);
@@ -71,30 +61,24 @@ impl LauncherApp {
             let top = hrow(
                 8.0,
                 vec![
-                    ui_text(name).size(16).into(),
-                    badge_pill(
+                    card_title(name).into(),
+                    mono_badge(palette, installed, BadgeTone::Neutral),
+                    mono_badge(
                         palette,
-                        format!("Installed: {installed}"),
-                        BadgeTone::Neutral,
-                    ),
-                    badge_pill(
-                        palette,
-                        format!("Available: {available}"),
-                        BadgeTone::Accent,
+                        available,
+                        if row.available_version.is_some() {
+                            BadgeTone::Accent
+                        } else {
+                            BadgeTone::Neutral
+                        },
                     ),
                     space().width(Length::Fill).into(),
-                    badge_pill(
+                    toggle_switch(
                         palette,
-                        if row.auto_stable_enabled {
-                            "Auto-stable: On"
-                        } else {
-                            "Auto-stable: Off"
-                        },
-                        if row.auto_stable_enabled {
-                            BadgeTone::Ok
-                        } else {
-                            BadgeTone::Warn
-                        },
+                        "Auto-stable",
+                        row.auto_stable_enabled,
+                        LauncherMessage::ToggleAutoStable(row.component),
+                        false,
                     ),
                 ],
             );
@@ -104,23 +88,16 @@ impl LauncherApp {
                 vec![
                     styled_button(
                         palette,
-                        format!("Check {name}"),
+                        "Check",
                         LauncherMessage::CheckComponentUpdate(row.component),
                         ButtonVariant::Secondary,
                         false,
                     ),
                     styled_button(
                         palette,
-                        format!("Update {name}"),
+                        "Update",
                         LauncherMessage::ApplyComponentUpdate(row.component),
-                        ButtonVariant::Primary,
-                        false,
-                    ),
-                    styled_button(
-                        palette,
-                        "Toggle auto-stable",
-                        LauncherMessage::ToggleAutoStable(row.component),
-                        ButtonVariant::Ghost,
+                        ButtonVariant::Secondary,
                         false,
                     ),
                 ],
@@ -137,23 +114,26 @@ impl LauncherApp {
             list = list.push(card_frame(palette, card_col));
         }
 
-        list = list.push(divider(palette)).push(self.modular_setup_card());
+        list = list.push(self.modular_setup_card(palette));
         list.into()
     }
 
-    fn modular_setup_card(&self) -> Element<'_, LauncherMessage> {
-        let palette = self.palette();
+    fn modular_setup_card<'a>(
+        &'a self,
+        palette: &'a InkVioletPalette,
+    ) -> Element<'a, LauncherMessage> {
         let setup = self.modular_setup();
         let total = format_bytes(setup.total_estimated_bytes());
 
         let mut col = Column::new()
             .spacing(10)
             .width(Length::Fill)
-            .push(ui_text("Modular Component Setup").size(17))
+            .push(card_title("Modular Component Setup"))
             .push(muted_text(
                 palette,
-                "Choose which components to install. Sizes are estimates until verified from release metadata.",
-            ));
+                "Select optional components to install. Sizes are estimates until verified from release metadata.",
+            ))
+            .push(divider(palette));
 
         for component in InstallComponent::ALL {
             let selected = setup.is_selected(component);
@@ -162,21 +142,17 @@ impl LauncherApp {
                 10.0,
                 vec![
                     Column::new()
-                        .spacing(2)
+                        .spacing(1)
                         .width(Length::Fill)
-                        .push(ui_text(component.label()).size(14))
+                        .push(ui_medium(component.label()).size(13.5))
                         .push(muted_text(palette, component.description()))
                         .into(),
-                    badge_pill(palette, format!("~{estimate} (est.)"), BadgeTone::Neutral),
-                    styled_button(
+                    mono_badge(palette, format!("~{estimate}"), BadgeTone::Neutral),
+                    toggle_switch(
                         palette,
-                        if selected { "Selected" } else { "Skipped" },
+                        if selected { "On" } else { "Off" },
+                        selected,
                         LauncherMessage::ToggleInstallComponent(component),
-                        if selected {
-                            ButtonVariant::PillActive
-                        } else {
-                            ButtonVariant::PillIdle
-                        },
                         false,
                     ),
                 ],
@@ -186,11 +162,11 @@ impl LauncherApp {
         col = col.push(divider(palette)).push(hrow(
             8.0,
             vec![
-                ui_text(format!("Estimated total download: ~{total} (est.)"))
+                ui_medium(format!("Estimated total: ~{total}"))
                     .size(13)
                     .into(),
                 space().width(Length::Fill).into(),
-                badge_pill(palette, "Fetched on demand", BadgeTone::Accent),
+                badge_pill(palette, "Downloaded on demand", BadgeTone::Accent),
             ],
         ));
 

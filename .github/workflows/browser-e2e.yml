@@ -109,6 +109,23 @@ jobs:
             crashpad=$(dirname "$chromium_bin")/chrome_crashpad_handler
             if [[ -f $crashpad ]]; then chmod u+x "$crashpad"; fi
             chromium_origin=source_compiled_numera
+            chromium_ver="$("$chromium_bin" --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+' | head -n 1 || true)"
+            chromium_major="${chromium_ver%%.*}"
+            if [[ "$chromium_major" =~ ^[0-9]+$ ]]; then
+              cft_url="$(curl -fsSL https://googlechromelabs.github.io/chrome-for-testing/latest-versions-per-milestone-with-downloads.json | jq -er --arg m "$chromium_major" '.milestones[$m].downloads.chromedriver[]? | select(.platform == "linux64") | .url' | head -n 1 || true)"
+              if [[ -n "$cft_url" ]]; then
+                cd_dir="$RUNNER_TEMP/browser-e2e/chromedriver"
+                mkdir -p "$cd_dir"
+                curl -fsSL "$cft_url" -o "$cd_dir/chromedriver.zip"
+                unzip -qo "$cd_dir/chromedriver.zip" -d "$cd_dir"
+                cd_bin="$(find "$cd_dir" -type f -name chromedriver | head -n 1)"
+                if [[ -n "$cd_bin" ]]; then
+                  chmod +x "$cd_bin"
+                  printf 'CHROMEWEBDRIVER=%s\n' "$(dirname "$cd_bin")" >> "$GITHUB_ENV"
+                  printf '%s\n' "$(dirname "$cd_bin")" >> "$GITHUB_PATH"
+                fi
+              fi
+            fi
           else
             if [[ -n $unmodified_chromium ]]; then
               chromium_bin=$unmodified_chromium

@@ -3,13 +3,15 @@
 use serde::Serialize;
 use serde_json::{Value, json};
 
-/// Deterministic sorted list of all exported MCP tool names (33 tools).
-/// Covers 6 offline CLI operations plus all 27 non-handshake NCB-2 operations.
+/// Deterministic sorted list of all exported MCP tool names (35 tools).
+/// Covers 8 offline CLI operations plus all 27 non-handshake NCB-2 operations.
 pub const MCP_TOOL_NAMES: &[&str] = &[
     "automation_attach",
     "cache_inspect",
     "cache_purge",
     "capabilities_get",
+    "device_inspect",
+    "device_list",
     "diagnostics_collect",
     "doctor",
     "donate_info",
@@ -193,13 +195,39 @@ pub fn tool_definitions() -> Vec<ToolDefinition> {
             }),
         },
         ToolDefinition {
+            name: "device_inspect",
+            description: "Resolve one OS or mobile device simulation preset against Chromium or Firefox with honest capability disclosures.",
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "preset_id": { "type": "string" },
+                    "engine": { "type": "string", "enum": ["chromium", "firefox"], "default": "chromium" },
+                    "orientation": { "type": ["string", "null"], "enum": ["portrait", "landscape", null] },
+                    "strictness": { "type": "string", "enum": ["strict", "testing_only"], "default": "testing_only" }
+                },
+                "required": ["preset_id"],
+                "additionalProperties": false
+            }),
+        },
+        ToolDefinition {
+            name: "device_list",
+            description: "List available OS and mobile simulation presets across Windows, Linux, macOS, Android, and iPhone (iOS) offline.",
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "os": { "type": ["string", "null"], "enum": ["windows", "linux", "macos", "android", "ios", null] }
+                },
+                "additionalProperties": false
+            }),
+        },
+        ToolDefinition {
             name: "diagnostics_collect",
             description: "Collect sanitized daemon diagnostics via NCB-2 diagnostics.collect.",
             input_schema: empty_object_schema(),
         },
         ToolDefinition {
             name: "doctor",
-            description: "Inspect CLI health, host hints, device catalog, v0.5.0 identity parity surfaces, and engine presence offline.",
+            description: "Inspect CLI health, host hints, device catalog (8 presets across 5 OS families), v0.6.0 identity parity surfaces, and engine presence offline.",
             input_schema: json!({
                 "type": "object",
                 "properties": {
@@ -295,7 +323,7 @@ pub fn tool_definitions() -> Vec<ToolDefinition> {
         },
         ToolDefinition {
             name: "launch_plan",
-            description: "Compute a verified launch plan for a LaunchSnapshot including v0.5.0 identity parity fields (http_client_hints, webgl_params, audio_profile, media_codecs, battery, network_info, match_media, screen_orientation, webrtc_public_ip, client_rects_noise, system_ui_font, webauthn_uvpaa, bluetooth_available, storage_quota_mib).",
+            description: "Compute a verified launch plan for a LaunchSnapshot including v0.6.0 identity parity fields (http_client_hints, webgl_params, audio_profile, media_codecs, battery, network_info, match_media, screen_orientation, webrtc_public_ip, client_rects_noise, system_ui_font, webauthn_uvpaa, bluetooth_available, storage_quota_mib, line_break_style, emoji_fallback_font, headless_window_frame, telemetry_disabled).",
             input_schema: open_object_schema(
                 "NCB-2 LaunchSnapshot object.",
                 &[

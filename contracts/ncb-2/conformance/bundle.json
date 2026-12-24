@@ -30,10 +30,10 @@
     "contracts/ncb-2/schemas/hello-request.schema.json": "468e3a611b5fe8af5fdeb81d01c9a8a62276f2c1de512ad95a35c448159cebc2",
     "contracts/ncb-2/schemas/hello-result.schema.json": "bd086aa64f6e3bc4b7daea9b83ef3cd4d55e7fbec69ce1a68364cc3d719c0721",
     "contracts/ncb-2/schemas/launch-plan.schema.json": "95f9b1797cab9bcb56abde2eea77cfa59e1654cacf84a96135932c852bb80068",
-    "contracts/ncb-2/schemas/launch-snapshot.schema.json": "f888c06fec44ecc9834f55d4796a6e12b1e992291c33fa31881c7a6db04f9569",
-    "contracts/ncb-2/schemas/request-envelope.schema.json": "e7710d25f02821980674741afdbaec91975b78392e41ee53e5f59437c717dea9",
+    "contracts/ncb-2/schemas/launch-snapshot.schema.json": "2c2e58247c612e9a16c3f7d595e302e76625a26a5289441b8ace5c547f1f7ee7",
+    "contracts/ncb-2/schemas/request-envelope.schema.json": "58c59d8d144adffbbf524315dafeb2a3b76067af58c48fcd6146b8a48388d05a",
     "contracts/ncb-2/schemas/success-envelope.schema.json": "07a74dfa431a1c59701bba39a22d2556fd36fa3fe8ed18ff0a210ab9056e24a2",
-    "contracts/ncb-2/theme-tokens-v1.json": "00a4e27353829165bf2cb31dfe0ed9c77d42154fd406c75380331e3df0ca85b9"
+    "contracts/ncb-2/theme-tokens-v1.json": "5351e35e201bd4ea4bdb80cd42ae96d044602118ec4c177e6bee0590a658af77"
   },
-  "bundle_digest": "e5e4498ece559c3894ced8c2c1561486b19856bd782f1e4c2a3021842ffa9e25"
+  "bundle_digest": "35b30836acdb54ea34937728f7056d5c941d50c95133cc7e0294e0d84364484e"
 }

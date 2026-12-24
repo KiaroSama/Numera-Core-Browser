@@ -1,4 +1,4 @@
-//! Navigation sidebar rail (236px) with brand mark, custom SVG icons, and daemon state.
+//! Navigation sidebar rail (236px) with brand mark, SVG nav icons, and version footer.
 
 use iced::{
     Alignment, ContentFit, Element, Length,
@@ -7,47 +7,40 @@ use iced::{
 
 use crate::{
     LauncherApp, LauncherMessage,
-    components::{badge_pill, divider, hrow, muted_text, nav_button, ui_text},
+    components::{divider, hrow, mono_text, muted_text, nav_button, status_dot, ui_medium},
+    fonts::FONT_DISPLAY_MEDIUM,
     icons::{
         BRAND_LOGO_SVG, NAV_CACHE_SVG, NAV_DIAGNOSTICS_SVG, NAV_DONATE_SVG, NAV_RUNTIME_SVG,
         NAV_UPDATES_SVG,
     },
     state::{CORE_VERSION, FocusTarget, UiView},
-    theme::{BadgeTone, rail_style},
+    theme::rail_style,
 };
 
 impl LauncherApp {
-    pub(crate) fn sidebar_view(&self) -> Element<'_, LauncherMessage> {
-        let palette = self.palette();
+    pub(crate) fn sidebar_view_with<'a>(
+        &'a self,
+        palette: &'a crate::theme::InkVioletPalette,
+    ) -> Element<'a, LauncherMessage> {
         let active_view = self.active_view();
 
         let logo = svg(svg::Handle::from_memory(BRAND_LOGO_SVG))
-            .width(28)
-            .height(28)
+            .width(30)
+            .height(30)
             .content_fit(ContentFit::Contain);
         let brand = hrow(
             10.0,
             vec![
                 logo.into(),
                 Column::new()
-                    .spacing(2)
-                    .push(ui_text("Numera Core").size(14))
-                    .push(muted_text(palette, format!("Runtime v{CORE_VERSION}")))
+                    .spacing(1)
+                    .push(
+                        iced::widget::text("Numera Core")
+                            .font(FONT_DISPLAY_MEDIUM)
+                            .size(15),
+                    )
+                    .push(muted_text(palette, "BROWSER RUNTIME"))
                     .into(),
-            ],
-        );
-
-        let daemon_badge = if self.daemon_connected() {
-            badge_pill(palette, "Connected", BadgeTone::Ok)
-        } else {
-            badge_pill(palette, "Standby", BadgeTone::Warn)
-        };
-        let status_row = hrow(
-            8.0,
-            vec![
-                muted_text(palette, "NCB-2 daemon").into(),
-                space().width(Length::Fill).into(),
-                daemon_badge,
             ],
         );
 
@@ -77,24 +70,38 @@ impl LauncherApp {
             ));
         }
 
+        // Exact Numera Browser `.ps-side-foot` pattern: status dot + state label + right-aligned version.
+        let (dot_color, foot_label) = if self.daemon_connected() {
+            (palette.colors.state_ok, "Engine online")
+        } else {
+            (palette.colors.state_warn, "Standby")
+        };
+        let footer = hrow(
+            8.0,
+            vec![
+                status_dot(dot_color, 8.0),
+                ui_medium(foot_label)
+                    .size(12)
+                    .color(palette.colors.text_secondary)
+                    .into(),
+                space().width(Length::Fill).into(),
+                mono_text(palette, format!("v{CORE_VERSION}"), 11.5).into(),
+            ],
+        );
+
         let rail_content = Column::new()
             .spacing(14)
-            .padding(16)
+            .padding([18, 14])
             .align_x(Alignment::Start)
             .width(Length::Fill)
             .height(Length::Fill)
             .push(brand)
             .push(divider(palette))
-            .push(status_row)
-            .push(divider(palette))
-            .push(muted_text(palette, "WORKSPACE"))
+            .push(mono_text(palette, "WORKSPACE", 10.5))
             .push(nav)
             .push(space().height(Length::Fill))
-            .push(badge_pill(
-                palette,
-                "Website theme isolated",
-                BadgeTone::Neutral,
-            ));
+            .push(divider(palette))
+            .push(footer);
 
         let style = rail_style(palette);
         container(rail_content)

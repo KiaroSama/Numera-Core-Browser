@@ -47,4 +47,22 @@ mod tests {
             assert!(schema.is_some_and(Value::is_object), "missing {name}");
         }
     }
+
+    #[test]
+    fn schemas_match_committed_files() -> Result<(), Box<dyn std::error::Error>> {
+        let schemas_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../contracts/ncb-2/schemas");
+        let update = std::env::var("NUMERA_UPDATE_SCHEMAS").as_deref() == Ok("1");
+        for (name, value) in export_schemas() {
+            let mut rendered = serde_json::to_string_pretty(&value)?;
+            rendered.push('\n');
+            let path = schemas_dir.join(name);
+            if update {
+                std::fs::write(&path, rendered.as_bytes())?;
+            }
+            let disk = std::fs::read_to_string(&path)?.replace("\r\n", "\n");
+            assert_eq!(disk, rendered, "schema drift in {name}");
+        }
+        Ok(())
+    }
 }

@@ -25,6 +25,27 @@ pub(crate) fn call_tool(
     ctx: &McpContext,
 ) -> Result<Value, Failure> {
     match name {
+        "device_list" => {
+            let os = args.get("os").and_then(Value::as_str);
+            local::run_device_list(os)
+        }
+        "device_inspect" => {
+            let preset_id = args
+                .get("preset_id")
+                .and_then(Value::as_str)
+                .filter(|s| !s.is_empty())
+                .ok_or_else(|| Failure::invalid("Missing required preset_id argument."))?;
+            let engine = args
+                .get("engine")
+                .and_then(Value::as_str)
+                .unwrap_or("chromium");
+            let orientation = args.get("orientation").and_then(Value::as_str);
+            let strictness = args
+                .get("strictness")
+                .and_then(Value::as_str)
+                .unwrap_or("testing_only");
+            local::run_device_inspect(preset_id, engine, orientation, strictness)
+        }
         "doctor" => run_doctor(args, ctx),
         "donate_info" => run_donate(),
         "media_inventory" => run_media_inventory(args),

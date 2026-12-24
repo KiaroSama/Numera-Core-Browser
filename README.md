@@ -13,7 +13,7 @@
 [![Platform support](https://img.shields.io/badge/Platform-Win%20x64%2Farm64%20%7C%20Linux%20x64%2Farm64-0891b2?style=flat-square)](#platform-support)
 [![Install options](https://img.shields.io/badge/Install-MSI%20%7C%20Portable%20%7C%20CLI%20%7C%20DEB-059669?style=flat-square)](#releases-and-tags)
 [![NCB-2 protocol](https://img.shields.io/badge/Contract-NCB--2%20%7C%2028%20ops-7e22ce?style=flat-square)](contracts/ncb-2/PROTOCOL.md)
-[![MCP server](https://img.shields.io/badge/MCP-33%20synced%20tools-4338ca?style=flat-square)](#three-surface-parity-gui-cli-and-mcp)
+[![MCP server](https://img.shields.io/badge/MCP-35%20synced%20tools-4338ca?style=flat-square)](#three-surface-parity-gui-cli-and-mcp)
 [![Repository size](https://img.shields.io/github/repo-size/KiaroSama/Numera-Core-Browser?style=flat-square&color=ca8a04)](#workspace-layout)
 [![Supported engines](https://img.shields.io/badge/Engines-Chromium%20%7C%20Firefox-2563eb?style=flat-square)](#architecture)
 [![TypeScript E2E](https://img.shields.io/badge/E2E-TypeScript%20%7C%20Oxlint-0f766e?style=flat-square)](#build-and-test)
@@ -22,7 +22,7 @@
 
 </div>
 
-Numera Core Browser is a pure-Rust control plane for isolated Chromium and Firefox sessions. It ships as a **two-binary runtime**: the Orbita-style desktop runtime console (`Numera core Browser`) and the multi-call headless binary (`Numera-Browser-core-cli`), which houses the CLI, stdio MCP server (33 tools), durable NCB-2 daemon (`__daemon`), and per-profile worker (`__engine-host`) while keeping separate OS process isolation.
+Numera Core Browser is a pure-Rust control plane for isolated Chromium and Firefox sessions. It ships as a **two-binary runtime**: the desktop runtime console (`Numera core Browser`) and the multi-call headless binary (`Numera-Browser-core-cli`), which houses the CLI, stdio MCP server (35 tools), durable NCB-2 daemon (`__daemon`), and per-profile worker (`__engine-host`) while keeping separate OS process isolation.
 
 Profile data for Chromium and Firefox stays strictly separated. Updates use Ed25519-signed TUF `v1.0.37` metadata with automatic lease-safe cleanup, and every surface exposes storage scanning and cache cleanup without touching active profiles or sessions.
 
@@ -36,15 +36,15 @@ Windows builds use PowerShell 7 (`pwsh`); Linux builds use a POSIX shell. [rust-
 
 Every non-visual capability ships on all three interfaces at the same time and is locked by an automated parity test (`tests/integration/cli_mcp_gui_parity.rs`):
 
-- **Desktop Runtime Console (`Numera core Browser.exe` / `Numera core Browser`):** An English-only Ink-Violet `iced 0.14.0` Orbita-style console matching `Numera Browser`'s palette and compact Sun/Moon icon theme toggle, with an embedded titlebar icon, no console window on Windows, and five views (`Runtime`, `Engines & Updates`, `Storage & Cache`, `Diagnostics`, and `Support & Donate`). Profile management lives in `Numera Browser`, not duplicated here.
-- **Headless Multi-Call CLI (`Numera-Browser-core-cli.exe` / `Numera-Browser-core-cli`):** Supports all 28 NCB-2 operations plus offline `doctor`, `media-inventory`, `donate`, `install {plan|repair|uninstall}`, `cache {inspect|purge}`, and hidden multi-call `__daemon` / `__engine-host` modes with deterministic exit codes (`0, 2, 3, 4, 5, 6, 7`) and clean `--json` stdout.
-- **Stdio MCP Server (`Numera-Browser-core-cli mcp`):** Speaks newline-delimited JSON-RPC 2.0 over stdin/stdout (supports both MCP `2026-07-28` `server/discover` and `2025-11-25` `initialize`), exposing 33 sorted tools mapped directly to the shared CLI and daemon handlers. Logs go strictly to stderr and the run log file.
+- **Desktop Runtime Console (`Numera core Browser.exe` / `Numera core Browser`):** An English-only Ink-Violet `iced 0.14.0` console with bundled static SIL OFL 1.1 fonts (`Inter`, `Space Grotesk`, `JetBrains Mono`), a directional 680 ms Glimm silver horizontal theme sweep (Dark to Light right-to-left, Light to Dark left-to-right), pill toggle switches, a bottom-left live engine status and `v0.6.0` version footer, and five views (`Runtime` with built-in OS and device simulation across Windows, Linux, macOS, Android, and iPhone/iOS, `Engines & Updates`, `Storage & Cache`, `Diagnostics`, and `Support & Donate`). Profile management lives in `Numera Browser`.
+- **Headless Multi-Call CLI (`Numera-Browser-core-cli.exe` / `Numera-Browser-core-cli`):** Supports all 28 NCB-2 operations plus offline `doctor`, `device {list|inspect}`, `media-inventory`, `donate`, `install {plan|repair|uninstall}`, `cache {inspect|purge}`, and hidden multi-call `__daemon` / `__engine-host` modes with deterministic exit codes (`0, 2, 3, 4, 5, 6, 7`) and clean `--json` stdout.
+- **Stdio MCP Server (`Numera-Browser-core-cli mcp`):** Speaks newline-delimited JSON-RPC 2.0 over stdin/stdout (supports both MCP `2026-07-28` `server/discover` and `2025-11-25` `initialize`), exposing 35 sorted tools mapped directly to the shared CLI and daemon handlers. Logs go strictly to stderr and the run log file.
 
 ## Architecture
 
 `Numera-Browser-core-cli __daemon` serves all 28 [NCB-2](contracts/ncb-2/PROTOCOL.md) operations over an ACL-restricted Windows named pipe or Unix domain socket. A SQLite WAL journal tracks profile leases, sessions, operations, and update policies. Each active profile runs inside its own isolated `Numera-Browser-core-cli __engine-host` worker process, receiving settings through a private stdin pipe (`--bootstrap-stdin`). Proxy-required sessions route through a worker-owned loopback TCP/SOCKS5 relay (including RFC 1928 `UDP ASSOCIATE`) and fail closed instead of falling back to direct networking.
 
-Identity derivation stays in pure Rust (`core-identity`) with fail-closed IANA timezone checks, WebGL software-renderer coherence warnings, normalized font allowlists, desktop pointer/hover checks, HTTP Client Hints, extended WebGL2/audio/codec profiles, battery/network info, `matchMedia`, and screen orientation. Clean-room C++ patch queues for Chromium (`158`/`159`, 15 patches) and Firefox (`161.0`, 12 patches) live under `engines/chromium/patches/` and `engines/firefox/patches/`. See [dual-engine parity](docs/dual-engine-parity.md) for verified coverage and explicit exclusions.
+Identity derivation stays in pure Rust (`core-identity`) across 18 parity surfaces: fail-closed IANA timezone checks, WebGL software-renderer coherence warnings, normalized font allowlists with per-OS cohesive font sets (including emoji fallbacks), desktop pointer/hover checks, HTTP Client Hints, extended WebGL2/audio/codec profiles, battery/network info, `matchMedia`, screen orientation, WebRTC public IP, `ClientRects` noise seed, `system-ui` font, WebAuthn UVPAA, Bluetooth availability, storage quota, bidirectional CRLF/LF `Blob` line-ending parity, headless window frame insets, and telemetry opt-out defaults. Clean-room C++ patch queues for Chromium (`158`/`159`, 17 patches) and Firefox (`161.0`, 14 patches) live under `engines/chromium/patches/` and `engines/firefox/patches/`. See [dual-engine parity](docs/dual-engine-parity.md) for coverage and explicit exclusions.
 
 For updates, `core-updater` verifies Ed25519 TUF `v1.0.37` metadata, stages immutable packages, switches pointers atomically, and runs `apply_guarded_update` to remove unleased obsolete packages and stale temp files automatically. `cache.inspect` and `cache.purge` scan only allowlisted cache categories (`staged_old_packages`, `stale_downloads`, `temp_scratch`, `old_logs`, `orphaned_snapshots`), skip symlinks and locked files, and leave active profiles, cookies, credentials, and leased packages untouched.
 
@@ -52,7 +52,7 @@ For updates, `core-updater` verifies Ed25519 TUF `v1.0.37` metadata, stages immu
 
 | Path | Purpose |
 | --- | --- |
-| `apps/core-gui/` | English-only Orbita-style Ink-Violet `iced 0.14.0` Runtime Console (`Numera core Browser`) with window icon, Sun/Moon toggle, and 5 WCAG 2.2 AA views |
+| `apps/core-gui/` | English-only Ink-Violet `iced 0.14.0` Runtime Console (`Numera core Browser`) with bundled OFL fonts, Glimm theme sweep, built-in OS/device simulation, and 5 views |
 | `apps/core-uninstaller/` | Pure-Rust Windows `uninstall.exe` preserving user profiles unless `--purge-data` is selected |
 | `crates/core-domain/` | Core domain types, identifiers, and canonical support info |
 | `crates/core-contracts/` | 28-operation NCB-2 wire types, duplicate-key-rejecting codec, and JSON schemas |
@@ -65,13 +65,13 @@ For updates, `core-updater` verifies Ed25519 TUF `v1.0.37` metadata, stages immu
 | `crates/core-engine-host/` | Library-first per-profile worker (`__engine-host`) with private stdin bootstrap and session-owned proxy relay |
 | `crates/core-daemon/` | Library-first NCB-2 daemon (`__daemon`) for all 28 operations with SQLite WAL journal and restart reconciliation |
 | `crates/core-client/` | Authenticated Named Pipe / Unix domain socket client shared by GUI, CLI, and MCP |
-| `crates/core-cli/` | Multi-call `Numera-Browser-core-cli` (CLI + synced 33-tool stdio MCP + `__daemon` + `__engine-host`) |
+| `crates/core-cli/` | Multi-call `Numera-Browser-core-cli` (CLI + synced 35-tool stdio MCP + `__daemon` + `__engine-host`) |
 | `crates/core-acceptance/` | Cross-crate acceptance and parity test harness |
 | `contracts/ncb-2/` | Protocol spec, JSON schemas, conformance bundle, Ink-Violet theme tokens, and wire fixtures |
-| `devices/` | Provenance-backed `catalog-v1.json` device preset catalog |
+| `devices/` | Provenance-backed `catalog-v1.json` device preset catalog (8 presets across 5 OS families) |
 | `docs/` | Acceptance matrix and report (`docs/acceptance/`), `SIGNING.md`, `dual-engine-parity.md`, `manager-ncb2-integration.md`, `device-compatibility.md`, `media-and-extensions.md`, and ADRs |
-| `engines/chromium/` | Pinned Chromium source lock, build configs, and 15 clean-room C++ patches |
-| `engines/firefox/` | Pinned Firefox `161.0` source lock, `.mozconfig` files, and 12 clean-room C++ patches |
+| `engines/chromium/` | Pinned Chromium source lock, build configs, and 17 clean-room C++ patches |
+| `engines/firefox/` | Pinned Firefox `161.0` source lock, `.mozconfig` files, and 14 clean-room C++ patches |
 | `packaging/` | Per-user Windows WiX v4 MSI (`MajorUpgrade Schedule="afterInstallInitialize"`) + portable ZIP + standalone CLI, and Linux DEB/AppImage/tarball scripts |
 | `release/` | Stable channel manifest and JSON schemas for TUF metadata |
 | `tests/browser-e2e/` | Strict TypeScript browser E2E suite linted with `Oxlint` (`@cloudflare/oxlint-config`) and formatted with `Oxfmt` |

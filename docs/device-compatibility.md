@@ -4,7 +4,7 @@
 
 | Mode | Chromium (Blink/V8) | Firefox (Gecko/SpiderMonkey) |
 | --- | --- | --- |
-| `desktop` | The desktop runtime supplies screen geometry and input behavior. User-Agent Client Hints depend on the engine build and context. | The desktop runtime supplies screen geometry and input behavior. `navigator.userAgentData` is intentionally absent. |
+| `desktop` | Covers Windows, Linux, and macOS persona presets (8 catalog presets total across 5 OS families). The runtime supplies screen geometry and input behavior; macOS persona on Windows/Linux is desktop-engine simulation, not native macOS Chromium/Safari. | Covers Windows, Linux, and macOS persona presets. `navigator.userAgentData` is intentionally absent. |
 | `android-emulated` | CDP can emulate viewport, DPR, and touch. Android User-Agent Client Hints are supported on capable builds. Check screen and input readings against the requested preset. | `user.js` preferences and supported BiDi commands cover only part of the simulation. Do not assume Chromium parity or User-Agent Client Hints. |
 | `ios-emulated` | `TestingOnly`. iPhone-like layout and interaction tests run on desktop Chromium. The preset leaves User-Agent Client Hints unset; that does not remove the API from Chromium. | `TestingOnly`. Layout and interaction tests run on desktop Firefox with the same partial coverage as other emulated modes. `navigator.userAgentData` remains absent. |
 

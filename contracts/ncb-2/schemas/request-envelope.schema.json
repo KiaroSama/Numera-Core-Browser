@@ -451,6 +451,12 @@
             "null"
           ]
         },
+        "emoji_fallback_font": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "font_allowlist": {
           "items": {
             "type": "string"
@@ -479,6 +485,16 @@
             "null"
           ]
         },
+        "headless_window_frame": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WindowFrameConfig"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "hover": {
           "type": [
             "boolean",
@@ -499,6 +515,16 @@
           "type": [
             "string",
             "null"
+          ]
+        },
+        "line_break_style": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LineBreakStyle"
+            },
+            {
+              "type": "null"
+            }
           ]
         },
         "match_media": {
@@ -623,6 +649,12 @@
         "system_ui_font": {
           "type": [
             "string",
+            "null"
+          ]
+        },
+        "telemetry_disabled": {
+          "type": [
+            "boolean",
             "null"
           ]
         },
@@ -850,6 +882,14 @@
       "enum": [
         "retain_until_explicit_stop",
         "stop_on_explicit_owner_release"
+      ],
+      "type": "string"
+    },
+    "LineBreakStyle": {
+      "description": "Line-ending style exposed by cross-OS `native-line-break` persona parity.",
+      "enum": [
+        "lf",
+        "crlf"
       ],
       "type": "string"
     },
@@ -1610,6 +1650,40 @@
         "follow_profile_default"
       ],
       "type": "string"
+    },
+    "WindowFrameConfig": {
+      "additionalProperties": false,
+      "description": "Optional claimed outer chrome insets and screen bounds in headless/virtual-display mode.",
+      "properties": {
+        "inset_bottom_px": {
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "inset_side_px": {
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "inset_top_px": {
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",

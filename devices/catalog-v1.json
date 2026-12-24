@@ -73,6 +73,76 @@
       "requires_testing_only_on_desktop_engines": false
     },
     {
+      "preset_id": "desktop-macos-1440p",
+      "display_name": "macOS Desktop Retina 1440p (Emulated Persona)",
+      "device_mode": "desktop",
+      "native_os_runtime": "macos_desktop_emulated",
+      "provenance": {
+        "source_kind": "w3c_mq4_and_hardware_spec",
+        "source_reference": "1440x900 CSS px @ 2.0 DPR macOS desktop persona with 25px menu bar reserve; runs on Windows/Linux engines (not native macOS)",
+        "verified_utc": "2026-12-24T00:00:00Z",
+        "catalog_revision": 2
+      },
+      "base_orientation": "landscape",
+      "geometry": {
+        "screen_width": 1440,
+        "screen_height": 900,
+        "avail_width": 1440,
+        "avail_height": 875,
+        "viewport_width": 1280,
+        "viewport_height": 760,
+        "device_pixel_ratio": 2.0
+      },
+      "interaction": {
+        "max_touch_points": 0,
+        "pointer": "fine",
+        "any_pointer": "fine",
+        "hover": "hover",
+        "any_hover": "hover"
+      },
+      "navigator_platform": "MacIntel",
+      "mobile_network_hint": null,
+      "ua_ch_model": null,
+      "ua_ch_platform": "macOS",
+      "ua_ch_platform_version": "15.2.0",
+      "requires_testing_only_on_desktop_engines": false
+    },
+    {
+      "preset_id": "desktop-macos-1080p",
+      "display_name": "macOS Desktop 1080p (Emulated Persona)",
+      "device_mode": "desktop",
+      "native_os_runtime": "macos_desktop_emulated",
+      "provenance": {
+        "source_kind": "w3c_mq4_and_hardware_spec",
+        "source_reference": "1920x1080 CSS px @ 1.0 DPR macOS desktop persona with 25px menu bar reserve; runs on Windows/Linux engines (not native macOS)",
+        "verified_utc": "2026-12-24T00:00:00Z",
+        "catalog_revision": 2
+      },
+      "base_orientation": "landscape",
+      "geometry": {
+        "screen_width": 1920,
+        "screen_height": 1080,
+        "avail_width": 1920,
+        "avail_height": 1055,
+        "viewport_width": 1440,
+        "viewport_height": 900,
+        "device_pixel_ratio": 1.0
+      },
+      "interaction": {
+        "max_touch_points": 0,
+        "pointer": "fine",
+        "any_pointer": "fine",
+        "hover": "hover",
+        "any_hover": "hover"
+      },
+      "navigator_platform": "MacIntel",
+      "mobile_network_hint": null,
+      "ua_ch_model": null,
+      "ua_ch_platform": "macOS",
+      "ua_ch_platform_version": "15.2.0",
+      "requires_testing_only_on_desktop_engines": false
+    },
+    {
       "preset_id": "android-pixel-9",
       "display_name": "Android Phone Profile (Pixel 9 Viewport)",
       "device_mode": "android-emulated",

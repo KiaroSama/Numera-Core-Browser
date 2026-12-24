@@ -38,6 +38,13 @@ pub trait LauncherActions: fmt::Debug {
             engine_label(engine)
         )))
     }
+    fn launch_engine_with_device(
+        &mut self,
+        engine: EngineFamily,
+        _device: &crate::state::DeviceSimState,
+    ) -> Result<String, CoreError> {
+        self.launch_engine(engine)
+    }
     fn stop_profile(&mut self, profile_id: &ProfileId) -> Result<String, CoreError>;
     fn check_updates(&mut self, component: UpdateComponent) -> Result<String, CoreError>;
     fn apply_update(&mut self, component: UpdateComponent) -> Result<String, CoreError>;
@@ -252,6 +259,14 @@ impl LauncherActions for CoreClientActions {
     }
 
     fn launch_engine(&mut self, engine: EngineFamily) -> Result<String, CoreError> {
+        self.launch_engine_with_device(engine, &crate::state::DeviceSimState::default())
+    }
+
+    fn launch_engine_with_device(
+        &mut self,
+        engine: EngineFamily,
+        device: &crate::state::DeviceSimState,
+    ) -> Result<String, CoreError> {
         if self.is_connected()
             && let Some(profile_id) = self
                 .engines
@@ -262,7 +277,9 @@ impl LauncherActions for CoreClientActions {
             return self.launch_profile(&profile_id);
         }
         if let Some(bin) = find_installed_engine_binary(engine) {
-            Command::new(&bin).spawn().map_err(|_| {
+            let mut cmd = Command::new(&bin);
+            crate::actions_helpers::apply_device_preset_args(&mut cmd, engine, device);
+            cmd.spawn().map_err(|_| {
                 error(
                     ErrorCode::RecoveryRequired,
                     &format!(
@@ -272,9 +289,14 @@ impl LauncherActions for CoreClientActions {
                 )
             })?;
             return Ok(format!(
-                "Launched {} standalone ({}).",
+                "Launched {} ({}, {}).",
                 engine_label(engine),
-                bin.display()
+                device.preset_id,
+                if device.portrait {
+                    "portrait"
+                } else {
+                    "landscape"
+                }
             ));
         }
         Err(unavailable(&format!(

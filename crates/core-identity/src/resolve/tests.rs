@@ -62,6 +62,10 @@ fn request(seed: u8) -> IdentityRequest {
         webauthn_uvpaa: None,
         bluetooth_available: None,
         storage_quota_mib: None,
+        line_break_style: None,
+        emoji_fallback_font: None,
+        headless_window_frame: None,
+        telemetry_disabled: None,
     }
 }
 
