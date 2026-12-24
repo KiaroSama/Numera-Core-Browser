@@ -291,3 +291,87 @@ fn keypress(event: keyboard::Event) -> Option<LauncherMessage> {
         _ => None,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use iced::keyboard::{Key, Modifiers, key::Named};
+
+    fn named_key(key: Named, modifiers: Modifiers, repeat: bool) -> keyboard::Event {
+        keyboard::Event::KeyPressed {
+            key: Key::Named(key),
+            modified_key: Key::Named(key),
+            physical_key: keyboard::key::Physical::Unidentified(
+                keyboard::key::NativeCode::Unidentified,
+            ),
+            location: keyboard::Location::Standard,
+            modifiers,
+            text: None,
+            repeat,
+        }
+    }
+
+    #[test]
+    fn host_theme_and_keyboard_helpers_map_expected_messages() {
+        assert_eq!(
+            host_theme_message(iced::theme::Mode::Dark),
+            LauncherMessage::SetHostSystemDark(true)
+        );
+        assert_eq!(
+            host_theme_message(iced::theme::Mode::None),
+            LauncherMessage::SetHostSystemDark(true)
+        );
+        assert_eq!(
+            host_theme_message(iced::theme::Mode::Light),
+            LauncherMessage::SetHostSystemDark(false)
+        );
+
+        assert_eq!(
+            keypress(named_key(Named::F5, Modifiers::empty(), false)),
+            Some(LauncherMessage::RefreshFromDaemon)
+        );
+        assert_eq!(
+            keypress(named_key(Named::Tab, Modifiers::empty(), false)),
+            Some(LauncherMessage::FocusNext)
+        );
+        assert_eq!(
+            keypress(named_key(Named::Tab, Modifiers::SHIFT, false)),
+            Some(LauncherMessage::FocusPrevious)
+        );
+        assert_eq!(
+            keypress(named_key(Named::Enter, Modifiers::empty(), false)),
+            Some(LauncherMessage::ActivateFocused)
+        );
+        assert_eq!(
+            keypress(named_key(Named::Space, Modifiers::empty(), false)),
+            Some(LauncherMessage::ActivateFocused)
+        );
+        assert_eq!(
+            keypress(named_key(Named::Tab, Modifiers::empty(), true)),
+            None
+        );
+        assert_eq!(
+            keypress(named_key(Named::Escape, Modifiers::empty(), false)),
+            None
+        );
+    }
+
+    #[test]
+    fn app_accessors_and_theme_return_consistent_state() -> Result<(), CoreError> {
+        let mut app = LauncherApp::new(Vec::new(), true)?;
+        assert!(!app.daemon_connected());
+        app.set_daemon_connected(true);
+        assert!(app.daemon_connected());
+        assert_eq!(app.active_session_count(), 0);
+        assert_eq!(app.focus_order().len(), FocusTarget::ALL.len());
+        assert!(app.focus_ring_hex().starts_with('#'));
+        assert!(!app.engine_status(EngineFamily::Chromium).is_empty());
+        assert!(!app.engine_status(EngineFamily::Firefox).is_empty());
+        assert!(app.copied_wallet_network().is_none());
+        assert!(!app.last_status().is_empty());
+        let _ = app.theme();
+        let _ = app.subscription();
+        let _ = app.apply_message(LauncherMessage::SetChromeThemeMode(ChromeThemeMode::Dark));
+        Ok(())
+    }
+}

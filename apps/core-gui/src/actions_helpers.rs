@@ -92,3 +92,51 @@ where
         })?
         .map_err(|err| *err)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn helpers_build_profile_row_snapshots_and_unavailable_errors() -> Result<(), CoreError> {
+        let id = ProfileId::new_v4();
+        let row = profile_row(id.clone(), EngineFamily::Firefox);
+        assert_eq!(row.profile_id, id);
+        assert_eq!(row.engine_family, EngineFamily::Firefox);
+        assert!(!row.active_session);
+
+        let chromium_snap = default_snapshot(&id, EngineFamily::Chromium)?;
+        assert_eq!(chromium_snap.engine, EngineFamily::Chromium);
+        let firefox_snap = default_snapshot(&id, EngineFamily::Firefox)?;
+        assert_eq!(firefox_snap.engine, EngineFamily::Firefox);
+
+        let err = unavailable("not ready");
+        assert_eq!(err.code, ErrorCode::UnsupportedCapability);
+        assert_eq!(err.message, "not ready");
+
+        let _ = find_installed_engine_binary(EngineFamily::Chromium);
+        let _ = find_installed_engine_binary(EngineFamily::Firefox);
+        Ok(())
+    }
+
+    #[test]
+    fn run_worker_returns_ok_error_and_catches_panic() -> Result<(), CoreError> {
+        let ok = run_worker(|| Ok(serde_json::json!({ "ok": true })))?;
+        assert_eq!(ok, serde_json::json!({ "ok": true }));
+
+        assert_eq!(
+            run_worker(|| Err(Box::new(unavailable("boom"))))
+                .err()
+                .map(|err| err.code),
+            Some(ErrorCode::UnsupportedCapability)
+        );
+
+        assert_eq!(
+            run_worker(|| std::panic::resume_unwind(Box::new("worker panic")))
+                .err()
+                .map(|err| err.code),
+            Some(ErrorCode::RecoveryRequired)
+        );
+        Ok(())
+    }
+}

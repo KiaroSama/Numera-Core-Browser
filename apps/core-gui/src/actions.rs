@@ -428,3 +428,105 @@ impl LauncherActions for CoreClientActions {
         })
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn offline_actions_fail_closed_without_endpoint_or_token() -> Result<(), CoreError> {
+        let mut actions = CoreClientActions::new(None, None);
+        assert!(!actions.is_connected());
+
+        let id = ProfileId::new_v4();
+        let snap = default_snapshot(&id, EngineFamily::Chromium)?;
+        actions.set_launch_snapshot(snap);
+        actions.set_diagnostics_dir(std::env::temp_dir());
+
+        assert!(actions.refresh_profiles().is_err());
+        assert!(actions.launch_profile(&id).is_err());
+        assert!(actions.stop_profile(&id).is_err());
+        assert!(actions.check_updates(UpdateComponent::Core).is_err());
+        assert!(actions.check_updates(UpdateComponent::Chromium).is_err());
+        assert!(actions.apply_update(UpdateComponent::Firefox).is_err());
+        assert!(
+            actions
+                .set_auto_stable(UpdateComponent::Core, false)
+                .is_err()
+        );
+        assert!(actions.export_diagnostics(Path::new(".")).is_err());
+        assert!(actions.inspect_cache().is_err());
+        assert!(
+            actions
+                .purge_cache(CachePurgeRequest {
+                    categories: None,
+                    dry_run: true,
+                })
+                .is_err()
+        );
+        let with_endpoint =
+            CoreClientActions::from_cli_or_env(Some("127.0.0.1:0".into()), Some("T".repeat(40)));
+        assert!(with_endpoint.is_connected());
+        assert_eq!(
+            with_endpoint.engine_family(UpdateComponent::Chromium)?,
+            EngineFamily::Chromium
+        );
+        assert_eq!(
+            with_endpoint.engine_family(UpdateComponent::Firefox)?,
+            EngineFamily::Firefox
+        );
+        assert_eq!(
+            with_endpoint
+                .engine_family(UpdateComponent::Core)
+                .err()
+                .map(|err| err.code),
+            Some(ErrorCode::UnsupportedCapability)
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn default_trait_launch_engine_reports_unavailable() -> Result<(), CoreError> {
+        #[derive(Debug)]
+        struct Minimal;
+        impl LauncherActions for Minimal {
+            fn launch_profile(&mut self, _id: &ProfileId) -> Result<String, CoreError> {
+                Ok(String::new())
+            }
+            fn stop_profile(&mut self, _id: &ProfileId) -> Result<String, CoreError> {
+                Ok(String::new())
+            }
+            fn check_updates(&mut self, _c: UpdateComponent) -> Result<String, CoreError> {
+                Ok(String::new())
+            }
+            fn apply_update(&mut self, _c: UpdateComponent) -> Result<String, CoreError> {
+                Ok(String::new())
+            }
+            fn set_auto_stable(&mut self, _c: UpdateComponent, _e: bool) -> Result<(), CoreError> {
+                Ok(())
+            }
+            fn export_diagnostics(&mut self, _d: &Path) -> Result<PathBuf, CoreError> {
+                Ok(PathBuf::new())
+            }
+            fn inspect_cache(&mut self) -> Result<CacheInspectionReport, CoreError> {
+                Err(unavailable("no"))
+            }
+            fn purge_cache(
+                &mut self,
+                _r: CachePurgeRequest,
+            ) -> Result<CachePurgeReport, CoreError> {
+                Err(unavailable("no"))
+            }
+        }
+        let mut minimal = Minimal;
+        assert!(minimal.refresh_profiles()?.is_empty());
+        assert_eq!(
+            minimal
+                .launch_engine(EngineFamily::Chromium)
+                .err()
+                .map(|err| err.code),
+            Some(ErrorCode::UnsupportedCapability)
+        );
+        Ok(())
+    }
+}

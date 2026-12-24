@@ -266,3 +266,88 @@ async fn udp_associate_fails_closed_on_auth_rejection_and_http_scheme() -> TestR
     timeout(Duration::from_secs(5), server).await???;
     Ok(())
 }
+
+#[test]
+fn udp_codec_rejects_invalid_domains_and_truncated_frames() -> TestResult {
+    for bad_domain in ["", "a".repeat(256).as_str(), "bad-é.example"] {
+        let msg = Socks5UdpDatagram {
+            host: ProxyHost::Domain(bad_domain.into()),
+            port: nonzero(53)?,
+            payload: b"x".to_vec(),
+        };
+        assert!(encode_udp_datagram(&msg).is_err());
+    }
+    // Truncated IPv4, IPv6, domain, and port
+    assert!(decode_udp_datagram(&[0, 0, 0, 1, 127, 0]).is_err());
+    assert!(decode_udp_datagram(&[0, 0, 0, 4, 0, 0, 0, 1]).is_err());
+    assert!(decode_udp_datagram(&[0, 0, 0, 3, 5, b'a', b'b']).is_err());
+    assert!(decode_udp_datagram(&[0, 0, 0, 3]).is_err());
+    assert!(decode_udp_datagram(&[0, 0, 0, 3, 2, 0xff, 0xfe, 0, 53]).is_err());
+    assert!(decode_udp_datagram(&[0, 0, 0, 1, 127, 0, 0, 1, 0]).is_err());
+    Ok(())
+}
+
+#[tokio::test]
+async fn udp_associate_handles_unspecified_ip_domain_and_rejects_bad_replies() -> TestResult {
+    let store: Arc<dyn CredentialStore> = Arc::new(MemoryCredentialStore::new());
+
+    // Missing secret in store fails with AuthenticationFailed.
+    let missing_spec = validate_proxy_spec(
+        &socks_spec(
+            ProxyScheme::Socks5h,
+            1080,
+            Some(SecretRef::parse("missing")?),
+        )?,
+        UnencryptedAuthPolicy::ExplicitlyAcknowledged,
+    )?;
+    let missing_err =
+        start_socks5_udp_associate(&missing_spec, "local", &SessionId::new_v4(), &store)
+            .await
+            .err()
+            .ok_or_else(|| io::Error::other("Expected missing credential failure."))?;
+    assert_eq!(missing_err.code, ErrorCode::AuthenticationFailed);
+
+    // Reply cases: REP!=0, port=0, 0.0.0.0 fallback to peer_ip, ATYP_DOMAIN("localhost").
+    let cases: [(&[u8], bool); 4] = [
+        (&[5, 1, 0, 1, 127, 0, 0, 1, 0x10, 0x00], false),
+        (&[5, 0, 0, 1, 127, 0, 0, 1, 0x00, 0x00], false),
+        (&[5, 0, 0, 1, 0, 0, 0, 0, 0x10, 0x01], true),
+        (
+            &[
+                5, 0, 0, 3, 9, b'l', b'o', b'c', b'a', b'l', b'h', b'o', b's', b't', 0x10, 0x02,
+            ],
+            true,
+        ),
+    ];
+    for (reply_bytes, should_succeed) in cases {
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await?;
+        let port = listener.local_addr()?.port();
+        let reply_vec = reply_bytes.to_vec();
+        let server = tokio::spawn(async move {
+            let (mut ctrl, _) = listener.accept().await?;
+            let mut greeting = [0u8; 3];
+            ctrl.read_exact(&mut greeting).await?;
+            ctrl.write_all(&[5, 0]).await?;
+            let mut req = [0u8; 10];
+            ctrl.read_exact(&mut req).await?;
+            ctrl.write_all(&reply_vec).await?;
+            let mut eof = [0u8; 1];
+            let _ = ctrl.read(&mut eof).await;
+            Ok::<(), io::Error>(())
+        });
+        let spec = validate_proxy_spec(
+            &socks_spec(ProxyScheme::Socks5h, port, None)?,
+            UnencryptedAuthPolicy::Reject,
+        )?;
+        let res = start_socks5_udp_associate(&spec, "local", &SessionId::new_v4(), &store).await;
+        if should_succeed {
+            let relay = res?;
+            assert!(relay.upstream_relay_addr().ip().is_loopback());
+            relay.shutdown().await;
+        } else {
+            assert!(res.is_err());
+        }
+        timeout(Duration::from_secs(5), server).await???;
+    }
+    Ok(())
+}

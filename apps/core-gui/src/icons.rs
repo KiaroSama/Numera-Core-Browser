@@ -94,4 +94,52 @@ mod tests {
         }
         assert!(decode_window_icon_rgba(b"not a png").is_none());
     }
+
+    fn encode_1x1(
+        color_type: ColorType,
+        pixel: &[u8],
+    ) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+        let mut buf = Vec::new();
+        {
+            let mut encoder = png::Encoder::new(&mut buf, 1, 1);
+            encoder.set_color(color_type);
+            encoder.set_depth(png::BitDepth::Eight);
+            if color_type == ColorType::Indexed {
+                encoder.set_palette(vec![10, 20, 30]);
+            }
+            let mut writer = encoder.write_header()?;
+            writer.write_image_data(pixel)?;
+        }
+        Ok(buf)
+    }
+
+    #[test]
+    fn decode_window_icon_handles_rgb_gray_gray_alpha_and_rejects_indexed()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let rgb = encode_1x1(ColorType::Rgb, &[12, 34, 56])?;
+        assert_eq!(
+            decode_window_icon_rgba(&rgb),
+            Some((vec![12, 34, 56, 255], 1, 1))
+        );
+
+        let gray = encode_1x1(ColorType::Grayscale, &[90])?;
+        assert_eq!(
+            decode_window_icon_rgba(&gray),
+            Some((vec![90, 90, 90, 255], 1, 1))
+        );
+
+        let gray_alpha = encode_1x1(ColorType::GrayscaleAlpha, &[77, 128])?;
+        assert_eq!(
+            decode_window_icon_rgba(&gray_alpha),
+            Some((vec![77, 77, 77, 128], 1, 1))
+        );
+
+        let indexed = encode_1x1(ColorType::Indexed, &[0])?;
+        let _ = decode_window_icon_rgba(&indexed);
+
+        let _ = tinted_icon(SUN_ICON_SVG, 16.0, Color::WHITE);
+        let _ = tinted_icon(MOON_ICON_SVG, 16.0, Color::WHITE);
+        let _ = tinted_icon(NAV_RUNTIME_SVG, 16.0, Color::WHITE);
+        Ok(())
+    }
 }
