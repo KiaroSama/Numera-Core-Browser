@@ -269,7 +269,7 @@ impl LauncherApp {
                     ),
                     styled_button(
                         palette,
-                        "Check updates",
+                        "Updates",
                         LauncherMessage::CheckComponentUpdate(component),
                         ButtonVariant::Secondary,
                         false,

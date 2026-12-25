@@ -10,6 +10,10 @@ For `v0.4.0` (published at `5dea0be`, CI `51462194845` at `85.03%` live coverage
 
 For `v0.5.0`, `numera-core-daemon` and `numera-core-engine-host` merge into hidden multi-call entrypoints (`__daemon` / `__engine-host`) inside `Numera-Browser-core-cli` (keeping separate OS process isolation), the Windows MSI splits into modular `CoreCliFeature` and `GuiFeature`, `Numera core Browser` becomes an English-only Orbita-style runtime console matching `Numera Browser` (embedded titlebar icon, no Windows console window, compact Sun/Moon theme toggle, zero duplicate Profile Manager), `core-network` adds RFC 1928 SOCKS5 `UDP ASSOCIATE` relay, and both engines gain additive clean-room parity fields and patches (`0012`-`0015` Chromium, `0009`-`0012` Firefox).
 
+### v0.6.1 GUI polish release (reusing verified v0.6.0 engines)
+
+`v0.6.1` fixes live `agent-desktop` UI findings from `v0.6.0` without changing engine C++ code or wire contracts: prevents button/chip wrapping (`Wrapping::None` + `960x660` min window + compact `Updates` label), increases default window size to `1160x840` so `Connection & Runtime Status` fits cleanly on first paint, replaces the stale `TUF v4 Verified` pill with `TUF v1.0.37` and removes stale `Orbita-style` wording, shows green `Installed` badges consistently in `Engines & Updates` when binaries exist in `bin/engines/`, and adds `--no-first-run` / `--no-default-browser-check` to Chromium standalone launches. Reuses the verified `v0.6.0` compiled Chromium (`51672824822`, `51664009100`) and Firefox (`51663995500`, `51663999936`) binaries.
+
 ### v0.6.0 dual-engine source build and live E2E evidence
 
 - Exact-SHA `CI` (`51660857107` on `6507aa7`): SUCCESS across all 5 jobs (`85.57%` workspace line coverage, `Publish coverage badge to Pages` green, live Badges #1/#2/#3 HTTP `200`).

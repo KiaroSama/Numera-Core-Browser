@@ -1,8 +1,8 @@
-# Numera Browser Manager and NCB-2 (v0.6.0 Handoff)
+# Numera Browser Manager and NCB-2 (v0.6.1 Handoff)
 
-The companion Numera Browser adapter lives in `engine-rust/src/browser/providers/numera_core_v2.rs`, with contract and transport boundaries in `numera_core_v2/contract.rs` and `numera_core_v2/transport.rs`. Keep `NCB2_CONTRACT_MAJOR = 2` explicit and route Manager requests through `CoreV2Transport`. This document is a Core-side handoff; it does not attest that the companion repository has already adopted `v0.6.0`.
+The companion Numera Browser adapter lives in `engine-rust/src/browser/providers/numera_core_v2.rs`, with contract and transport boundaries in `numera_core_v2/contract.rs` and `numera_core_v2/transport.rs`. Keep `NCB2_CONTRACT_MAJOR = 2` explicit and route Manager requests through `CoreV2Transport`. This document is a Core-side handoff; it does not attest that the companion repository has already adopted `v0.6.1`.
 
-## Executables and MCP entry (v0.6.0)
+## Executables and MCP entry (v0.6.1)
 
 - Desktop runtime console: `Numera core Browser.exe` (Windows) / `Numera core Browser` (Linux), built from Cargo binary `numera-core-gui`.
 - Headless multi-call CLI (includes `__daemon` and `__engine-host` internal modes): `Numera-Browser-core-cli.exe` (Windows) / `Numera-Browser-core-cli` (Linux).

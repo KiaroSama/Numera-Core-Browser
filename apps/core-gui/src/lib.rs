@@ -1,4 +1,4 @@
-//! Native Orbita-style desktop runtime launcher state, views, and accessibility API.
+//! Desktop runtime launcher state, views, and accessibility API.
 #![forbid(unsafe_code)]
 
 pub mod actions;
