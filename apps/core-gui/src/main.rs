@@ -77,8 +77,8 @@ fn main() {
     };
     let window_settings = window::Settings {
         icon: load_window_icon(),
-        size: Size::new(1120.0, 760.0),
-        min_size: Some(Size::new(900.0, 620.0)),
+        size: Size::new(1160.0, 840.0),
+        min_size: Some(Size::new(960.0, 660.0)),
         ..Default::default()
     };
     let mut app_builder = iced::application(boot, update, view)

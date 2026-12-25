@@ -1,5 +1,6 @@
 //! Engines & Updates view with restrained button hierarchy, real pill toggle switches, and modular setup.
 
+use core_domain::EngineFamily;
 use core_updater::UpdateComponent;
 use iced::{
     Element, Length,
@@ -8,6 +9,7 @@ use iced::{
 
 use crate::{
     LauncherApp, LauncherMessage,
+    actions_helpers::find_installed_engine_binary,
     components::{
         badge_pill, card_frame, card_title, divider, format_bytes, hrow, mono_badge, muted_text,
         styled_button, toggle_switch, ui_medium,
@@ -36,7 +38,7 @@ impl LauncherApp {
                     6.0,
                     vec![
                         tinted_icon(SHIELD_ICON_SVG, 15.0, palette.colors.state_ok).into(),
-                        badge_pill(palette, "TUF v4 Verified", BadgeTone::Ok),
+                        badge_pill(palette, "TUF v1.0.37", BadgeTone::Ok),
                     ],
                 )
                 .into(),
@@ -48,10 +50,19 @@ impl LauncherApp {
 
         for row in &self.update_panel().components {
             let name = component_name(row.component);
-            let installed = if row.installed_version.is_empty() {
-                "Not installed".to_owned()
+            let (installed, installed_tone) = if !row.installed_version.is_empty() {
+                (format!("v{}", row.installed_version), BadgeTone::Ok)
             } else {
-                format!("v{}", row.installed_version)
+                let engine_opt = match row.component {
+                    UpdateComponent::Chromium => Some(EngineFamily::Chromium),
+                    UpdateComponent::Firefox => Some(EngineFamily::Firefox),
+                    UpdateComponent::Core => None,
+                };
+                if engine_opt.and_then(find_installed_engine_binary).is_some() {
+                    ("Installed".to_owned(), BadgeTone::Ok)
+                } else {
+                    ("Not installed".to_owned(), BadgeTone::Neutral)
+                }
             };
             let available = row
                 .available_version
@@ -62,7 +73,7 @@ impl LauncherApp {
                 8.0,
                 vec![
                     card_title(name).into(),
-                    mono_badge(palette, installed, BadgeTone::Neutral),
+                    mono_badge(palette, installed, installed_tone),
                     mono_badge(
                         palette,
                         available,

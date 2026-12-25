@@ -183,7 +183,7 @@ impl InstallComponent {
     pub const fn description(&self) -> &'static str {
         match self {
             Self::Cli => "Daemon, multi-call CLI commands, and local MCP server.",
-            Self::Gui => "Native Orbita-style runtime console.",
+            Self::Gui => "Desktop runtime console with bundled fonts.",
             Self::Chromium => "Optional Chromium engine download.",
             Self::Firefox => "Optional Firefox engine download.",
         }

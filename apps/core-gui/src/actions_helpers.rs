@@ -89,6 +89,8 @@ pub(crate) fn apply_device_preset_args(
                 cmd.arg("--numera-sec-ch-ua-mobile=1");
             }
             cmd.arg(format!("--numera-line-break-crlf={crlf}"));
+            cmd.arg("--no-first-run");
+            cmd.arg("--no-default-browser-check");
             cmd.arg("--disable-background-networking");
             cmd.arg("--disable-domain-reliability");
             cmd.arg("--no-pings");
@@ -153,10 +155,28 @@ pub(crate) fn find_installed_engine_binary(engine: EngineFamily) -> Option<PathB
         EngineFamily::Chromium => "NUMERA_CORE_CHROMIUM_BIN",
         EngineFamily::Firefox => "NUMERA_CORE_FIREFOX_BIN",
     };
-    if let Some(path) = std::env::var_os(env_key).map(PathBuf::from)
-        && path.is_file()
-    {
-        return Some(path);
+    let allowed_names: &[&str] = match (engine, cfg!(windows)) {
+        (EngineFamily::Chromium, true) => &["chrome.exe", "numera-chromium.exe"],
+        (EngineFamily::Chromium, false) => &["chrome", "numera-chromium"],
+        (EngineFamily::Firefox, true) => &["firefox.exe", "numera-firefox.exe"],
+        (EngineFamily::Firefox, false) => &["firefox", "numera-firefox"],
+    };
+    if let Some(raw) = std::env::var_os(env_key) {
+        let candidate = PathBuf::from(raw);
+        if candidate.is_absolute()
+            && let Ok(canon) = candidate.canonicalize()
+            && canon.is_file()
+            && canon
+                .file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|name| {
+                    allowed_names
+                        .iter()
+                        .any(|allowed| name.eq_ignore_ascii_case(allowed))
+                })
+        {
+            return Some(canon);
+        }
     }
     let exe_dir = std::env::current_exe().ok()?.parent()?.to_path_buf();
     let candidates: &[&str] = match (engine, cfg!(windows)) {

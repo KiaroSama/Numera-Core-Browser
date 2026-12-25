@@ -74,12 +74,16 @@ pub fn styled_button<'a>(
     variant: ButtonVariant,
     focused: bool,
 ) -> Element<'a, LauncherMessage> {
-    button(ui_medium(label).size(13))
-        .on_press(message)
-        .padding([8, 14])
-        .height(36)
-        .style(button_style(palette, variant, focused))
-        .into()
+    button(
+        ui_medium(label)
+            .size(13)
+            .wrapping(iced::widget::text::Wrapping::None),
+    )
+    .on_press(message)
+    .padding([8, 12])
+    .height(36)
+    .style(button_style(palette, variant, focused))
+    .into()
 }
 
 pub fn compact_chip<'a>(
@@ -94,12 +98,16 @@ pub fn compact_chip<'a>(
     } else {
         ButtonVariant::PillIdle
     };
-    button(ui_medium(label).size(12.5))
-        .on_press(message)
-        .padding([6, 12])
-        .height(32)
-        .style(button_style(palette, variant, focused))
-        .into()
+    button(
+        ui_medium(label)
+            .size(12.5)
+            .wrapping(iced::widget::text::Wrapping::None),
+    )
+    .on_press(message)
+    .padding([6, 12])
+    .height(32)
+    .style(button_style(palette, variant, focused))
+    .into()
 }
 
 /// Real accessible pill toggle switch (40x22 track + circular knob + label).
