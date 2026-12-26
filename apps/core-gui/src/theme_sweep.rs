@@ -267,12 +267,24 @@ mod tests {
         let (old_rtl, new_rtl, cut_rtl) = split_sweep_bounds(bounds, true, 0.25);
         assert!((cut_rtl - 750.0).abs() < 0.01);
         assert!((old_rtl.width - 750.0).abs() < 0.01 && (new_rtl.width - 250.0).abs() < 0.01);
+        let (old_ltr, new_ltr, cut_ltr) = split_sweep_bounds(bounds, false, 0.25);
+        assert!((cut_ltr - 250.0).abs() < 0.01);
+        assert!((new_ltr.width - 250.0).abs() < 0.01 && (old_ltr.width - 750.0).abs() < 0.01);
 
         let start = Instant::now();
         let sweep = ThemeSweepState::start(true, start);
         assert!(!sweep.is_complete(start));
+        assert!(sweep.elapsed_seconds(start + Duration::from_millis(100)) >= 0.09);
+        assert!(sweep.factor(start + Duration::from_millis(340)) > 0.4);
+        assert!(sweep.eased_progress(start + Duration::from_millis(340)) > 0.5);
         assert!(sweep.is_complete(start + SWEEP_DURATION));
         assert_eq!(sweep.cut_fraction(start + SWEEP_DURATION), 1.0);
-        let _ = format!("{:?}", SilverBandOverlay::new(sweep, start));
+        let overlay = SilverBandOverlay::new(sweep, start);
+        assert_eq!(
+            <SilverBandOverlay as Widget<(), Theme, iced::Renderer>>::size(&overlay),
+            Size::new(Length::Fill, Length::Fill)
+        );
+        let _ = format!("{overlay:?}");
+        let _el: Element<'_, ()> = overlay.into();
     }
 }

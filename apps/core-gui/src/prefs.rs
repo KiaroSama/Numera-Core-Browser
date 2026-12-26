@@ -130,6 +130,21 @@ mod tests {
         assert_eq!(loaded.font_scale_pct, 115);
         assert_eq!(loaded.theme_mode, ChromeThemeMode::Light);
         assert_eq!(loaded.auto_stable.get("firefox"), Some(&false));
+        assert!((loaded.scale_factor() - 1.15).abs() < 0.001);
+
+        assert!(!is_safe_prefs_path(Path::new("ui-prefs.json")));
+        assert!(!is_safe_prefs_path(&dir.join("..").join("ui-prefs.json")));
+        assert!(!is_safe_prefs_path(&dir.join("other.json")));
+        assert!(save_prefs_to(&dir.join("other.json"), &prefs).is_err());
+        assert_eq!(
+            load_prefs_from(&dir.join("other.json")),
+            UiPreferences::default()
+        );
+
+        fs::write(&path, b"{broken json")?;
+        assert_eq!(load_prefs_from(&path), UiPreferences::default());
+        assert!(app_data_dir().is_absolute());
+        assert!(prefs_path().ends_with("ui-prefs.json"));
         let _ = fs::remove_dir_all(&dir);
         Ok(())
     }

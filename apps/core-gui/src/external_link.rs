@@ -119,5 +119,7 @@ mod tests {
             validate_external_url("https://github.com/KiaroSama/Numera-Core-Browser\n&calc")
                 .is_err()
         );
+        assert!(open_external_url("https://evil.example/phish").is_err());
+        assert!(open_external_url("javascript:alert(1)").is_err());
     }
 }

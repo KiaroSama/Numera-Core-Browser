@@ -505,6 +505,71 @@ mod tests {
         let done = std::time::Instant::now() + SWEEP_DURATION + std::time::Duration::from_millis(5);
         let _ = app.apply_message(LauncherMessage::ThemeSweepTick(done));
         assert!(app.active_sweep().is_none());
+
+        let mut prefs = app.export_preferences();
+        prefs.font_scale_pct = 85;
+        prefs.theme_mode = ChromeThemeMode::Light;
+        app.apply_preferences(&prefs);
+        assert_eq!(app.font_scale_pct(), 85);
+        assert_eq!(app.chrome_theme().mode, ChromeThemeMode::Light);
+        assert!(app.host_prefers_dark());
+        app.set_daemon_connected(true);
+        assert!(app.daemon_connected());
+        app.set_maximized(false);
+        assert!(!app.is_maximized());
+        app.enable_audit_mode();
+        assert_eq!(app.next_audit_step(), 1);
+        assert!(app.next_sweep_id() >= 1);
+        let _ = app.subscription();
+        let _ = app.apply_message(LauncherMessage::WindowMaximizedChanged(true));
+        assert!(app.is_maximized());
+
+        let _ = app.apply_message(LauncherMessage::ThemeSweepReady(
+            ChromeThemeMode::Dark,
+            2,
+            1,
+            1,
+            std::sync::Arc::from([10u8, 20, 30, 255].as_slice()),
+        ));
+        assert!(app.sweep_frame().is_some());
+        let _ = app.view();
+        let _ = app.subscription();
+        let _ = app.apply_message(LauncherMessage::ThemeSweepReady(
+            ChromeThemeMode::Light,
+            3,
+            0,
+            0,
+            std::sync::Arc::from([].as_slice()),
+        ));
+        assert!(app.sweep_frame().is_none());
+
+        let ctrl = Modifiers::CTRL;
+        for (ch, expected) in [
+            ("=", LauncherMessage::IncreaseFontScale),
+            ("-", LauncherMessage::DecreaseFontScale),
+            ("0", LauncherMessage::ResetFontScale),
+        ] {
+            let ev = keyboard::Event::KeyPressed {
+                key: Key::Character(ch.into()),
+                modified_key: Key::Character(ch.into()),
+                physical_key: keyboard::key::Physical::Unidentified(
+                    keyboard::key::NativeCode::Unidentified,
+                ),
+                location: keyboard::Location::Standard,
+                modifiers: ctrl,
+                text: None,
+                repeat: false,
+            };
+            assert_eq!(keypress(ev), Some(expected));
+        }
+        assert_eq!(
+            keypress(named_key(Named::Enter, Modifiers::empty(), false)),
+            Some(LauncherMessage::ActivateFocused)
+        );
+        assert_eq!(
+            keypress(named_key(Named::Enter, Modifiers::empty(), true)),
+            None
+        );
         Ok(())
     }
 }

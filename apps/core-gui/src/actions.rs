@@ -626,4 +626,32 @@ mod tests {
         );
         Ok(())
     }
+
+    #[test]
+    fn local_fallback_actions_handle_cache_updates_and_diagnostics() -> Result<(), CoreError> {
+        let mut actions = CoreClientActions::new(None, None).with_local_fallback(true);
+        let tmp = std::env::temp_dir().join(format!("numera-gui-actions-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(&tmp).map_err(|_| unavailable("temp dir failed"))?;
+
+        let diag = actions.export_diagnostics(&tmp)?;
+        assert!(diag.is_file());
+        assert!(!actions.check_updates(UpdateComponent::Core)?.is_empty());
+        assert!(!actions.check_updates(UpdateComponent::Chromium)?.is_empty());
+        assert!(!actions.check_updates(UpdateComponent::Firefox)?.is_empty());
+        let _ = actions.set_auto_stable(UpdateComponent::Firefox, false);
+        let report = actions.inspect_cache()?;
+        assert_eq!(report.file_count, 0);
+        let purge = actions.purge_cache(CachePurgeRequest {
+            categories: None,
+            dry_run: true,
+        })?;
+        assert!(purge.dry_run);
+        let _ = actions.launch_engine_with_device(
+            EngineFamily::Chromium,
+            &crate::state::DeviceSimState::default(),
+        );
+        let _ = std::fs::remove_dir_all(&tmp);
+        Ok(())
+    }
 }

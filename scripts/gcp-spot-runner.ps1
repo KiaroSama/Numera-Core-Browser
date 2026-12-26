@@ -254,10 +254,18 @@ Set-ExecutionPolicy Bypass -Scope Process -Force
 Invoke-Expression ((New-Object System.Net.WebClient).DownloadString('https://community.chocolatey.org/install.ps1'))
 `$env:PATH = "`$env:ALLUSERSPROFILE\chocolatey\bin;`$env:PATH"
 choco install -y --no-progress pwsh git nodejs-lts python3 nasm 7zip
+[System.Environment]::SetEnvironmentVariable('CARGO_HOME','C:\rust\cargo','Machine')
+[System.Environment]::SetEnvironmentVariable('RUSTUP_HOME','C:\rust\rustup','Machine')
+`$env:CARGO_HOME = 'C:\rust\cargo'
+`$env:RUSTUP_HOME = 'C:\rust\rustup'
 `$rustup = Join-Path `$env:TEMP 'rustup-init.exe'
 Invoke-WebRequest -Uri 'https://static.rust-lang.org/rustup/dist/x86_64-pc-windows-msvc/rustup-init.exe' -OutFile `$rustup
-& `$rustup -y --default-toolchain none --profile minimal
+& `$rustup -y --default-toolchain none --profile minimal --no-modify-path
 Remove-Item -LiteralPath `$rustup -Force -ErrorAction SilentlyContinue
+`$machinePath = [System.Environment]::GetEnvironmentVariable('Path','Machine')
+if (`$machinePath -notlike '*C:\rust\cargo\bin*') {
+    [System.Environment]::SetEnvironmentVariable('Path', "`$machinePath;C:\rust\cargo\bin", 'Machine')
+}
 `$vsBt = Join-Path `$env:TEMP 'vs_buildtools.exe'
 Invoke-WebRequest -Uri 'https://aka.ms/vs/17/release/vs_buildtools.exe' -OutFile `$vsBt
 & `$vsBt --quiet --wait --norestart --nocache --add Microsoft.VisualStudio.Workload.VCTools --add Microsoft.VisualStudio.Component.VC.Tools.x86.x64 --add Microsoft.VisualStudio.Component.Windows11SDK.26100 --includeRecommended
