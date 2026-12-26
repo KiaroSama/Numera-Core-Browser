@@ -286,7 +286,7 @@ Set-ExecutionPolicy Bypass -Scope Process -Force
 [System.Net.ServicePointManager]::SecurityProtocol = [System.Net.ServicePointManager]::SecurityProtocol -bor 3072
 Invoke-Expression ((New-Object System.Net.WebClient).DownloadString('https://community.chocolatey.org/install.ps1'))
 `$env:PATH = "`$env:ALLUSERSPROFILE\chocolatey\bin;`$env:PATH"
-choco install -y --no-progress pwsh git nodejs-lts python3 nasm 7zip | Out-Null
+choco install -y --no-progress pwsh git nodejs-lts python3 nasm 7zip make | Out-Null
 Log-Step "STEP 2 done choco_exit=`$LASTEXITCODE"
 Log-Step 'STEP 2b: bundle verified xz-5.8.5 into Git usr/bin'
 `$xzZip = 'C:\gha\xz-5.8.5-windows.zip'
