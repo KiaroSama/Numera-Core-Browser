@@ -117,7 +117,7 @@
     {
       "id": "gecko-push-connect-on-demand",
       "path": "engines/firefox/patches/0015-gecko-push-connect-on-demand.patch",
-      "sha256": "cda97ac2613b31e4f99a81b136713aa3657b9d4a68a575c40e2321c34ac6dc10",
+      "sha256": "2559e525774e58ddafddb5bfc87c33da97e9471e69412d6af320c745ca2e4346",
       "upstream_version": "161.0",
       "license": "MPL-2.0",
       "rationale": "Avoid opening a background Mozilla Push WebSocket at startup when no unexpired push subscriptions exist."
@@ -125,7 +125,7 @@
     {
       "id": "gecko-idle-window-trim",
       "path": "engines/firefox/patches/0016-gecko-idle-window-trim.patch",
-      "sha256": "f1b08a70c41c20afdf7a351dbc0533a8274984ecc2cd5e1656bcbb6c05c7b0fd",
+      "sha256": "80c7fbc86bac1c4aca39c0f7f54348a1af1cd5244b78522357384e24fa237c59",
       "upstream_version": "161.0",
       "license": "MPL-2.0",
       "rationale": "Release WebRender render targets after 10 s of window inactivity to reduce idle RAM footprint."
@@ -133,7 +133,7 @@
     {
       "id": "gecko-extension-startup-gc",
       "path": "engines/firefox/patches/0017-gecko-extension-startup-gc.patch",
-      "sha256": "752d3342420b0197c3ea906dd1adca9e70246441339d1e097a7d30b63f77ce3f",
+      "sha256": "c95d4e83dec49714837eff0384774f7616138e76ebd4201ed5351390a3b0e879",
       "upstream_version": "161.0",
       "license": "MPL-2.0",
       "rationale": "Trim peak memory usage after WebExtension startup."

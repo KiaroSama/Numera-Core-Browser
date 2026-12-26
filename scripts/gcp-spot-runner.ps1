@@ -19,7 +19,8 @@ param(
     [double] $MaxHourlyUsd = 3.00,
     [double] $MaxTotalUsd = 25.00,
     [int] $MaxWallSeconds = 18000,
-    [int] $DiskGb = 300,
+    [int] $DiskGb = 240,
+    [ValidateSet('pd-balanced', 'pd-standard')] [string] $DiskType = 'pd-balanced',
     [int] $MinMemGb = 32,
     [switch] $PlanOnly,
     [switch] $VerifyClean,
@@ -84,6 +85,18 @@ $workItems = foreach ($mc in $machineCandidates) {
     }
 }
 
+# Pre-check regional SSD_TOTAL_GB headroom when using pd-balanced so we never pick an over-committed region.
+$regionFreeSsd = @{}
+if ($DiskType -eq 'pd-balanced') {
+    foreach ($reg in $regions) {
+        try {
+            $regInfo = Invoke-RestMethod -Uri "https://compute.googleapis.com/compute/v1/projects/$Project/regions/$reg" -Headers $hdr -TimeoutSec 10
+            $ssdQ = $regInfo.quotas | Where-Object { $_.metric -eq 'SSD_TOTAL_GB' } | Select-Object -First 1
+            if ($ssdQ) { $regionFreeSsd[$reg] = [double]($ssdQ.limit - $ssdQ.usage) }
+        } catch {}
+    }
+}
+
 $scanResults = $workItems | ForEach-Object -ThrottleLimit 8 -Parallel {
     $mc = $_.mc
     $reg = $_.reg
@@ -91,9 +104,15 @@ $scanResults = $workItems | ForEach-Object -ThrottleLimit 8 -Parallel {
     $Project = $using:Project
     $Target = $using:Target
     $DiskGb = $using:DiskGb
+    $DiskType = $using:DiskType
+    $regionFreeSsd = $using:regionFreeSsd
     $MaxHourlyUsd = $using:MaxHourlyUsd
     $localCands = @()
     $localRej = @()
+    if ($DiskType -eq 'pd-balanced' -and $regionFreeSsd.ContainsKey($reg) -and $regionFreeSsd[$reg] -lt $DiskGb) {
+        $localRej += "$reg/$($mc.type): ssd_quota ($($regionFreeSsd[$reg]) < $DiskGb)"
+        return [PSCustomObject]@{ cands = $localCands; rej = $localRej }
+    }
     try {
         $bPrice = @{ instanceProperties = @{ machineType = $mc.type; scheduling = @{ provisioningModel = 'SPOT' } }; types = @('PRICE') } | ConvertTo-Json -Depth 5 -Compress
         $rp = Invoke-RestMethod -Method POST -Uri "https://compute.googleapis.com/compute/beta/projects/$Project/regions/$reg/advice/capacityHistory" -Headers $hdr -Body $bPrice -TimeoutSec 10
@@ -102,7 +121,8 @@ $scanResults = $workItems | ForEach-Object -ThrottleLimit 8 -Parallel {
         $nanos = if ($lp.PSObject.Properties['nanos']) { [double]$lp.nanos } else { 0.0 }
         $computeUsd = $units + ($nanos / 1e9)
         $osUsd = if ($Target -eq 'windows_x86_64') { $mc.vcpus * 0.046 } else { 0.0 }
-        $diskUsd = ($DiskGb * 0.10) / 730.0
+        $diskRate = if ($DiskType -eq 'pd-standard') { 0.04 } else { 0.10 }
+        $diskUsd = ($DiskGb * $diskRate) / 730.0
         $allInUsd = [math]::Round($computeUsd + $osUsd + $diskUsd, 4)
 
         if ($allInUsd -gt $MaxHourlyUsd) {
@@ -249,45 +269,74 @@ if ($Target -eq 'windows_x86_64') {
     @"
 `$ErrorActionPreference = 'Continue'
 Start-Process -FilePath shutdown.exe -ArgumentList '/s','/t','17700','/c','Numera dead-man switch' -WindowStyle Hidden
+New-Item -ItemType Directory -Force -Path 'C:\gha' | Out-Null
+function Log-Step([string]`$m) {
+    `$line = "[`$([DateTime]::UtcNow.ToString('o'))] `$m"
+    Write-Output `$line
+    Add-Content -LiteralPath 'C:\gha\bootstrap.log' -Value `$line -ErrorAction SilentlyContinue
+}
+Log-Step 'STEP 1: resize C:'
+try {
+    `$cMax = (Get-PartitionSupportedSize -DriveLetter C).SizeMax
+    Resize-Partition -DriveLetter C -Size `$cMax -ErrorAction Stop
+    Log-Step "C: resized to `$([math]::Round(`$cMax/1GB,1)) GB"
+} catch { Log-Step "C: resize skipped: `$(`$_.Exception.Message)" }
+Log-Step 'STEP 2: install Chocolatey + build tools'
 Set-ExecutionPolicy Bypass -Scope Process -Force
 [System.Net.ServicePointManager]::SecurityProtocol = [System.Net.ServicePointManager]::SecurityProtocol -bor 3072
 Invoke-Expression ((New-Object System.Net.WebClient).DownloadString('https://community.chocolatey.org/install.ps1'))
 `$env:PATH = "`$env:ALLUSERSPROFILE\chocolatey\bin;`$env:PATH"
-choco install -y --no-progress pwsh git nodejs-lts python3 nasm 7zip
+choco install -y --no-progress pwsh git nodejs-lts python3 nasm 7zip | Out-Null
+Log-Step "STEP 2 done choco_exit=`$LASTEXITCODE"
+Log-Step 'STEP 3: install rustup'
 [System.Environment]::SetEnvironmentVariable('CARGO_HOME','C:\rust\cargo','Machine')
 [System.Environment]::SetEnvironmentVariable('RUSTUP_HOME','C:\rust\rustup','Machine')
 `$env:CARGO_HOME = 'C:\rust\cargo'
 `$env:RUSTUP_HOME = 'C:\rust\rustup'
-`$rustup = Join-Path `$env:TEMP 'rustup-init.exe'
-Invoke-WebRequest -Uri 'https://static.rust-lang.org/rustup/dist/x86_64-pc-windows-msvc/rustup-init.exe' -OutFile `$rustup
-& `$rustup -y --default-toolchain none --profile minimal --no-modify-path
-Remove-Item -LiteralPath `$rustup -Force -ErrorAction SilentlyContinue
+& curl.exe -fsSL -o 'C:\gha\rustup-init.exe' 'https://static.rust-lang.org/rustup/dist/x86_64-pc-windows-msvc/rustup-init.exe'
+& 'C:\gha\rustup-init.exe' -y --default-toolchain none --profile minimal --no-modify-path
+Remove-Item -LiteralPath 'C:\gha\rustup-init.exe' -Force -ErrorAction SilentlyContinue
 `$machinePath = [System.Environment]::GetEnvironmentVariable('Path','Machine')
 if (`$machinePath -notlike '*C:\rust\cargo\bin*') {
-    [System.Environment]::SetEnvironmentVariable('Path', "`$machinePath;C:\rust\cargo\bin", 'Machine')
+    `$machinePath = "`$machinePath;C:\rust\cargo\bin"
 }
-`$vsBt = Join-Path `$env:TEMP 'vs_buildtools.exe'
-Invoke-WebRequest -Uri 'https://aka.ms/vs/17/release/vs_buildtools.exe' -OutFile `$vsBt
-& `$vsBt --quiet --wait --norestart --nocache --add Microsoft.VisualStudio.Workload.VCTools --add Microsoft.VisualStudio.Component.VC.Tools.x86.x64 --add Microsoft.VisualStudio.Component.Windows11SDK.26100 --includeRecommended
-Remove-Item -LiteralPath `$vsBt -Force -ErrorAction SilentlyContinue
+if (`$machinePath -notlike '*C:\Program Files\Git\usr\bin*') {
+    `$machinePath = "`$machinePath;C:\Program Files\Git\usr\bin"
+}
+if (`$machinePath -notlike '*C:\Program Files\Git\mingw64\bin*') {
+    `$machinePath = "`$machinePath;C:\Program Files\Git\mingw64\bin"
+}
+[System.Environment]::SetEnvironmentVariable('Path', `$machinePath, 'Machine')
+& 'C:\Program Files\Git\cmd\git.exe' config --system core.longpaths true
+Log-Step 'STEP 4: install VS2022 Build Tools'
+& curl.exe -fsSL -o 'C:\gha\vs_buildtools.exe' 'https://aka.ms/vs/17/release/vs_buildtools.exe'
+Start-Process -FilePath 'C:\gha\vs_buildtools.exe' -ArgumentList '--quiet','--wait','--norestart','--nocache','--add','Microsoft.VisualStudio.Workload.VCTools','--add','Microsoft.VisualStudio.Component.VC.Tools.x86.x64','--add','Microsoft.VisualStudio.Component.Windows11SDK.26100','--includeRecommended' -Wait -NoNewWindow
+Remove-Item -LiteralPath 'C:\gha\vs_buildtools.exe' -Force -ErrorAction SilentlyContinue
 `$env:PATH = [System.Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [System.Environment]::GetEnvironmentVariable('Path','User')
-`$work = 'C:\gha'
-New-Item -ItemType Directory -Force -Path `$work | Out-Null
-Invoke-WebRequest -Uri 'https://github.com/actions/runner/releases/download/$runnerTag/actions-runner-win-x64-$runnerVer.zip' -OutFile "`$work\runner.zip"
-Expand-Archive -LiteralPath "`$work\runner.zip" -DestinationPath `$work -Force
-Remove-Item -LiteralPath "`$work\runner.zip" -Force -ErrorAction SilentlyContinue
+Log-Step 'STEP 5: download actions/runner'
+& curl.exe -fsSL -o 'C:\gha\runner.zip' 'https://github.com/actions/runner/releases/download/$runnerTag/actions-runner-win-x64-$runnerVer.zip'
+& tar.exe -xf 'C:\gha\runner.zip' -C 'C:\gha'
+Remove-Item -LiteralPath 'C:\gha\runner.zip' -Force -ErrorAction SilentlyContinue
+Log-Step 'STEP 6: fetch single-use JIT config'
 `$metaTok = (Invoke-RestMethod -Headers @{ 'Metadata-Flavor' = 'Google' } -Uri 'http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token').access_token
 `$objUrl = 'https://storage.googleapis.com/storage/v1/b/$bootstrapBucket/o/$jitObjectEnc'
-`$jitRaw = Invoke-RestMethod -Headers @{ Authorization = "Bearer `$metaTok" } -Uri "`$objUrl`?alt=media"
+`$jitOut = 'C:\gha\.jit.b64'
+& curl.exe -fsSL -H "Authorization: Bearer `$metaTok" -o `$jitOut "`${objUrl}?alt=media"
+`$fetchExit = `$LASTEXITCODE
 try { Invoke-RestMethod -Method DELETE -Headers @{ Authorization = "Bearer `$metaTok" } -Uri `$objUrl | Out-Null } catch {}
 `$metaTok = `$null
-`$jitFile = Join-Path `$work '.jit.b64'
-Set-Content -LiteralPath `$jitFile -Value `$jitRaw -NoNewline -Encoding ascii
-`$jitRaw = `$null
-`$jitArg = Get-Content -Raw -LiteralPath `$jitFile
-Remove-Item -LiteralPath `$jitFile -Force -ErrorAction SilentlyContinue
-& "`$work\run.cmd" --jitconfig "`$jitArg"
+if (`$fetchExit -ne 0 -or -not (Test-Path -LiteralPath `$jitOut)) {
+    Log-Step "FATAL: JIT fetch failed exit=`$fetchExit"
+    shutdown.exe /s /t 15 /c 'Numera JIT fetch failed'
+    exit 1
+}
+`$jitArg = ([System.IO.File]::ReadAllText(`$jitOut)).Trim()
+Remove-Item -LiteralPath `$jitOut -Force -ErrorAction SilentlyContinue
+Log-Step "STEP 7: launch Runner.Listener len=`$(`$jitArg.Length)"
+& 'C:\gha\bin\Runner.Listener.exe' run --jitconfig `$jitArg
+`$runExit = `$LASTEXITCODE
 `$jitArg = `$null
+Log-Step "STEP 8: Runner exited code=`$runExit"
 shutdown.exe /s /t 15 /c 'Numera job completed'
 "@ | Set-Content -LiteralPath $startupPath -Encoding utf8NoBOM
 } else {
@@ -342,7 +391,7 @@ try {
         --maintenance-policy=TERMINATE `
         --no-deletion-protection `
         --boot-disk-size="${DiskGb}GB" `
-        --boot-disk-type=pd-balanced `
+        --boot-disk-type=$DiskType `
         --boot-disk-auto-delete `
         --image-family=$imageFamily `
         --image-project=$imageProject `
@@ -354,23 +403,26 @@ try {
         --metadata="enable-oslogin=FALSE" `
         --metadata-from-file="${metaKey}=${startupPath}" `
         --quiet | Out-Null
+    if ($LASTEXITCODE -ne 0) {
+        throw "gcloud compute instances create failed with exit code $LASTEXITCODE"
+    }
     $vmCreated = $true
     Remove-Item -LiteralPath $startupPath -Force -ErrorAction SilentlyContinue
 
     # Dispatch workflow targeting this exact single-use JIT runner label
-    $dispatchUtc = [DateTimeOffset]::UtcNow.AddSeconds(-5)
+    $beforeIds = @((gh api "repos/$Repo/actions/workflows/$WorkflowFile/runs?event=workflow_dispatch&per_page=15" | ConvertFrom-Json).workflow_runs | ForEach-Object { [string]$_.id })
     $inputsObj = $WorkflowInputsJson | ConvertFrom-Json -AsHashtable
     $inputsObj['runner'] = $RunnerLabel
     $dispatchBody = @{ ref = 'main'; inputs = $inputsObj } | ConvertTo-Json -Depth 6 -Compress
     $null = $dispatchBody | gh api --method POST "repos/$Repo/actions/workflows/$WorkflowFile/dispatches" --input -
     $runId = $null
-    for ($i = 0; $i -lt 12 -and -not $runId; $i++) {
-        Start-Sleep -Seconds 5
-        $runs = (gh api "repos/$Repo/actions/workflows/$WorkflowFile/runs?event=workflow_dispatch&per_page=10" | ConvertFrom-Json).workflow_runs
-        $match = $runs | Where-Object { ([DateTimeOffset]::Parse($_.created_at)) -ge $dispatchUtc } | Sort-Object { [DateTimeOffset]::Parse($_.created_at) } | Select-Object -First 1
-        if ($match) { $runId = "$($match.id)" }
+    for ($i = 0; $i -lt 15 -and -not $runId; $i++) {
+        Start-Sleep -Seconds 4
+        $runs = (gh api "repos/$Repo/actions/workflows/$WorkflowFile/runs?event=workflow_dispatch&per_page=15" | ConvertFrom-Json).workflow_runs
+        $match = $runs | Where-Object { ([string]$_.id) -notin $beforeIds } | Sort-Object { [long]$_.id } -Descending | Select-Object -First 1
+        if ($match) { $runId = [string]$match.id }
     }
-    if (-not $runId) { throw "Could not locate dispatched workflow run for $WorkflowFile after $dispatchUtc" }
+    if (-not $runId) { throw "Could not locate newly dispatched workflow run for $WorkflowFile" }
     Log-Info "Dispatched workflow $WorkflowFile run_id=$runId targeting label=$RunnerLabel"
 
     $deadline = [DateTimeOffset]::UtcNow.AddSeconds($MaxWallSeconds)
@@ -381,7 +433,14 @@ try {
             Log-Info "Workflow run $runId completed with conclusion=$wfConclusion"
             break
         }
-        Start-Sleep -Seconds 30
+        $vmState = (gcloud compute instances describe $vmName --project=$Project --zone=$($winner.zone) --format="value(status)" 2>$null)
+        if ($LASTEXITCODE -ne 0 -or $vmState -in @('TERMINATED', 'STOPPED', 'STOPPING', 'SUSPENDED')) {
+            Log-Err "Spot VM $vmName is no longer running (status=$vmState) while workflow run $runId is $($runInfo.status). Cancelling run and aborting wait."
+            try { gh run cancel $runId 2>$null | Out-Null } catch {}
+            $wfConclusion = 'vm_terminated'
+            break
+        }
+        Start-Sleep -Seconds 25
     }
 } finally {
     if (Test-Path -LiteralPath $startupPath) { Remove-Item -LiteralPath $startupPath -Force -ErrorAction SilentlyContinue }
