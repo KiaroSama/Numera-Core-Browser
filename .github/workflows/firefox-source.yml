@@ -255,16 +255,38 @@ jobs:
               if (-not (Test-Path -LiteralPath $tar -PathType Leaf)) { throw 'Git for Windows GNU tar is missing.' }
               $env:MSYS = 'winsymlinks:native'
               $oldPath = $env:PATH
-              $gitBins = @((Join-Path $gitRoot 'mingw64/bin'), (Join-Path $gitRoot 'usr/bin')) | Where-Object { Test-Path -LiteralPath $_ -PathType Container }
+              $gitBins = @((Join-Path $gitRoot 'usr/bin'), (Join-Path $gitRoot 'mingw64/bin')) | Where-Object { Test-Path -LiteralPath $_ -PathType Container }
               if ($gitBins.Count -gt 0) {
                 $env:PATH = (($gitBins -join ';') + ';' + $oldPath)
               }
+              $xzBin = @((Join-Path $gitRoot 'usr/bin/xz.exe'), (Join-Path $gitRoot 'mingw64/bin/xz.exe')) |
+                Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
+              if (-not $xzBin) {
+                $xzCmd = Get-Command xz.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+                if ($xzCmd) { $xzBin = $xzCmd.Source }
+              }
+              $plainTar = Join-Path $work 'firefox.source.tar'
               Push-Location -LiteralPath $work
               try {
-                & $tar --no-same-owner --no-same-permissions -xJf 'firefox.source.tar.xz'
+                if ($xzBin) {
+                  Write-Host "Extracting Firefox source with GNU tar and xz: $xzBin"
+                  & $tar --no-same-owner --no-same-permissions -xJf 'firefox.source.tar.xz'
+                } else {
+                  $sevenZip = @('C:\Program Files\7-Zip\7z.exe') | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
+                  if (-not $sevenZip) {
+                    $szCmd = Get-Command 7z.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+                    if ($szCmd) { $sevenZip = $szCmd.Source }
+                  }
+                  if (-not $sevenZip) { throw 'Neither xz.exe nor 7z.exe is available to decompress firefox.source.tar.xz.' }
+                  Write-Host "xz.exe missing; decompressing via 7-Zip ($sevenZip) then extracting with GNU tar"
+                  & $sevenZip x -y 'firefox.source.tar.xz'
+                  if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $plainTar -PathType Leaf)) { throw '7-Zip decompression of firefox.source.tar.xz failed.' }
+                  & $tar --no-same-owner --no-same-permissions -xf 'firefox.source.tar'
+                }
               } finally {
                 Pop-Location
                 $env:PATH = $oldPath
+                if (Test-Path -LiteralPath $plainTar) { Remove-Item -LiteralPath $plainTar -Force }
               }
             } else {
               & tar -xJf $archive -C $work

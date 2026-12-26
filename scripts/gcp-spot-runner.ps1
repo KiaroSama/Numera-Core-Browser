@@ -288,6 +288,34 @@ Invoke-Expression ((New-Object System.Net.WebClient).DownloadString('https://com
 `$env:PATH = "`$env:ALLUSERSPROFILE\chocolatey\bin;`$env:PATH"
 choco install -y --no-progress pwsh git nodejs-lts python3 nasm 7zip | Out-Null
 Log-Step "STEP 2 done choco_exit=`$LASTEXITCODE"
+Log-Step 'STEP 2b: bundle verified xz-5.8.5 into Git usr/bin'
+`$xzZip = 'C:\gha\xz-5.8.5-windows.zip'
+`$xzUrl = 'https://github.com/tukaani-project/xz/releases/download/v5.8.5/xz-5.8.5-windows.zip'
+`$xzSha = 'af1b1e7a2fab7bece9ea8d3d65e8d944de572db079253ed0ce356fa95b2e4264'
+try {
+    & curl.exe -fsSL -o `$xzZip `$xzUrl
+    if (`$LASTEXITCODE -ne 0) { throw "xz-5.8.5 download failed exit=`$LASTEXITCODE" }
+    `$actualXzSha = (Get-FileHash -LiteralPath `$xzZip -Algorithm SHA256).Hash.ToLowerInvariant()
+    if (`$actualXzSha -cne `$xzSha) { throw "xz-5.8.5 SHA-256 mismatch: `$actualXzSha" }
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    `$gitUsrBin = 'C:\Program Files\Git\usr\bin'
+    if (-not (Test-Path -LiteralPath `$gitUsrBin -PathType Container)) { throw "Missing `$gitUsrBin" }
+    `$arch = [IO.Compression.ZipFile]::OpenRead(`$xzZip)
+    try {
+        foreach (`$name in @('bin_x86-64/xz.exe', 'bin_x86-64/liblzma.dll')) {
+            `$entry = `$arch.GetEntry(`$name)
+            if (-not `$entry) { throw "Missing `$name in xz-5.8.5-windows.zip" }
+            `$dest = Join-Path `$gitUsrBin (Split-Path `$name -Leaf)
+            [IO.Compression.ZipFileExtensions]::ExtractToFile(`$entry, `$dest, `$true)
+        }
+    } finally { `$arch.Dispose() }
+    `$xzVer = (& 'C:\Program Files\Git\usr\bin\xz.exe' --version 2>&1 | Select-Object -First 1)
+    Log-Step "STEP 2b done xz=`$xzVer"
+} catch {
+    Log-Step "STEP 2b ERROR: `$(`$_.Exception.Message)"
+} finally {
+    Remove-Item -LiteralPath `$xzZip -Force -ErrorAction SilentlyContinue
+}
 Log-Step 'STEP 3: install rustup'
 [System.Environment]::SetEnvironmentVariable('CARGO_HOME','C:\rust\cargo','Machine')
 [System.Environment]::SetEnvironmentVariable('RUSTUP_HOME','C:\rust\rustup','Machine')
