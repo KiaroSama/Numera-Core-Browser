@@ -16,7 +16,7 @@ index bc64f8f..8092f42 100644
  
  ExtensionManager.init();
 +
-+// Camoucat: an extension that reads a large cache at startup (uBlock Origin's
++// Numera: an extension that reads a large cache at startup (uBlock Origin's
 +// filters) leaves hundreds of MB of garbage, which Firefox would collect only
 +// about a minute later. Collect once each jump in the heap levels off. Only in
 +// the extension process: a page can time a collection in its own.
