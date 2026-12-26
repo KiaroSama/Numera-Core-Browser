@@ -389,3 +389,67 @@ pub fn rule_style(palette: &InkVioletPalette) -> rule::Style {
         snap: true,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::theme::{load_palette, to_iced_theme};
+    use core_domain::ChromeThemeMode;
+
+    #[test]
+    fn titlebar_link_tooltip_scrollbar_and_badge_styles_build_cleanly() {
+        for mode in [ChromeThemeMode::Dark, ChromeThemeMode::Light] {
+            let Ok(palette) = load_palette(mode, true) else {
+                return;
+            };
+            let Ok(theme) = to_iced_theme(&palette) else {
+                return;
+            };
+            let _ = titlebar_style(&palette);
+            let _ = tooltip_style(&palette);
+            let link = link_button_style(&palette);
+            let ctrl = titlebar_control_style(&palette, false);
+            let close = titlebar_control_style(&palette, true);
+            for status in [
+                button::Status::Active,
+                button::Status::Hovered,
+                button::Status::Pressed,
+                button::Status::Disabled,
+            ] {
+                let _ = link(&theme, status);
+                let _ = ctrl(&theme, status);
+                let _ = close(&theme, status);
+            }
+            let sb = scrollbar_style(&palette);
+            for status in [
+                scrollable::Status::Active {
+                    is_horizontal_scrollbar_disabled: false,
+                    is_vertical_scrollbar_disabled: false,
+                },
+                scrollable::Status::Hovered {
+                    is_horizontal_scrollbar_hovered: false,
+                    is_vertical_scrollbar_hovered: true,
+                    is_horizontal_scrollbar_disabled: false,
+                    is_vertical_scrollbar_disabled: false,
+                },
+                scrollable::Status::Dragged {
+                    is_horizontal_scrollbar_dragged: false,
+                    is_vertical_scrollbar_dragged: true,
+                    is_horizontal_scrollbar_disabled: false,
+                    is_vertical_scrollbar_disabled: false,
+                },
+            ] {
+                let _ = sb(&theme, status);
+            }
+            for tone in [
+                BadgeTone::Ok,
+                BadgeTone::Warn,
+                BadgeTone::Error,
+                BadgeTone::Accent,
+                BadgeTone::Neutral,
+            ] {
+                let _ = badge_style(&palette, tone);
+            }
+        }
+    }
+}
