@@ -78,9 +78,18 @@ struct EngineStatus {
 }
 
 impl EngineStatus {
-    fn probe(exe_dir: Option<&Path>, override_path: Option<OsString>, entrypoint: &str) -> Self {
+    fn probe(
+        exe_dir: Option<&Path>,
+        override_path: Option<OsString>,
+        entrypoints: &[&str],
+    ) -> Self {
         let path = override_path.map(PathBuf::from).or_else(|| {
-            exe_dir.map(|dir| dir.join(format!("{entrypoint}{}", env::consts::EXE_SUFFIX)))
+            exe_dir.and_then(|dir| {
+                entrypoints
+                    .iter()
+                    .map(|entry| dir.join(format!("{entry}{}", env::consts::EXE_SUFFIX)))
+                    .find(|candidate| runtime_entrypoint_present(candidate))
+            })
         });
         let status = if path.as_deref().is_some_and(runtime_entrypoint_present) {
             RuntimePresence::Present
@@ -103,12 +112,12 @@ impl Engines {
             chromium: EngineStatus::probe(
                 exe_dir,
                 lookup("NUMERA_CORE_CHROMIUM_EXE"),
-                "engines/chromium/runtime/chrome",
+                &["engines/chromium/runtime/chrome", "engines/chromium/chrome"],
             ),
             firefox: EngineStatus::probe(
                 exe_dir,
                 lookup("NUMERA_CORE_FIREFOX_EXE"),
-                "engines/firefox/runtime/firefox",
+                &["engines/firefox/runtime/firefox", "engines/firefox/firefox"],
             ),
         }
     }

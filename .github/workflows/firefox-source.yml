@@ -14,15 +14,10 @@ name: Firefox Source Build
         options: [all, linux_x86_64, windows_x86_64]
         default: all
       runner:
-        description: Runner routing (auto routes Windows full_build to Avrea 16vCPU and keeps preflight/source_verify/Linux on free GitHub runners)
-        type: choice
+        description: Runner routing (auto, github-hosted, avrea-windows-2025-16-vcpu, runnersio-32vcpu-ubuntu-2404, or gcp-spot-<id>)
+        type: string
         required: false
         default: auto
-        options:
-          - auto
-          - github-hosted
-          - avrea-windows-2025-16-vcpu
-          - runnersio-32vcpu-ubuntu-2404
   workflow_call:
     inputs:
       mode:
@@ -90,6 +85,20 @@ jobs:
                 exit 1
               fi
               linux_runner="$RUNNER_CHOICE"
+              ;;
+            gcp-spot-*)
+              if [[ ! "$RUNNER_CHOICE" =~ ^gcp-spot-[a-z0-9-]{4,48}$ ]]; then
+                printf 'Invalid GCP Spot runner label: %s\n' "$RUNNER_CHOICE" >&2
+                exit 1
+              fi
+              if [[ "$REQUESTED_TARGET" == "windows_x86_64" ]]; then
+                windows_runner="$RUNNER_CHOICE"
+              elif [[ "$REQUESTED_TARGET" == "linux_x86_64" ]]; then
+                linux_runner="$RUNNER_CHOICE"
+              else
+                printf 'GCP Spot runner label requires a single target.\n' >&2
+                exit 1
+              fi
               ;;
             *)
               printf 'Unsupported Firefox runner override: %s\n' "$RUNNER_CHOICE" >&2

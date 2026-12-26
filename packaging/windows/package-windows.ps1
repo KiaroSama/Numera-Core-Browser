@@ -31,7 +31,8 @@ $msiCopyMap = @(
 )
 $portableCopyMap = @(
     @{ Source = $guiSourceName; Dest = $guiStagedName },
-    @{ Source = $cliName; Dest = $cliName }
+    @{ Source = $cliName; Dest = $cliName },
+    @{ Source = 'uninstall.exe'; Dest = 'uninstall.exe' }
 )
 foreach ($entry in $msiCopyMap) {
     if (-not (Test-Path -LiteralPath (Join-Path $bin $entry.Source) -PathType Leaf)) {

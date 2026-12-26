@@ -113,6 +113,46 @@
       "upstream_version": "161.0",
       "license": "MPL-2.0",
       "rationale": "Applies optional profile-scoped StaticPrefs::numera_identity_lineBreak_crlf override in BlobSet and nsPlainTextSerializer for cross-OS CRLF/LF parity."
+    },
+    {
+      "id": "gecko-push-connect-on-demand",
+      "path": "engines/firefox/patches/0015-gecko-push-connect-on-demand.patch",
+      "sha256": "cda97ac2613b31e4f99a81b136713aa3657b9d4a68a575c40e2321c34ac6dc10",
+      "upstream_version": "161.0",
+      "license": "MPL-2.0",
+      "rationale": "Avoid opening a background Mozilla Push WebSocket at startup when no unexpired push subscriptions exist."
+    },
+    {
+      "id": "gecko-idle-window-trim",
+      "path": "engines/firefox/patches/0016-gecko-idle-window-trim.patch",
+      "sha256": "f1b08a70c41c20afdf7a351dbc0533a8274984ecc2cd5e1656bcbb6c05c7b0fd",
+      "upstream_version": "161.0",
+      "license": "MPL-2.0",
+      "rationale": "Release WebRender render targets after 10 s of window inactivity to reduce idle RAM footprint."
+    },
+    {
+      "id": "gecko-extension-startup-gc",
+      "path": "engines/firefox/patches/0017-gecko-extension-startup-gc.patch",
+      "sha256": "752d3342420b0197c3ea906dd1adca9e70246441339d1e097a7d30b63f77ce3f",
+      "upstream_version": "161.0",
+      "license": "MPL-2.0",
+      "rationale": "Trim peak memory usage after WebExtension startup."
+    },
+    {
+      "id": "gecko-disable-data-reporting-compile-time",
+      "path": "engines/firefox/patches/0018-gecko-disable-data-reporting-compile-time.patch",
+      "sha256": "cf4ef0ee2073f1c44c48f05a620eed88d404afa908bbf81d74c00be53e3eea04",
+      "upstream_version": "161.0",
+      "license": "MPL-2.0",
+      "rationale": "Disable MOZ_SERVICES_HEALTHREPORT, MOZ_NORMANDY, and mach telemetry at compile time without changing Mozilla vendor/profile defaults."
+    },
+    {
+      "id": "gecko-process-title-environ-leak",
+      "path": "engines/firefox/patches/0019-gecko-process-title-environ-leak.patch",
+      "sha256": "dc389b12c2cecd01044c7206ac5c18cc2cdaa835a78021e14af4522e4bcb03b0",
+      "upstream_version": "161.0",
+      "license": "MPL-2.0",
+      "rationale": "Prevent Linux setproctitle from exposing trailing environment strings in /proc/cmdline."
     }
   ]
 }

@@ -28,16 +28,10 @@ name: Chromium Source Build
         required: false
         default: ''
       runner:
-        description: Runner routing (auto sends heavy stage builds to external runners and keeps source verification on free GitHub runners)
-        type: choice
+        description: Runner routing (auto, github-hosted, runnersio-32vcpu-ubuntu-2404, avrea-windows-2025-16-vcpu, avrea-ubuntu-latest-32-vcpu, or gcp-spot-<id>)
+        type: string
         required: false
         default: auto
-        options:
-          - auto
-          - github-hosted
-          - runnersio-32vcpu-ubuntu-2404
-          - avrea-windows-2025-16-vcpu
-          - avrea-ubuntu-latest-32-vcpu
       avrea_persistent_disk:
         description: Optional Avrea persistent disk label (only valid with Avrea runners; remember to disable/reset after use)
         type: choice
@@ -117,6 +111,13 @@ jobs:
             avrea-windows-2025-16-vcpu)
               if [[ "$BUILD_TARGET" != "windows_x86_64" ]]; then
                 printf 'Runner %s only supports windows_x86_64.\n' "$RUNNER_CHOICE" >&2
+                exit 1
+              fi
+              label="$RUNNER_CHOICE"
+              ;;
+            gcp-spot-*)
+              if [[ ! "$RUNNER_CHOICE" =~ ^gcp-spot-[a-z0-9-]{4,48}$ ]]; then
+                printf 'Invalid GCP Spot runner label: %s\n' "$RUNNER_CHOICE" >&2
                 exit 1
               fi
               label="$RUNNER_CHOICE"

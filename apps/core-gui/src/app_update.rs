@@ -34,6 +34,34 @@ impl LauncherApp {
                 self.palette = next_palette;
                 self.chrome_theme.mode = mode;
             }
+            BeginThemeSweep(_) => {}
+            ThemeSweepReady(mode, id, width, height, rgba) => {
+                let next_palette = load_palette(mode, self.host_dark)?;
+                let mode_changed = next_palette.resolved_mode != self.palette.resolved_mode;
+                let now = std::time::Instant::now();
+                if mode_changed {
+                    let from_dark = self.palette.resolved_mode == ResolvedChromeMode::Dark;
+                    self.previous_palette = Some(self.palette.clone());
+                    if width > 0
+                        && height > 0
+                        && rgba.len() == (width as usize) * (height as usize) * 4
+                    {
+                        self.sweep_frame = Some(crate::theme_sweep::CapturedFrame {
+                            rgba,
+                            width,
+                            height,
+                            id,
+                        });
+                    } else {
+                        self.sweep_frame = None;
+                    }
+                    self.theme_sweep =
+                        Some(crate::theme_sweep::ThemeSweepState::start(from_dark, now));
+                    self.sweep_now = now;
+                }
+                self.palette = next_palette;
+                self.chrome_theme.mode = mode;
+            }
             SetHostSystemDark(dark) => {
                 let next_palette = load_palette(self.chrome_theme.mode, dark)?;
                 let mode_changed = next_palette.resolved_mode != self.palette.resolved_mode;
@@ -53,7 +81,46 @@ impl LauncherApp {
                 if self.theme_sweep.is_some_and(|sweep| sweep.is_complete(now)) {
                     self.theme_sweep = None;
                     self.previous_palette = None;
+                    self.sweep_frame = None;
                 }
+            }
+            SetFontScale(pct) => {
+                let clamped = pct.clamp(
+                    crate::prefs::MIN_FONT_SCALE_PCT,
+                    crate::prefs::MAX_FONT_SCALE_PCT,
+                );
+                self.font_scale_pct = clamped;
+                self.last_status = format!("Text size set to {clamped}%.");
+            }
+            IncreaseFontScale => {
+                let next = crate::prefs::FONT_SCALE_PRESETS
+                    .into_iter()
+                    .find(|&p| p > self.font_scale_pct)
+                    .unwrap_or(crate::prefs::MAX_FONT_SCALE_PCT);
+                self.font_scale_pct = next;
+                self.last_status = format!("Text size set to {next}%.");
+            }
+            DecreaseFontScale => {
+                let next = crate::prefs::FONT_SCALE_PRESETS
+                    .into_iter()
+                    .rev()
+                    .find(|&p| p < self.font_scale_pct)
+                    .unwrap_or(crate::prefs::MIN_FONT_SCALE_PCT);
+                self.font_scale_pct = next;
+                self.last_status = format!("Text size set to {next}%.");
+            }
+            ResetFontScale => {
+                self.font_scale_pct = crate::prefs::DEFAULT_FONT_SCALE_PCT;
+                self.last_status = "Text size reset to 100%.".into();
+            }
+            WindowOpened(_) | WindowResized(_) | DragWindow | MinimizeWindow | ToggleMaximize
+            | CloseWindow | AuditTick => {}
+            WindowMaximizedChanged(maxed) => {
+                self.is_maximized = maxed;
+            }
+            OpenExternalUrl(url) => {
+                crate::external_link::open_external_url(&url)?;
+                self.last_status = format!("Opened {url} in your browser.");
             }
             SelectOsFamily(os) => {
                 self.device_sim.select_os(os);

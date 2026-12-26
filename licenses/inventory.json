@@ -403,42 +403,45 @@
       "revision": "4.1"
     },
     {
-      "id": "space-grotesk-font",
+      "id": "plus-jakarta-sans-font",
       "kind": "font",
       "disposition": "adopt",
-      "purpose": "Bundled Space Grotesk static display typeface for headings.",
+      "purpose": "Bundled Plus Jakarta Sans static display typeface (Medium, SemiBold, Bold) for headings.",
       "license_expression": "OFL-1.1",
       "license_paths": [
         "licenses/OFL-1.1.txt"
       ],
       "notice_paths": [],
       "ships_in": [
-        "Numera core Browser"
+        "assets/fonts/PlusJakartaSans-Medium.ttf",
+        "assets/fonts/PlusJakartaSans-SemiBold.ttf",
+        "assets/fonts/PlusJakartaSans-Bold.ttf"
       ],
-      "source_url": "https://github.com/floriankarsten/space-grotesk/releases/tag/2.0.0",
-      "revision": "2.0.0"
+      "source_url": "https://github.com/tokotype/PlusJakartaSans/releases/tag/2.7.1",
+      "revision": "2.7.1"
     },
     {
-      "id": "jetbrains-mono-font",
+      "id": "ibm-plex-mono-font",
       "kind": "font",
       "disposition": "adopt",
-      "purpose": "Bundled JetBrains Mono static monospace typeface for versions, metrics, and identifiers.",
+      "purpose": "Bundled IBM Plex Mono static monospace typeface (Regular, Medium) for versions, metrics, and identifiers.",
       "license_expression": "OFL-1.1",
       "license_paths": [
         "licenses/OFL-1.1.txt"
       ],
       "notice_paths": [],
       "ships_in": [
-        "Numera core Browser"
+        "assets/fonts/IBMPlexMono-Regular.ttf",
+        "assets/fonts/IBMPlexMono-Medium.ttf"
       ],
-      "source_url": "https://github.com/JetBrains/JetBrainsMono/releases/tag/v2.304",
-      "revision": "2.304"
+      "source_url": "https://github.com/IBM/plex/releases/tag/%40ibm%2Fplex-mono%402.5.0",
+      "revision": "2.5.0"
     },
     {
       "id": "numera-brand-logo",
       "kind": "asset",
       "disposition": "adopt",
-      "purpose": "Approved Numera Core Browser logo for application icons and packaging.",
+      "purpose": "Approved Numera Core Browser logo (v0.7.0 refresh) for application icons and packaging.",
       "license_expression": "LicenseRef-Noncommercial-Network-ShareAlike-1.0",
       "license_paths": [
         "LICENSE"
@@ -450,7 +453,7 @@
         "packaging"
       ],
       "source_url": "https://github.com/KiaroSama/Numera-Core-Browser/blob/c546e750ed6ddebb96c9755d59daa409fc4e8ded/assets/logo.svg",
-      "sha256": "93c5f5fd019f84e28d93afc84aef9c193010d099cde25a9b63bae2ae8e4521f2"
+      "sha256": "c98937144eb4acedefd3d06cc318ba577cbcdcd29d9ac6df0a97f16e8cfb3f9f"
     },
     {
       "id": "camoufox",

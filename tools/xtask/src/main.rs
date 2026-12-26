@@ -8,6 +8,7 @@ mod contracts;
 mod device_catalog;
 mod evidence;
 mod firefox_manifests;
+mod gcp_runner;
 mod identity_inventory;
 mod packaging_check;
 mod release_channels;

@@ -2,7 +2,7 @@
 
 use iced::{
     Border, Color, Shadow, Theme,
-    widget::{button, container, rule},
+    widget::{button, container, rule, scrollable},
 };
 
 use crate::theme::{
@@ -76,8 +76,12 @@ pub fn button_style(
                     c.surface_panel
                 }),
                 c.text_primary,
-                focus_border(c.border_subtle),
-                8.0,
+                focus_border(if hovered {
+                    c.border_strong
+                } else {
+                    c.border_subtle
+                }),
+                9.0,
             ),
             ButtonVariant::NavActive => (
                 Some(c.surface_panel),
@@ -107,7 +111,11 @@ pub fn button_style(
             ),
             ButtonVariant::PillIdle => (
                 Some(if hovered { c.surface_raised } else { c.bg_rail }),
-                c.text_secondary,
+                if hovered {
+                    c.text_primary
+                } else {
+                    c.text_secondary
+                },
                 focus_border(c.border_subtle),
                 8.0,
             ),
@@ -122,6 +130,130 @@ pub fn button_style(
             },
             shadow: Shadow::default(),
             snap: true,
+        }
+    }
+}
+
+pub fn link_button_style(
+    palette: &InkVioletPalette,
+) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
+    let c = palette.colors;
+    move |_, status| {
+        let hovered = matches!(status, button::Status::Hovered | button::Status::Pressed);
+        button::Style {
+            background: hovered.then_some(with_alpha(c.accent, 0.12).into()),
+            text_color: if hovered { c.focus_ring } else { c.accent },
+            border: Border {
+                color: Color::TRANSPARENT,
+                width: 0.0,
+                radius: 6.0.into(),
+            },
+            shadow: Shadow::default(),
+            snap: true,
+        }
+    }
+}
+
+pub fn titlebar_control_style(
+    palette: &InkVioletPalette,
+    is_close: bool,
+) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
+    let c = palette.colors;
+    let close_bg = Color::from_rgb8(232, 17, 35);
+    move |_, status| {
+        let hovered = matches!(status, button::Status::Hovered | button::Status::Pressed);
+        let bg = if hovered {
+            Some(if is_close { close_bg } else { c.surface_raised }.into())
+        } else {
+            None
+        };
+        let fg = if hovered && is_close {
+            Color::WHITE
+        } else if hovered {
+            c.text_primary
+        } else {
+            c.text_secondary
+        };
+        button::Style {
+            background: bg,
+            text_color: fg,
+            border: Border::default(),
+            shadow: Shadow::default(),
+            snap: true,
+        }
+    }
+}
+
+pub fn titlebar_style(palette: &InkVioletPalette) -> container::Style {
+    let c = palette.colors;
+    container::Style {
+        background: Some(c.bg_rail.into()),
+        text_color: Some(c.text_primary),
+        border: Border {
+            color: c.border_subtle,
+            width: 0.0,
+            radius: 0.0.into(),
+        },
+        shadow: Shadow::default(),
+        snap: true,
+    }
+}
+
+pub fn tooltip_style(palette: &InkVioletPalette) -> container::Style {
+    let c = palette.colors;
+    container::Style {
+        background: Some(c.surface_raised.into()),
+        text_color: Some(c.text_primary),
+        border: Border {
+            color: c.border_strong,
+            width: 1.0,
+            radius: 7.0.into(),
+        },
+        shadow: Shadow {
+            color: Color::from_rgba(0.0, 0.0, 0.0, 0.35),
+            offset: iced::Vector::new(0.0, 3.0),
+            blur_radius: 10.0,
+        },
+        snap: true,
+    }
+}
+
+pub fn scrollbar_style(
+    palette: &InkVioletPalette,
+) -> impl Fn(&Theme, scrollable::Status) -> scrollable::Style + 'static {
+    let c = palette.colors;
+    move |_, status| {
+        let hovered = matches!(
+            status,
+            scrollable::Status::Hovered { .. } | scrollable::Status::Dragged { .. }
+        );
+        let rail = scrollable::Rail {
+            background: None,
+            border: Border::default(),
+            scroller: scrollable::Scroller {
+                background: with_alpha(c.border_strong, if hovered { 0.85 } else { 0.45 }).into(),
+                border: Border {
+                    color: Color::TRANSPARENT,
+                    width: 0.0,
+                    radius: 999.0.into(),
+                },
+            },
+        };
+        scrollable::Style {
+            container: container::Style::default(),
+            vertical_rail: rail,
+            horizontal_rail: rail,
+            gap: None,
+            auto_scroll: scrollable::AutoScroll {
+                background: c.surface_raised.into(),
+                border: Border {
+                    color: c.border_strong,
+                    width: 1.0,
+                    radius: 999.0.into(),
+                },
+                shadow: Shadow::default(),
+                icon: c.text_primary,
+            },
         }
     }
 }

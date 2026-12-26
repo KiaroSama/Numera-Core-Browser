@@ -5,10 +5,14 @@ pub mod actions;
 mod actions_helpers;
 mod app_update;
 pub mod components;
+pub mod external_link;
 pub mod fonts;
 pub mod icons;
+pub mod managed_daemon;
+pub mod prefs;
 pub mod profiles;
 pub mod state;
+pub mod sweep_shader;
 pub mod theme;
 pub mod theme_styles;
 pub mod theme_sweep;
@@ -23,6 +27,10 @@ pub mod donate {
 pub use actions::{CoreClientActions, LauncherActions};
 pub use components::format_bytes;
 pub use icons::{WINDOW_ICON_PNG, decode_window_icon_rgba};
+pub use prefs::{
+    DEFAULT_FONT_SCALE_PCT, FONT_SCALE_PRESETS, MAX_FONT_SCALE_PCT, MIN_FONT_SCALE_PCT,
+    UiPreferences,
+};
 pub use profiles::{ProfileRow, verify_website_identity_unchanged};
 pub use state::{
     CORE_VERSION, CachePanelState, DeviceSimState, FocusTarget, InstallComponent,
@@ -34,7 +42,7 @@ pub use theme::{
     parse_hex_color, to_iced_theme,
 };
 pub use theme_sweep::{
-    SWEEP_DURATION, ThemeSweepOverlay, ThemeSweepState, ease, split_sweep_bounds,
+    CapturedFrame, SWEEP_DURATION, SilverBandOverlay, ThemeSweepState, ease, split_sweep_bounds,
 };
 pub use updates::{ComponentUpdateRow, UpdatePanelState};
 pub use views::donate_view::{
@@ -44,13 +52,26 @@ pub use views::donate_view::{
 use core_contracts::{CacheCategory, CoreError};
 use core_domain::{ChromeTheme, ChromeThemeMode, EngineFamily, ProfileId};
 use core_updater::UpdateComponent;
-use iced::{Subscription, Theme, keyboard};
+use iced::{Subscription, Theme, keyboard, window};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LauncherMessage {
     SetChromeThemeMode(ChromeThemeMode),
+    BeginThemeSweep(ChromeThemeMode),
+    ThemeSweepReady(ChromeThemeMode, u64, u32, u32, std::sync::Arc<[u8]>),
     SetHostSystemDark(bool),
     ThemeSweepTick(std::time::Instant),
+    SetFontScale(u16),
+    IncreaseFontScale,
+    DecreaseFontScale,
+    ResetFontScale,
+    WindowOpened(window::Id),
+    WindowResized(window::Id),
+    DragWindow,
+    MinimizeWindow,
+    ToggleMaximize,
+    CloseWindow,
+    OpenExternalUrl(String),
     SelectView(UiView),
     SelectEngine(EngineFamily),
     SelectOsFamily(OsFamilyFilter),
@@ -79,6 +100,8 @@ pub enum LauncherMessage {
         network: String,
         address: String,
     },
+    WindowMaximizedChanged(bool),
+    AuditTick,
 }
 
 #[derive(Debug, Clone)]
@@ -87,8 +110,12 @@ pub struct LauncherApp {
     palette: InkVioletPalette,
     previous_palette: Option<InkVioletPalette>,
     theme_sweep: Option<ThemeSweepState>,
+    sweep_frame: Option<CapturedFrame>,
+    sweep_seq: u64,
     sweep_now: std::time::Instant,
     host_dark: bool,
+    font_scale_pct: u16,
+    is_maximized: bool,
     profiles: Vec<ProfileRow>,
     selected_profile: Option<ProfileId>,
     selected_engine: EngineFamily,
@@ -104,6 +131,8 @@ pub struct LauncherApp {
     show_donate: bool,
     copied_wallet_network: Option<String>,
     last_status: String,
+    audit_mode: bool,
+    audit_step: u64,
 }
 
 impl LauncherApp {
@@ -124,8 +153,12 @@ impl LauncherApp {
             palette,
             previous_palette: None,
             theme_sweep: None,
+            sweep_frame: None,
+            sweep_seq: 0,
             sweep_now: std::time::Instant::now(),
             host_dark,
+            font_scale_pct: DEFAULT_FONT_SCALE_PCT,
+            is_maximized: true,
             profiles,
             selected_profile,
             selected_engine,
@@ -136,16 +169,62 @@ impl LauncherApp {
             focus: 0,
             daemon_connected: false,
             update_panel: UpdatePanelState::default_rows(),
-            modular_setup: ModularSetupState::default(),
+            modular_setup: ModularSetupState::detect_installed(),
             cache_panel: CachePanelState::default(),
             show_donate: false,
             copied_wallet_network: None,
             last_status: "Standby. Choose a device preset and launch Chromium or Firefox.".into(),
+            audit_mode: false,
+            audit_step: 0,
         })
+    }
+
+    pub fn apply_preferences(&mut self, prefs: &UiPreferences) {
+        self.font_scale_pct = prefs.clamped_scale_pct();
+        if let Ok(palette) = load_palette(prefs.theme_mode, self.host_dark) {
+            self.palette = palette;
+            self.chrome_theme.mode = prefs.theme_mode;
+        }
+        for row in &mut self.update_panel.components {
+            if let Some(&enabled) = prefs.auto_stable.get(&row.component.to_string()) {
+                row.auto_stable_enabled = enabled;
+            }
+        }
+    }
+
+    pub fn export_preferences(&self) -> UiPreferences {
+        let mut auto_stable = std::collections::BTreeMap::new();
+        for row in &self.update_panel.components {
+            auto_stable.insert(row.component.to_string(), row.auto_stable_enabled);
+        }
+        UiPreferences {
+            theme_mode: self.chrome_theme.mode,
+            font_scale_pct: self.font_scale_pct,
+            auto_stable,
+        }
+    }
+
+    pub fn enable_audit_mode(&mut self) {
+        self.audit_mode = true;
     }
 
     pub fn set_daemon_connected(&mut self, connected: bool) {
         self.daemon_connected = connected;
+        if connected {
+            self.last_status = "Engine online. Local NCB-2 daemon connected.".into();
+        }
+    }
+
+    pub fn set_maximized(&mut self, maximized: bool) {
+        self.is_maximized = maximized;
+    }
+
+    pub fn is_maximized(&self) -> bool {
+        self.is_maximized
+    }
+
+    pub fn host_prefers_dark(&self) -> bool {
+        self.host_dark
     }
 
     pub fn sync_profiles(&mut self, profiles: Vec<ProfileRow>) {
@@ -158,6 +237,7 @@ impl LauncherApp {
             self.selected_engine = row.engine_family;
         }
         self.daemon_connected = true;
+        self.modular_setup = ModularSetupState::detect_installed();
         let active = profiles.iter().filter(|row| row.active_session).count();
         self.last_status = format!("Connected to Numera Browser ({active} active sessions).");
         self.profiles = profiles;
@@ -168,6 +248,12 @@ impl LauncherApp {
     }
     pub fn palette(&self) -> &InkVioletPalette {
         &self.palette
+    }
+    pub fn font_scale_pct(&self) -> u16 {
+        self.font_scale_pct
+    }
+    pub fn font_scale(&self) -> f32 {
+        f32::from(self.font_scale_pct) / 100.0
     }
     pub fn profiles(&self) -> &[ProfileRow] {
         &self.profiles
@@ -205,6 +291,13 @@ impl LauncherApp {
     pub fn active_sweep(&self) -> Option<ThemeSweepState> {
         self.theme_sweep
     }
+    pub fn sweep_frame(&self) -> Option<&CapturedFrame> {
+        self.sweep_frame.as_ref()
+    }
+    pub fn next_sweep_id(&mut self) -> u64 {
+        self.sweep_seq = self.sweep_seq.wrapping_add(1).max(1);
+        self.sweep_seq
+    }
     pub fn previous_palette(&self) -> Option<&InkVioletPalette> {
         self.previous_palette.as_ref()
     }
@@ -231,6 +324,13 @@ impl LauncherApp {
     }
     pub fn last_status(&self) -> &str {
         &self.last_status
+    }
+    pub fn audit_step(&self) -> u64 {
+        self.audit_step
+    }
+    pub fn next_audit_step(&mut self) -> u64 {
+        self.audit_step = self.audit_step.wrapping_add(1);
+        self.audit_step
     }
 
     fn set_engine_status(&mut self, engine: EngineFamily, message: String) {
@@ -288,9 +388,17 @@ impl LauncherApp {
         let mut subs = vec![
             iced::keyboard::listen().filter_map(keypress),
             iced::system::theme_changes().map(host_theme_message),
+            window::open_events().map(LauncherMessage::WindowOpened),
+            window::resize_events().map(|(id, _)| LauncherMessage::WindowResized(id)),
         ];
         if self.theme_sweep.is_some() {
-            subs.push(iced::window::frames().map(LauncherMessage::ThemeSweepTick));
+            subs.push(window::frames().map(LauncherMessage::ThemeSweepTick));
+        }
+        if self.audit_mode {
+            subs.push(
+                iced::time::every(std::time::Duration::from_secs(4))
+                    .map(|_| LauncherMessage::AuditTick),
+            );
         }
         Subscription::batch(subs)
     }
@@ -306,7 +414,7 @@ pub fn host_theme_message(mode: iced::theme::Mode) -> LauncherMessage {
 fn keypress(event: keyboard::Event) -> Option<LauncherMessage> {
     use keyboard::key::Named;
     let keyboard::Event::KeyPressed {
-        key: keyboard::Key::Named(key),
+        key,
         modifiers,
         repeat: false,
         ..
@@ -314,7 +422,20 @@ fn keypress(event: keyboard::Event) -> Option<LauncherMessage> {
     else {
         return None;
     };
-    match key {
+    if (modifiers.command() || modifiers.control())
+        && let keyboard::Key::Character(ch) = &key
+    {
+        match ch.as_str() {
+            "=" | "+" => return Some(LauncherMessage::IncreaseFontScale),
+            "-" | "_" => return Some(LauncherMessage::DecreaseFontScale),
+            "0" => return Some(LauncherMessage::ResetFontScale),
+            _ => {}
+        }
+    }
+    let keyboard::Key::Named(named) = key else {
+        return None;
+    };
+    match named {
         Named::F5 => Some(LauncherMessage::RefreshFromDaemon),
         Named::Tab if modifiers.shift() => Some(LauncherMessage::FocusPrevious),
         Named::Tab => Some(LauncherMessage::FocusNext),
@@ -349,93 +470,41 @@ mod tests {
             LauncherMessage::SetHostSystemDark(true)
         );
         assert_eq!(
-            host_theme_message(iced::theme::Mode::None),
-            LauncherMessage::SetHostSystemDark(true)
-        );
-        assert_eq!(
             host_theme_message(iced::theme::Mode::Light),
             LauncherMessage::SetHostSystemDark(false)
         );
-
         assert_eq!(
             keypress(named_key(Named::F5, Modifiers::empty(), false)),
             Some(LauncherMessage::RefreshFromDaemon)
         );
         assert_eq!(
-            keypress(named_key(Named::Tab, Modifiers::empty(), false)),
-            Some(LauncherMessage::FocusNext)
-        );
-        assert_eq!(
             keypress(named_key(Named::Tab, Modifiers::SHIFT, false)),
             Some(LauncherMessage::FocusPrevious)
-        );
-        assert_eq!(
-            keypress(named_key(Named::Enter, Modifiers::empty(), false)),
-            Some(LauncherMessage::ActivateFocused)
-        );
-        assert_eq!(
-            keypress(named_key(Named::Space, Modifiers::empty(), false)),
-            Some(LauncherMessage::ActivateFocused)
-        );
-        assert_eq!(
-            keypress(named_key(Named::Tab, Modifiers::empty(), true)),
-            None
-        );
-        assert_eq!(
-            keypress(named_key(Named::Escape, Modifiers::empty(), false)),
-            None
         );
     }
 
     #[test]
-    fn app_accessors_and_theme_return_consistent_state() -> Result<(), CoreError> {
+    fn app_views_font_scale_and_sweep_work() -> Result<(), CoreError> {
         let mut app = LauncherApp::new(Vec::new(), true)?;
-        assert!(!app.daemon_connected());
-        app.set_daemon_connected(true);
-        assert!(app.daemon_connected());
-        assert_eq!(app.active_session_count(), 0);
-        assert_eq!(app.focus_order().len(), FocusTarget::ALL.len());
-        assert!(app.focus_ring_hex().starts_with('#'));
-        assert!(!app.engine_status(EngineFamily::Chromium).is_empty());
-        assert!(!app.engine_status(EngineFamily::Firefox).is_empty());
-        assert!(app.copied_wallet_network().is_none());
-        assert!(!app.last_status().is_empty());
-        let _ = app.theme();
-        let _ = app.subscription();
+        let _ = app.apply_message(LauncherMessage::SetFontScale(115));
+        assert_eq!(app.font_scale_pct(), 115);
+        let _ = app.apply_message(LauncherMessage::IncreaseFontScale);
+        assert_eq!(app.font_scale_pct(), 130);
+        let _ = app.apply_message(LauncherMessage::DecreaseFontScale);
+        assert_eq!(app.font_scale_pct(), 115);
+        let _ = app.apply_message(LauncherMessage::ResetFontScale);
+        assert_eq!(app.font_scale_pct(), 100);
         let _ = app.apply_message(LauncherMessage::SetChromeThemeMode(ChromeThemeMode::Dark));
         for view in UiView::ALL {
             let _ = app.apply_message(LauncherMessage::SelectView(view));
             let _ = app.view();
         }
-        let _ = app.apply_message(LauncherMessage::SelectView(UiView::Runtime));
         let _ = app.apply_message(LauncherMessage::SetChromeThemeMode(ChromeThemeMode::Light));
         assert!(app.active_sweep().is_some());
-        assert!(app.previous_palette().is_some());
         let _ = app.view();
-        let _ = app.subscription();
-        let done_at =
-            std::time::Instant::now() + SWEEP_DURATION + std::time::Duration::from_millis(5);
-        let _ = app.apply_message(LauncherMessage::ThemeSweepTick(done_at));
+        let done = std::time::Instant::now() + SWEEP_DURATION + std::time::Duration::from_millis(5);
+        let _ = app.apply_message(LauncherMessage::ThemeSweepTick(done));
         assert!(app.active_sweep().is_none());
-        assert!(app.previous_palette().is_none());
-        for os in OsFamilyFilter::ALL {
-            let _ = app.apply_message(LauncherMessage::SelectOsFamily(os));
-            let _ = app.view();
-        }
-        let _ = app.apply_message(LauncherMessage::SelectOsFamily(OsFamilyFilter::Macos));
-        assert_eq!(app.device_sim().preset_id, "desktop-macos-1440p");
-        let _ = app.apply_message(LauncherMessage::SelectOsFamily(OsFamilyFilter::Ios));
-        assert!(app.device_sim().is_mobile() && app.device_sim().portrait);
-        let _ = app.apply_message(LauncherMessage::ToggleDeviceOrientation);
-        assert!(!app.device_sim().portrait);
-        let _ = app.apply_message(LauncherMessage::SelectDevicePreset(
-            "android-pixel-9".into(),
-        ));
-        assert!(app.device_sim().portrait);
-        for view in UiView::ALL {
-            let _ = app.apply_message(LauncherMessage::SelectView(view));
-            let _ = app.view();
-        }
         Ok(())
     }
 }

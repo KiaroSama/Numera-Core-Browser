@@ -122,6 +122,56 @@ pub fn execute_uninstall_plan(plan: &UninstallPlan) -> Result<UninstallerOutcome
     Ok(outcome)
 }
 
+/// Clean leftover app directories/files without touching profile data unless `purge_data` is set.
+pub fn cleanup_app_residue(dir: &Path, purge_data: bool) -> Result<usize, CoreError> {
+    let Some(root) = removable_dir(dir)? else {
+        return Ok(0);
+    };
+    let mut removed = 0usize;
+    let mut entries = vec![
+        "engines",
+        "logs",
+        "diagnostics",
+        "daemon",
+        "updater-state",
+        "ui-prefs.json",
+    ];
+    if purge_data {
+        entries.extend(["data", "profiles"]);
+    }
+    for name in entries {
+        let target = root.join(name);
+        let Ok(meta) = fs::symlink_metadata(&target) else {
+            continue;
+        };
+        if meta.file_type().is_dir() {
+            if fs::remove_dir_all(&target).is_ok() {
+                removed += 1;
+            }
+        } else if fs::remove_file(&target).is_ok() {
+            removed += 1;
+        }
+    }
+    Ok(removed)
+}
+
+/// Extract a string value from `reg.exe query` stdout for the given registry value name.
+pub fn parse_reg_query_value(stdout: &str, value_name: &str) -> Option<String> {
+    for line in stdout.lines() {
+        let trimmed = line.trim();
+        if let Some(rest) = trimmed.strip_prefix(value_name)
+            && rest.starts_with(char::is_whitespace)
+            && let Some((_, after_type)) = rest.trim_start().split_once("REG_SZ")
+        {
+            let value = after_type.trim();
+            if !value.is_empty() {
+                return Some(value.to_owned());
+            }
+        }
+    }
+    None
+}
+
 fn inside(path: &Path, parent: &Path) -> bool {
     #[cfg(windows)]
     let (path, parent) = (
@@ -180,5 +230,56 @@ fn error(code: ErrorCode, message: &str) -> CoreError {
         retry_hint: RetryHint::Never,
         operation_id: None,
         safe_details: Default::default(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_reg_query_value_extracts_exact_reg_sz() {
+        let sample = "\r\nHKEY_CURRENT_USER\\Software\\Numera\\CoreBrowser\r\n\
+            \x20   StartMenuInstalled    REG_DWORD    0x1\r\n\
+            \x20   InstallDir    REG_SZ    C:\\Users\\Alice\\AppData\\Local\\NumeraCoreBrowser\\\r\n\
+            \x20   ProductCode    REG_SZ    {1C71D863-D287-42E3-992E-49C794B5B838}\r\n";
+        assert_eq!(
+            parse_reg_query_value(sample, "InstallDir").as_deref(),
+            Some("C:\\Users\\Alice\\AppData\\Local\\NumeraCoreBrowser\\")
+        );
+        assert_eq!(
+            parse_reg_query_value(sample, "ProductCode").as_deref(),
+            Some("{1C71D863-D287-42E3-992E-49C794B5B838}")
+        );
+        assert_eq!(parse_reg_query_value(sample, "StartMenuInstalled"), None);
+        assert_eq!(parse_reg_query_value(sample, "Install"), None);
+    }
+
+    #[test]
+    fn cleanup_app_residue_preserves_profiles_unless_requested()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let root = std::env::temp_dir().join(format!(
+            "numera-uninstall-residue-test-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(root.join("engines/chromium"))?;
+        fs::create_dir_all(root.join("logs"))?;
+        fs::create_dir_all(root.join("data/profiles/p1"))?;
+        fs::write(root.join("ui-prefs.json"), b"{}")?;
+        fs::write(root.join("data/profiles/p1/Cookies"), b"keep-me")?;
+
+        let removed = cleanup_app_residue(&root, false)?;
+        assert_eq!(removed, 3);
+        assert!(!root.join("engines").exists());
+        assert!(!root.join("logs").exists());
+        assert!(!root.join("ui-prefs.json").exists());
+        assert!(root.join("data/profiles/p1/Cookies").is_file());
+
+        let purged = cleanup_app_residue(&root, true)?;
+        assert_eq!(purged, 1);
+        assert!(!root.join("data").exists());
+        let _ = fs::remove_dir_all(&root);
+        Ok(())
     }
 }

@@ -191,7 +191,7 @@ fn embedded_window_icon_decodes_cleanly() -> TestResult {
 }
 
 #[test]
-fn gui_is_english_only_and_uses_orbita_runtime_console() -> TestResult {
+fn gui_is_english_only_and_uses_ink_violet_runtime_console() -> TestResult {
     let gui_src = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../apps/core-gui/src");
     assert!(
         !gui_src.join("views/profiles_view.rs").exists()

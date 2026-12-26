@@ -1,16 +1,16 @@
-//! Storage & Cache view for lease-guarded inspection and safe cleanup.
+//! Storage & Cache view for lease-guarded inspection and safe cleanup with hover tooltips.
 
 use core_contracts::CacheCategory;
 use iced::{
     Element, Length,
-    widget::{Column, space},
+    widget::{Column, space, tooltip},
 };
 
 use crate::{
     LauncherApp, LauncherMessage,
     components::{
         badge_pill, card_frame, card_title, empty_state_card, format_bytes, hrow, mono_badge,
-        muted_text, styled_button, ui_medium,
+        muted_text, sc, styled_button, ui_medium, with_tooltip,
     },
     state::{FocusTarget, cache_category_label},
     theme::{BadgeTone, ButtonVariant, InkVioletPalette},
@@ -20,6 +20,7 @@ impl LauncherApp {
     pub(crate) fn cache_view<'a>(
         &'a self,
         palette: &'a InkVioletPalette,
+        scale: f32,
     ) -> Element<'a, LauncherMessage> {
         let cache = self.cache_panel();
 
@@ -28,10 +29,11 @@ impl LauncherApp {
             hrow(
                 10.0,
                 vec![
-                    badge_pill(palette, "Lease-protected", BadgeTone::Ok),
+                    badge_pill(palette, "Lease-protected", BadgeTone::Ok, scale),
                     muted_text(
                         palette,
                         "Active profiles, cookies, credentials, history, and leased sessions are never touched.",
+                        scale,
                     )
                     .width(Length::Fill)
                     .into(),
@@ -39,49 +41,63 @@ impl LauncherApp {
                         palette,
                         format!("{} active", self.active_session_count()),
                         BadgeTone::Neutral,
+                        scale,
                     ),
                 ],
             ),
         );
 
-        let actions = hrow(
-            8.0,
-            vec![
-                styled_button(
-                    palette,
-                    "Scan cache",
-                    LauncherMessage::InspectCache,
-                    ButtonVariant::Primary,
-                    self.focused_target() == FocusTarget::InspectCache,
-                ),
-                styled_button(
-                    palette,
-                    "Preview dry run",
-                    LauncherMessage::PurgeCache {
-                        categories: None,
-                        dry_run: true,
-                    },
-                    ButtonVariant::Secondary,
-                    false,
-                ),
-                styled_button(
-                    palette,
-                    "Clean cache",
-                    LauncherMessage::PurgeCache {
-                        categories: None,
-                        dry_run: false,
-                    },
-                    ButtonVariant::Danger,
-                    false,
-                ),
-            ],
+        let scan_btn = with_tooltip(
+            palette,
+            styled_button(
+                palette,
+                "Scan cache",
+                LauncherMessage::InspectCache,
+                ButtonVariant::Primary,
+                self.focused_target() == FocusTarget::InspectCache,
+                scale,
+            ),
+            "Calculate reclaimable disposable files",
+            tooltip::Position::Bottom,
+        );
+        let dry_btn = with_tooltip(
+            palette,
+            styled_button(
+                palette,
+                "Preview cleanup",
+                LauncherMessage::PurgeCache {
+                    categories: None,
+                    dry_run: true,
+                },
+                ButtonVariant::Secondary,
+                false,
+                scale,
+            ),
+            "Show what would be removed without deleting files",
+            tooltip::Position::Bottom,
+        );
+        let clean_btn = with_tooltip(
+            palette,
+            styled_button(
+                palette,
+                "Clean cache",
+                LauncherMessage::PurgeCache {
+                    categories: None,
+                    dry_run: false,
+                },
+                ButtonVariant::Danger,
+                false,
+                scale,
+            ),
+            "Remove unleased temp files, stale downloads, and old logs",
+            tooltip::Position::Bottom,
         );
 
         let mut list = Column::new()
             .spacing(14)
             .width(Length::Fill)
             .push(safety_card)
-            .push(actions);
+            .push(hrow(8.0, vec![scan_btn, dry_btn, clean_btn]));
 
         if let Some(purge) = &cache.last_purge {
             let title = if purge.dry_run {
@@ -99,8 +115,8 @@ impl LauncherApp {
                 palette,
                 Column::new()
                     .spacing(4)
-                    .push(card_title(title))
-                    .push(muted_text(palette, detail)),
+                    .push(card_title(title, scale))
+                    .push(muted_text(palette, detail, scale)),
             ));
         }
 
@@ -108,7 +124,8 @@ impl LauncherApp {
             list = list.push(empty_state_card(
                 palette,
                 "No scan yet",
-                "Run Scan cache to check reclaimable space across Temp, Stale Downloads, Staged Updates, Old Versions, and Logs.",
+                "Select Scan cache to measure reclaimable space across Temp, Stale Downloads, Staged Updates, Old Versions, and Logs.",
+                scale,
             ));
             return list.into();
         };
@@ -122,11 +139,13 @@ impl LauncherApp {
                         palette,
                         format!("Total {}", format_bytes(report.total_bytes)),
                         BadgeTone::Accent,
+                        scale,
                     ),
                     mono_badge(
                         palette,
                         format!("{} files", report.file_count),
                         BadgeTone::Neutral,
+                        scale,
                     ),
                     mono_badge(
                         palette,
@@ -136,6 +155,7 @@ impl LauncherApp {
                         } else {
                             BadgeTone::Ok
                         },
+                        scale,
                     ),
                 ],
             ),
@@ -161,10 +181,12 @@ impl LauncherApp {
                 hrow(
                     10.0,
                     vec![
-                        ui_medium(cache_category_label(category)).size(13.5).into(),
+                        ui_medium(cache_category_label(category))
+                            .size(sc(13.5, scale))
+                            .into(),
                         space().width(Length::Fill).into(),
-                        mono_badge(palette, format_bytes(bytes), BadgeTone::Accent),
-                        mono_badge(palette, format!("{files} files"), BadgeTone::Neutral),
+                        mono_badge(palette, format_bytes(bytes), BadgeTone::Accent, scale),
+                        mono_badge(palette, format!("{files} files"), BadgeTone::Neutral, scale),
                         mono_badge(
                             palette,
                             format!("{locked} locked"),
@@ -173,6 +195,7 @@ impl LauncherApp {
                             } else {
                                 BadgeTone::Neutral
                             },
+                            scale,
                         ),
                     ],
                 ),
@@ -180,7 +203,7 @@ impl LauncherApp {
         }
 
         if !cache.status_message.is_empty() {
-            list = list.push(muted_text(palette, &cache.status_message));
+            list = list.push(muted_text(palette, &cache.status_message, scale));
         }
         list.into()
     }
