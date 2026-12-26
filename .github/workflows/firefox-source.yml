@@ -250,14 +250,22 @@ jobs:
             $sha512 = (Get-FileHash -LiteralPath $archive -Algorithm SHA512).Hash.ToLowerInvariant()
             if ($sha256 -cne $lock.tarball_sha256 -or $sha512 -cne $lock.tarball_sha512) { throw 'Mozilla source checksum mismatch.' }
             if ($IsWindows) {
-              $gitDir = Split-Path (Get-Command git.exe -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
-              $tar = Join-Path (Split-Path $gitDir) 'usr/bin/tar.exe'
+              $gitRoot = Split-Path (Split-Path (Get-Command git.exe -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source)
+              $tar = Join-Path $gitRoot 'usr/bin/tar.exe'
               if (-not (Test-Path -LiteralPath $tar -PathType Leaf)) { throw 'Git for Windows GNU tar is missing.' }
               $env:MSYS = 'winsymlinks:native'
+              $oldPath = $env:PATH
+              $gitBins = @((Join-Path $gitRoot 'mingw64/bin'), (Join-Path $gitRoot 'usr/bin')) | Where-Object { Test-Path -LiteralPath $_ -PathType Container }
+              if ($gitBins.Count -gt 0) {
+                $env:PATH = (($gitBins -join ';') + ';' + $oldPath)
+              }
               Push-Location -LiteralPath $work
               try {
                 & $tar --no-same-owner --no-same-permissions -xJf 'firefox.source.tar.xz'
-              } finally { Pop-Location }
+              } finally {
+                Pop-Location
+                $env:PATH = $oldPath
+              }
             } else {
               & tar -xJf $archive -C $work
             }
@@ -496,7 +504,7 @@ jobs:
               $driveLetter = $source.Substring(0, 1).ToLowerInvariant()
               $restPath = $source.Substring(2) -replace '\\', '/'
               $env:NUMERA_FF_SRC = "/$driveLetter$restPath"
-              & 'C:\mozilla-build\msys2\usr\bin\bash.exe' -lc 'set -euo pipefail; cd "$NUMERA_FF_SRC"; ./mach configure && ./mach build && export PATH="/c/mingw64/bin:$PATH" && mingw32-make -C obj-numera/browser/installer make-package-internal'
+              & 'C:\mozilla-build\msys2\usr\bin\bash.exe' -lc 'set -euo pipefail; cd "$NUMERA_FF_SRC"; ./mach configure && ./mach build && export PATH="/c/mozilla-build/bin:/c/mingw64/bin:$PATH"; if command -v mingw32-make >/dev/null 2>&1; then MAKE_BIN=mingw32-make; elif command -v mozmake >/dev/null 2>&1; then MAKE_BIN=mozmake; else MAKE_BIN=make; fi; "$MAKE_BIN" -C obj-numera/browser/installer make-package-internal'
               if ($LASTEXITCODE -ne 0) {
                 $cfgLog = Join-Path $source 'obj-numera\config.log'
                 if (Test-Path -LiteralPath $cfgLog -PathType Leaf) {
