@@ -526,7 +526,17 @@ jobs:
               $driveLetter = $source.Substring(0, 1).ToLowerInvariant()
               $restPath = $source.Substring(2) -replace '\\', '/'
               $env:NUMERA_FF_SRC = "/$driveLetter$restPath"
-              & 'C:\mozilla-build\msys2\usr\bin\bash.exe' -lc 'set -euo pipefail; cd "$NUMERA_FF_SRC"; ./mach configure && ./mach build && export PATH="/c/mozilla-build/bin:/c/mingw64/bin:$PATH"; if command -v mingw32-make >/dev/null 2>&1; then MAKE_BIN=mingw32-make; elif command -v mozmake >/dev/null 2>&1; then MAKE_BIN=mozmake; else MAKE_BIN=make; fi; "$MAKE_BIN" -C obj-numera/browser/installer make-package-internal'
+              $mozMakeDirs = @(
+                'C:\mozilla-build\bin',
+                'C:\mozilla-build\mozmake',
+                'C:\mingw64\bin'
+              ) + @(Get-ChildItem -Path 'C:\mozilla-build' -Filter '*make*.exe' -Recurse -ErrorAction SilentlyContinue | ForEach-Object { $_.DirectoryName })
+              $mozMakeDirs = @($mozMakeDirs | Where-Object { Test-Path -LiteralPath $_ -PathType Container } | Select-Object -Unique)
+              if ($mozMakeDirs.Count -gt 0) {
+                $env:PATH = ($mozMakeDirs -join ';') + ';' + $env:PATH
+              }
+              Write-Host "Resolved make candidates: $((Get-Command mozmake,mingw32-make,gmake,make -ErrorAction SilentlyContinue | ForEach-Object { $_.Source }) -join '; ')"
+              & 'C:\mozilla-build\msys2\usr\bin\bash.exe' -lc 'set -euo pipefail; export PATH="/c/mozilla-build/bin:/c/mozilla-build/mozmake:/c/mingw64/bin:$PATH"; cd "$NUMERA_FF_SRC"; ./mach configure && ./mach build && if command -v mingw32-make >/dev/null 2>&1; then MAKE_BIN=mingw32-make; elif command -v mozmake >/dev/null 2>&1; then MAKE_BIN=mozmake; else MAKE_BIN=make; fi; "$MAKE_BIN" -C obj-numera/browser/installer make-package-internal'
               if ($LASTEXITCODE -ne 0) {
                 $cfgLog = Join-Path $source 'obj-numera\config.log'
                 if (Test-Path -LiteralPath $cfgLog -PathType Leaf) {
