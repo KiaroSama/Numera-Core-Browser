@@ -90,28 +90,24 @@ fn is_daemon_ready(endpoint: &LocalEndpoint, token: &str) -> bool {
     worker.ok().and_then(|j| j.join().ok()).unwrap_or(false)
 }
 
-/// Attempt to spawn and connect a local managed `__daemon` without console popups.
-pub fn start_managed_daemon() -> Option<ManagedDaemon> {
-    let cli = find_sibling_cli()?;
-    let data = app_data_dir().join("daemon");
-    let profiles = data.join("profiles");
-    let db = data.join("daemon.db");
-    fs::create_dir_all(&profiles).ok()?;
-
-    let endpoint = unique_gui_endpoint();
-    let token = generate_ephemeral_token();
-
+fn build_daemon_command(
+    cli: &std::path::Path,
+    db: &std::path::Path,
+    endpoint: &LocalEndpoint,
+    profiles: &std::path::Path,
+    token: &str,
+) -> Command {
     let mut cmd = Command::new(cli);
     cmd.arg("__daemon")
         .arg("--db")
-        .arg(&db)
+        .arg(db)
         .arg("--endpoint")
         .arg(endpoint.as_str())
         .arg("--profile-root")
-        .arg(&profiles)
+        .arg(profiles)
         .arg("--auth-token-env")
         .arg("NUMERA_CORE_AUTH_TOKEN")
-        .env("NUMERA_CORE_AUTH_TOKEN", &token)
+        .env("NUMERA_CORE_AUTH_TOKEN", token)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
@@ -122,6 +118,20 @@ pub fn start_managed_daemon() -> Option<ManagedDaemon> {
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         cmd.creation_flags(CREATE_NO_WINDOW);
     }
+    cmd
+}
+
+/// Attempt to spawn and connect a local managed `__daemon` without console popups.
+pub fn start_managed_daemon() -> Option<ManagedDaemon> {
+    let cli = find_sibling_cli()?;
+    let data = app_data_dir().join("daemon");
+    let profiles = data.join("profiles");
+    let db = data.join("daemon.db");
+    fs::create_dir_all(&profiles).ok()?;
+
+    let endpoint = unique_gui_endpoint();
+    let token = generate_ephemeral_token();
+    let mut cmd = build_daemon_command(&cli, &db, &endpoint, &profiles, &token);
 
     let child = cmd.spawn().ok()?;
     let mut daemon = ManagedDaemon {
@@ -157,5 +167,15 @@ mod tests {
         let _ = find_sibling_cli();
         assert!(!is_daemon_ready(&ep, "short"));
         assert!(!is_daemon_ready(&ep, &tok));
+        let cmd = build_daemon_command(
+            std::path::Path::new("/tmp/cli"),
+            std::path::Path::new("/tmp/daemon.db"),
+            &ep,
+            std::path::Path::new("/tmp/profiles"),
+            &tok,
+        );
+        let args: Vec<_> = cmd.get_args().collect();
+        assert_eq!(args.first().and_then(|s| s.to_str()), Some("__daemon"));
+        assert!(args.iter().any(|s| *s == "--auth-token-env"));
     }
 }
