@@ -270,8 +270,9 @@ jobs:
           $gn = 'https://chrome-infra-packages.appspot.com/dl/gn/gn/linux-amd64/+/git_revision:938087829fcbcc8fd87835ee301dd522c7637685'
           curl --fail --location --retry 3 --output $archive $gn
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          unzip -q $archive gn -d $tools
+          unzip -oq $archive gn -d $tools
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Remove-Item -LiteralPath $archive -Force -ErrorAction SilentlyContinue
           $binary = Join-Path $tools 'gn'
           chmod +x $binary
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -290,7 +291,7 @@ jobs:
           $goUrl = 'https://chrome-infra-packages.appspot.com/dl/infra/3pp/tools/go/linux-amd64/+/version:3@1.26.6'
           curl --fail --location --retry 3 --output $goArchive $goUrl
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          unzip -q $goArchive -d $dawnGo
+          unzip -oq $goArchive -d $dawnGo
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Remove-Item -LiteralPath $goArchive -Force
           $goBin = Join-Path $dawnGo 'bin/go'
