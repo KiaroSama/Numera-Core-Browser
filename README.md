@@ -1,8 +1,10 @@
-# Numera Core Browser
+<p align="center"><img src="assets/branding/logo.svg" alt="Numera Core Browser logo" width="240"></p>
+
+<h1 align="center">Numera Core Browser</h1>
+
+<p align="center">A pure-Rust control plane for isolated Chromium and Firefox sessions across Windows and Linux.</p>
 
 <div align="center">
-
-<img src="assets/branding/logo.svg" width="240" alt="Numera Core Browser logo" />
 
 [![CI status](https://img.shields.io/github/actions/workflow/status/KiaroSama/Numera-Core-Browser/ci.yml?style=flat-square&label=CI)](https://github.com/KiaroSama/Numera-Core-Browser/actions/workflows/ci.yml)
 [![Code coverage](https://img.shields.io/endpoint?url=https://kiarosama.github.io/Numera-Core-Browser/badges/coverage.json&style=flat-square)](https://github.com/KiaroSama/Numera-Core-Browser/actions/workflows/ci.yml)
