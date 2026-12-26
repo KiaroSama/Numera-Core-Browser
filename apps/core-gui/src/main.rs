@@ -24,32 +24,30 @@ fn load_window_icon() -> Option<window::Icon> {
     window::icon::from_rgba(rgba, width, height).ok()
 }
 
-fn main() {
+#[derive(Debug, PartialEq, Eq)]
+enum CliAction {
+    Help,
+    Version,
+    Run {
+        endpoint: Option<String>,
+        token: Option<String>,
+        audit_mode: bool,
+    },
+}
+
+fn parse_cli_args<I: IntoIterator<Item = String>>(args: I) -> CliAction {
     let mut endpoint = None;
     let mut token = None;
     let mut audit_mode = false;
-    let mut args = std::env::args().skip(1).peekable();
-    while let Some(arg) = args.next() {
+    let mut iter = args.into_iter().peekable();
+    while let Some(arg) = iter.next() {
         match arg.as_str() {
-            "--help" | "-h" => {
-                println!(
-                    "Numera Core Browser {CORE_VERSION}\n\n\
-                     Usage: numera-core-gui [--endpoint VALUE] [--token VALUE]\n\
-                     Prefer NUMERA_CORE_AUTH_TOKEN over passing a token on the command line.\n\n\
-                     Keyboard: Tab / Shift+Tab move focus, Enter / Space activate, F5 refresh, Ctrl+=/-/0 text size."
-                );
-                return;
-            }
-            "--version" | "-V" => {
-                println!("numera-core-gui {CORE_VERSION}");
-                return;
-            }
-            "--audit-cycle" => {
-                audit_mode = true;
-            }
+            "--help" | "-h" => return CliAction::Help,
+            "--version" | "-V" => return CliAction::Version,
+            "--audit-cycle" => audit_mode = true,
             "--endpoint" | "--token" => {
-                if args.peek().is_some_and(|value| !value.starts_with('-'))
-                    && let Some(value) = args.next().filter(|value| !value.trim().is_empty())
+                if iter.peek().is_some_and(|value| !value.starts_with('-'))
+                    && let Some(value) = iter.next().filter(|value| !value.trim().is_empty())
                 {
                     if arg == "--endpoint" {
                         endpoint = Some(value);
@@ -61,6 +59,34 @@ fn main() {
             _ => {}
         }
     }
+    CliAction::Run {
+        endpoint,
+        token,
+        audit_mode,
+    }
+}
+
+fn main() {
+    let (endpoint, token, audit_mode) = match parse_cli_args(std::env::args().skip(1)) {
+        CliAction::Help => {
+            println!(
+                "Numera Core Browser {CORE_VERSION}\n\n\
+                 Usage: numera-core-gui [--endpoint VALUE] [--token VALUE]\n\
+                 Prefer NUMERA_CORE_AUTH_TOKEN over passing a token on the command line.\n\n\
+                 Keyboard: Tab / Shift+Tab move focus, Enter / Space activate, F5 refresh, Ctrl+=/-/0 text size."
+            );
+            return;
+        }
+        CliAction::Version => {
+            println!("numera-core-gui {CORE_VERSION}");
+            return;
+        }
+        CliAction::Run {
+            endpoint,
+            token,
+            audit_mode,
+        } => (endpoint, token, audit_mode),
+    };
 
     let mut app = match LauncherApp::new(Vec::new(), true) {
         Ok(app) => app,
@@ -260,5 +286,39 @@ fn update(state: &mut GuiRuntime, message: LauncherMessage) -> Task<LauncherMess
             }
             Task::none()
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cli_args_and_window_icon_parse_cleanly() {
+        assert_eq!(parse_cli_args(["--help".to_owned()]), CliAction::Help);
+        assert_eq!(parse_cli_args(["-V".to_owned()]), CliAction::Version);
+        assert_eq!(
+            parse_cli_args([
+                "--endpoint".to_owned(),
+                "pipe://a".to_owned(),
+                "--token".to_owned(),
+                "abc".to_owned(),
+                "--audit-cycle".to_owned(),
+            ]),
+            CliAction::Run {
+                endpoint: Some("pipe://a".to_owned()),
+                token: Some("abc".to_owned()),
+                audit_mode: true,
+            }
+        );
+        assert_eq!(
+            parse_cli_args(["--endpoint".to_owned(), "--audit-cycle".to_owned()]),
+            CliAction::Run {
+                endpoint: None,
+                token: None,
+                audit_mode: true,
+            }
+        );
+        assert!(load_window_icon().is_some());
     }
 }

@@ -155,5 +155,7 @@ mod tests {
         let ep = unique_gui_endpoint();
         assert!(!ep.as_str().is_empty());
         let _ = find_sibling_cli();
+        assert!(!is_daemon_ready(&ep, "short"));
+        assert!(!is_daemon_ready(&ep, &tok));
     }
 }

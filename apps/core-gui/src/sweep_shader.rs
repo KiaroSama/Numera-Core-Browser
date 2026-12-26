@@ -242,6 +242,41 @@ impl shader::Pipeline for GlimmSweepPipeline {
     }
 }
 
+/// Select the RGBA texture format matching the target swapchain color space.
+pub(crate) fn frame_texture_format(target_is_srgb: bool) -> wgpu::TextureFormat {
+    if target_is_srgb {
+        wgpu::TextureFormat::Rgba8UnormSrgb
+    } else {
+        wgpu::TextureFormat::Rgba8Unorm
+    }
+}
+
+/// Pack Glimm shader uniforms into the exact 32-byte WGSL uniform layout.
+pub(crate) fn pack_sweep_uniforms(
+    width: f32,
+    height: f32,
+    from_dark: bool,
+    progress: f32,
+    seconds: f32,
+    cut: f32,
+) -> [u8; 32] {
+    let data: [f32; 8] = [
+        width,
+        height,
+        if from_dark { -1.0 } else { 1.0 },
+        if from_dark { 0.85 } else { 1.0 },
+        progress,
+        seconds,
+        cut,
+        0.0,
+    ];
+    let mut bytes = [0u8; 32];
+    for (i, val) in data.iter().enumerate() {
+        bytes[i * 4..(i + 1) * 4].copy_from_slice(&val.to_ne_bytes());
+    }
+    bytes
+}
+
 impl shader::Primitive for GlimmSweepPrimitive {
     type Pipeline = GlimmSweepPipeline;
 
@@ -264,11 +299,7 @@ impl shader::Primitive for GlimmSweepPrimitive {
                 mip_level_count: 1,
                 sample_count: 1,
                 dimension: wgpu::TextureDimension::D2,
-                format: if pipeline.target_is_srgb {
-                    wgpu::TextureFormat::Rgba8UnormSrgb
-                } else {
-                    wgpu::TextureFormat::Rgba8Unorm
-                },
+                format: frame_texture_format(pipeline.target_is_srgb),
                 usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
                 view_formats: &[],
             });
@@ -313,20 +344,14 @@ impl shader::Primitive for GlimmSweepPrimitive {
             pipeline.uploaded_id = self.frame_id;
         }
         let phys = viewport.physical_size();
-        let data: [f32; 8] = [
+        let bytes = pack_sweep_uniforms(
             phys.width as f32,
             phys.height as f32,
-            if self.from_dark { -1.0 } else { 1.0 },
-            if self.from_dark { 0.85 } else { 1.0 },
+            self.from_dark,
             self.progress,
             self.seconds,
             self.cut,
-            0.0,
-        ];
-        let mut bytes = [0u8; 32];
-        for (i, val) in data.iter().enumerate() {
-            bytes[i * 4..(i + 1) * 4].copy_from_slice(&val.to_ne_bytes());
-        }
+        );
         queue.write_buffer(&pipeline.uniform_buf, 0, &bytes);
     }
 
@@ -338,5 +363,65 @@ impl shader::Primitive for GlimmSweepPrimitive {
         render_pass.set_bind_group(0, bg, &[]);
         render_pass.draw(0..4, 0..1);
         true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shader_uniforms_format_and_program_draw_match_contract() {
+        assert_eq!(
+            frame_texture_format(true),
+            wgpu::TextureFormat::Rgba8UnormSrgb
+        );
+        assert_eq!(frame_texture_format(false), wgpu::TextureFormat::Rgba8Unorm);
+
+        let dark_bytes = pack_sweep_uniforms(1280.0, 720.0, true, 0.5, 0.34, 0.5);
+        let dir_dark =
+            f32::from_ne_bytes([dark_bytes[8], dark_bytes[9], dark_bytes[10], dark_bytes[11]]);
+        let bright_dark = f32::from_ne_bytes([
+            dark_bytes[12],
+            dark_bytes[13],
+            dark_bytes[14],
+            dark_bytes[15],
+        ]);
+        assert_eq!(dir_dark, -1.0);
+        assert_eq!(bright_dark, 0.85);
+
+        let light_bytes = pack_sweep_uniforms(1280.0, 720.0, false, 0.25, 0.17, 0.15);
+        let dir_light = f32::from_ne_bytes([
+            light_bytes[8],
+            light_bytes[9],
+            light_bytes[10],
+            light_bytes[11],
+        ]);
+        assert_eq!(dir_light, 1.0);
+
+        assert!(SWEEP_WGSL.contains("fn silver("));
+        assert!(SWEEP_WGSL.contains("fn vs_main("));
+        assert!(SWEEP_WGSL.contains("fn fs_main("));
+
+        let prog = GlimmSweepProgram {
+            frame: CapturedFrame {
+                rgba: Arc::from([0u8; 4].as_slice()),
+                width: 1,
+                height: 1,
+                id: 7,
+            },
+            from_dark: true,
+            progress: 0.4,
+            seconds: 0.2,
+            cut: 0.36,
+        };
+        let prim = <GlimmSweepProgram as Program<()>>::draw(
+            &prog,
+            &(),
+            Cursor::Unavailable,
+            Rectangle::with_size(iced::Size::new(100.0, 100.0)),
+        );
+        assert_eq!(prim.frame_id, 7);
+        assert!(prim.from_dark);
     }
 }

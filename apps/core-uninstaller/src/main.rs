@@ -5,10 +5,12 @@ use core_uninstaller::{
     UninstallPlan, cleanup_app_residue, execute_uninstall_plan, parse_reg_query_value,
     validate_product_code,
 };
+#[cfg(windows)]
+use std::process::{Command, Stdio};
 use std::{
     io::{self, BufRead, Write},
     path::{Path, PathBuf},
-    process::{Command, ExitCode, Stdio},
+    process::ExitCode,
 };
 
 const APP_REG_KEY: &str = r"HKCU\Software\Numera\CoreBrowser";
@@ -199,6 +201,10 @@ fn run_standalone_uninstall(args: &Args) -> ExitCode {
     ExitCode::SUCCESS
 }
 
+fn parse_yes_no(input: &str) -> bool {
+    matches!(input.trim().to_ascii_lowercase().as_str(), "y" | "yes")
+}
+
 fn prompt_yes_no(prompt: &str) -> bool {
     print!("{prompt}");
     let _ = io::stdout().flush();
@@ -209,7 +215,7 @@ fn prompt_yes_no(prompt: &str) -> bool {
     if bytes == 0 {
         return false;
     }
-    matches!(line.trim().to_ascii_lowercase().as_str(), "y" | "yes")
+    parse_yes_no(&line)
 }
 
 #[cfg(windows)]
@@ -352,4 +358,43 @@ fn spawn_from_temp(
         cmd.arg("--quiet");
     }
     cmd.spawn().is_ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_yes_no_accepts_only_explicit_yes() {
+        assert!(parse_yes_no("y"));
+        assert!(parse_yes_no(" YES \r\n"));
+        assert!(!parse_yes_no("n"));
+        assert!(!parse_yes_no(""));
+        assert!(!parse_yes_no("maybe"));
+    }
+
+    #[test]
+    fn explicit_plan_handles_dry_run_json_and_invalid_code() {
+        let dry = Args::try_parse_from(["uninstall", "--dry-run", "--json"]);
+        assert!(dry.is_ok());
+        if let Ok(args) = dry {
+            assert_eq!(run_explicit_plan(args), ExitCode::SUCCESS);
+        }
+        let quiet = Args::try_parse_from(["uninstall", "--dry-run", "--quiet"]);
+        if let Ok(args) = quiet {
+            assert_eq!(run_explicit_plan(args), ExitCode::SUCCESS);
+        }
+        let bad = Args::try_parse_from(["uninstall", "--product-code", "bad", "--dry-run"]);
+        if let Ok(args) = bad {
+            assert_eq!(run_explicit_plan(args), ExitCode::from(2));
+        }
+        #[cfg(windows)]
+        {
+            assert!(is_safe_abs_dir(Path::new(r"C:\Windows\System32")));
+            assert!(!is_safe_abs_dir(Path::new("relative")));
+            assert!(!is_safe_abs_dir(Path::new(r"C:\a\..\b")));
+            assert!(system32_tool("unknown.exe").is_none());
+            assert!(system32_tool("msiexec.exe").is_some());
+        }
+    }
 }
