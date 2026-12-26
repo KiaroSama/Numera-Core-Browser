@@ -65,6 +65,7 @@ pub struct CoreClientActions {
     launch_settings: BTreeMap<ProfileId, LaunchSnapshot>,
     engines: BTreeMap<ProfileId, EngineFamily>,
     diagnostics_dir: Option<PathBuf>,
+    local_fallback: bool,
 }
 
 impl CoreClientActions {
@@ -75,7 +76,17 @@ impl CoreClientActions {
             launch_settings: BTreeMap::new(),
             engines: BTreeMap::new(),
             diagnostics_dir: None,
+            local_fallback: false,
         }
+    }
+
+    pub fn with_local_fallback(mut self, enabled: bool) -> Self {
+        self.local_fallback = enabled;
+        self
+    }
+
+    fn local_state_dir(&self) -> PathBuf {
+        crate::prefs::app_data_dir().join("updater-state")
     }
 
     pub fn from_env() -> Self {
@@ -342,6 +353,28 @@ impl LauncherActions for CoreClientActions {
     }
 
     fn check_updates(&mut self, component: UpdateComponent) -> Result<String, CoreError> {
+        if !self.is_connected() && self.local_fallback {
+            let installed = match component {
+                UpdateComponent::Core => format!("v{}", crate::state::CORE_VERSION),
+                UpdateComponent::Chromium => {
+                    if find_installed_engine_binary(EngineFamily::Chromium).is_some() {
+                        "installed locally".into()
+                    } else {
+                        "not installed".into()
+                    }
+                }
+                UpdateComponent::Firefox => {
+                    if find_installed_engine_binary(EngineFamily::Firefox).is_some() {
+                        "installed locally".into()
+                    } else {
+                        "not installed".into()
+                    }
+                }
+            };
+            return Ok(format!(
+                "{component}: {installed}. Signed updates are published on GitHub Releases."
+            ));
+        }
         self.connection()?;
         if component == UpdateComponent::Core {
             let diagnostics = self.call(OperationPayload::DiagnosticsCollect(EmptyRequest {}))?;
@@ -365,6 +398,14 @@ impl LauncherActions for CoreClientActions {
     }
 
     fn apply_update(&mut self, component: UpdateComponent) -> Result<String, CoreError> {
+        if !self.is_connected() && self.local_fallback {
+            return Ok(format!(
+                "{component}: no staged update available offline. Open Releases to download newer signed packages."
+            ));
+        }
+        if component == UpdateComponent::Core && self.local_fallback {
+            return Ok("Core updates run from GitHub Releases or the signed installer.".into());
+        }
         let engine_family = self.engine_family(component)?;
         self.call(OperationPayload::UpdatesApply(UpdateSelection {
             engine_family,
@@ -378,6 +419,13 @@ impl LauncherActions for CoreClientActions {
         component: UpdateComponent,
         enabled: bool,
     ) -> Result<(), CoreError> {
+        if (!self.is_connected() || component == UpdateComponent::Core) && self.local_fallback {
+            let path = crate::prefs::prefs_path();
+            let mut prefs = crate::prefs::load_prefs_from(&path);
+            prefs.auto_stable.insert(component.to_string(), enabled);
+            let _ = crate::prefs::save_prefs_to(&path, &prefs);
+            return Ok(());
+        }
         let engine_family = self.engine_family(component)?;
         self.call(OperationPayload::UpdatesPolicySet(UpdatePolicyRequest {
             engine_family,
@@ -388,7 +436,21 @@ impl LauncherActions for CoreClientActions {
 
     fn export_diagnostics(&mut self, target_dir: &Path) -> Result<PathBuf, CoreError> {
         let target_dir = self.diagnostics_dir.as_deref().unwrap_or(target_dir);
-        let result = self.call(OperationPayload::DiagnosticsCollect(EmptyRequest {}))?;
+        let result = if self.is_connected() {
+            self.call(OperationPayload::DiagnosticsCollect(EmptyRequest {}))?
+        } else if self.local_fallback {
+            serde_json::json!({
+                "mode": "standalone",
+                "version": crate::state::CORE_VERSION,
+                "os": std::env::consts::OS,
+                "arch": std::env::consts::ARCH,
+                "chromium_installed": find_installed_engine_binary(EngineFamily::Chromium).is_some(),
+                "firefox_installed": find_installed_engine_binary(EngineFamily::Firefox).is_some(),
+                "cli_sibling_present": crate::managed_daemon::find_sibling_cli().is_some(),
+            })
+        } else {
+            self.call(OperationPayload::DiagnosticsCollect(EmptyRequest {}))?
+        };
         let bytes = serde_json::to_vec_pretty(&result).map_err(|_| {
             error(
                 ErrorCode::InvalidConfiguration,
@@ -431,6 +493,10 @@ impl LauncherActions for CoreClientActions {
     }
 
     fn inspect_cache(&mut self) -> Result<CacheInspectionReport, CoreError> {
+        if !self.is_connected() && self.local_fallback {
+            let mgr = core_updater::UpdaterService::new(self.local_state_dir())?;
+            return core_updater::inspect_cache(mgr.state_dir(), mgr.active_store(), mgr.leases());
+        }
         let value = self.call_client(|mut client| async move { client.inspect_cache().await })?;
         serde_json::from_value(value).map_err(|_| {
             error(
@@ -441,6 +507,15 @@ impl LauncherActions for CoreClientActions {
     }
 
     fn purge_cache(&mut self, req: CachePurgeRequest) -> Result<CachePurgeReport, CoreError> {
+        if !self.is_connected() && self.local_fallback {
+            let mgr = core_updater::UpdaterService::new(self.local_state_dir())?;
+            return core_updater::purge_cache(
+                mgr.state_dir(),
+                mgr.active_store(),
+                mgr.leases(),
+                &req,
+            );
+        }
         let value = self.call_client(|mut client| async move { client.purge_cache(req).await })?;
         serde_json::from_value(value).map_err(|_| {
             error(

@@ -7,6 +7,10 @@
     <MediaTemplate EmbedCab="yes" />
     <Icon Id="NumeraCoreIcon" SourceFile="$(var.BrandingDir)\numera-core.ico" />
     <Property Id="ARPPRODUCTICON" Value="NumeraCoreIcon" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/KiaroSama/Numera-Core-Browser" />
+    <Property Id="ARPHELPLINK" Value="https://github.com/KiaroSama/Numera-Core-Browser/issues" />
+    <Property Id="ARPNOMODIFY" Value="1" />
+    <Property Id="ARPNOREPAIR" Value="1" />
     <StandardDirectory Id="LocalAppDataFolder">
       <Directory Id="INSTALLFOLDER" Name="NumeraCoreBrowser" />
     </StandardDirectory>
@@ -31,6 +35,10 @@
         <File Id="CoreUninstallerFile" Source="$(var.StageDir)\uninstall.exe" />
         <RegistryValue Root="HKCU" Key="Software\Numera\CoreBrowser\Components" Name="CoreUninstaller"
                        Type="integer" Value="1" KeyPath="yes" />
+        <RegistryValue Root="HKCU" Key="Software\Numera\CoreBrowser" Name="InstallDir"
+                       Type="string" Value="[INSTALLFOLDER]" />
+        <RegistryValue Root="HKCU" Key="Software\Numera\CoreBrowser" Name="ProductCode"
+                       Type="string" Value="[ProductCode]" />
       </Component>
     </ComponentGroup>
     <ComponentGroup Id="GuiFiles" Directory="INSTALLFOLDER">
@@ -44,8 +52,6 @@
       <Component Id="StartMenuShortcuts" Guid="{7F1E9D36-A045-4167-CE89-D326C5719F66}">
         <Shortcut Id="LaunchCore" Name="Numera Core Browser" Target="[#CoreGuiFile]"
                   WorkingDirectory="INSTALLFOLDER" Icon="NumeraCoreIcon" />
-        <Shortcut Id="RemoveCore" Name="Uninstall Numera Core Browser" Target="[#CoreUninstallerFile]"
-                  Arguments="--product-code [ProductCode]" Icon="NumeraCoreIcon" />
         <RemoveFolder Id="RemoveStartMenuFolder" On="uninstall" />
         <RegistryValue Root="HKCU" Key="Software\Numera\CoreBrowser" Name="StartMenuInstalled"
                        Type="integer" Value="1" KeyPath="yes" />

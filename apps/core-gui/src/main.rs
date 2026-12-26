@@ -1,9 +1,12 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 #![forbid(unsafe_code)]
 
+use core_domain::ChromeThemeMode;
 use core_gui::{
-    CORE_VERSION, CoreClientActions, LauncherApp, LauncherMessage, WINDOW_ICON_PNG,
-    decode_window_icon_rgba, host_theme_message,
+    CORE_VERSION, CoreClientActions, LauncherApp, LauncherMessage, OsFamilyFilter, UiView,
+    WINDOW_ICON_PNG, decode_window_icon_rgba, host_theme_message,
+    managed_daemon::{ManagedDaemon, start_managed_daemon},
+    prefs::{app_data_dir, load_prefs_from, prefs_path, save_prefs_to},
 };
 use iced::{Size, Task, window};
 use std::path::PathBuf;
@@ -12,6 +15,8 @@ struct GuiRuntime {
     app: LauncherApp,
     actions: CoreClientActions,
     diagnostics_dir: PathBuf,
+    window_id: Option<window::Id>,
+    _managed_daemon: Option<ManagedDaemon>,
 }
 
 fn load_window_icon() -> Option<window::Icon> {
@@ -22,6 +27,7 @@ fn load_window_icon() -> Option<window::Icon> {
 fn main() {
     let mut endpoint = None;
     let mut token = None;
+    let mut audit_mode = false;
     let mut args = std::env::args().skip(1).peekable();
     while let Some(arg) = args.next() {
         match arg.as_str() {
@@ -30,13 +36,16 @@ fn main() {
                     "Numera Core Browser {CORE_VERSION}\n\n\
                      Usage: numera-core-gui [--endpoint VALUE] [--token VALUE]\n\
                      Prefer NUMERA_CORE_AUTH_TOKEN over passing a token on the command line.\n\n\
-                     Keyboard: Tab / Shift+Tab move focus, Enter / Space activate, F5 refresh."
+                     Keyboard: Tab / Shift+Tab move focus, Enter / Space activate, F5 refresh, Ctrl+=/-/0 text size."
                 );
                 return;
             }
             "--version" | "-V" => {
                 println!("numera-core-gui {CORE_VERSION}");
                 return;
+            }
+            "--audit-cycle" => {
+                audit_mode = true;
             }
             "--endpoint" | "--token" => {
                 if args.peek().is_some_and(|value| !value.starts_with('-'))
@@ -53,18 +62,46 @@ fn main() {
         }
     }
 
-    let app = match LauncherApp::new(Vec::new(), true) {
+    let mut app = match LauncherApp::new(Vec::new(), true) {
         Ok(app) => app,
         Err(error) => {
             eprintln!("Cannot start Numera Core Browser: {error}");
             std::process::exit(1);
         }
     };
+    let saved_prefs = load_prefs_from(&prefs_path());
+    app.apply_preferences(&saved_prefs);
+    if audit_mode {
+        app.enable_audit_mode();
+    }
+
     let boot = move || {
+        let has_explicit = endpoint.is_some()
+            || token.is_some()
+            || std::env::var_os("NUMERA_CORE_AUTH_TOKEN").is_some();
+        let managed = if !has_explicit {
+            start_managed_daemon()
+        } else {
+            None
+        };
+        let (ep_opt, tok_opt) = if let Some(ref daemon) = managed {
+            (
+                Some(daemon.endpoint.as_str().to_owned()),
+                Some(daemon.token.clone()),
+            )
+        } else {
+            (endpoint.clone(), token.clone())
+        };
+        let mut actions =
+            CoreClientActions::from_cli_or_env(ep_opt, tok_opt).with_local_fallback(true);
+        let diag_dir = app_data_dir().join("diagnostics");
+        actions.set_diagnostics_dir(diag_dir.clone());
         let mut state = GuiRuntime {
             app: app.clone(),
-            actions: CoreClientActions::from_cli_or_env(endpoint.clone(), token.clone()),
-            diagnostics_dir: diagnostics_dir(),
+            actions,
+            diagnostics_dir: diag_dir,
+            window_id: None,
+            _managed_daemon: managed,
         };
         let connected = state.actions.is_connected();
         state.app.set_daemon_connected(connected);
@@ -75,10 +112,13 @@ fn main() {
         }
         (state, iced::system::theme().map(host_theme_message))
     };
+
     let window_settings = window::Settings {
         icon: load_window_icon(),
-        size: Size::new(1160.0, 840.0),
+        size: Size::new(1280.0, 840.0),
         min_size: Some(Size::new(960.0, 660.0)),
+        maximized: true,
+        decorations: false,
         ..Default::default()
     };
     let mut app_builder = iced::application(boot, update, view)
@@ -101,39 +141,124 @@ fn view(state: &GuiRuntime) -> iced::Element<'_, LauncherMessage> {
 }
 
 fn update(state: &mut GuiRuntime, message: LauncherMessage) -> Task<LauncherMessage> {
-    if matches!(&message, LauncherMessage::ExportDiagnostics) {
-        state
-            .actions
-            .set_diagnostics_dir(state.diagnostics_dir.clone());
+    match message {
+        LauncherMessage::WindowOpened(id) => {
+            state.window_id = Some(id);
+            state.app.set_maximized(true);
+            window::maximize(id, true)
+        }
+        LauncherMessage::WindowResized(id) => {
+            state.window_id = Some(id);
+            window::is_maximized(id).map(LauncherMessage::WindowMaximizedChanged)
+        }
+        LauncherMessage::DragWindow => {
+            if let Some(id) = state.window_id {
+                return window::drag(id);
+            }
+            Task::none()
+        }
+        LauncherMessage::MinimizeWindow => {
+            if let Some(id) = state.window_id {
+                return window::minimize(id, true);
+            }
+            Task::none()
+        }
+        LauncherMessage::ToggleMaximize => {
+            if let Some(id) = state.window_id {
+                let next = !state.app.is_maximized();
+                state.app.set_maximized(next);
+                return window::maximize(id, next);
+            }
+            Task::none()
+        }
+        LauncherMessage::CloseWindow => {
+            if let Some(id) = state.window_id {
+                return window::close(id);
+            }
+            iced::exit()
+        }
+        LauncherMessage::SetChromeThemeMode(mode) => {
+            if let Some(id) = state.window_id
+                && let Ok(next_pal) = core_gui::load_palette(mode, state.app.host_prefers_dark())
+                && next_pal.resolved_mode != state.app.palette().resolved_mode
+            {
+                let seq = state.app.next_sweep_id();
+                let target_mode = mode;
+                return window::screenshot(id).map(move |shot| {
+                    LauncherMessage::ThemeSweepReady(
+                        target_mode,
+                        seq,
+                        shot.size.width,
+                        shot.size.height,
+                        std::sync::Arc::from(shot.rgba.as_ref()),
+                    )
+                });
+            }
+            let _ = state.app.apply_message_with_actions(
+                LauncherMessage::SetChromeThemeMode(mode),
+                &mut state.actions,
+            );
+            let _ = save_prefs_to(&prefs_path(), &state.app.export_preferences());
+            Task::none()
+        }
+        LauncherMessage::ThemeSweepReady(mode, seq, w, h, rgba) => {
+            let _ = state.app.apply_message_with_actions(
+                LauncherMessage::ThemeSweepReady(mode, seq, w, h, rgba),
+                &mut state.actions,
+            );
+            let _ = save_prefs_to(&prefs_path(), &state.app.export_preferences());
+            Task::none()
+        }
+        LauncherMessage::AuditTick => {
+            let step = state.app.next_audit_step();
+            let views = UiView::ALL;
+            let os_all = OsFamilyFilter::ALL;
+            let msg = match step % 12 {
+                0 => LauncherMessage::SelectView(UiView::Runtime),
+                1 => LauncherMessage::SelectOsFamily(os_all[(step as usize / 12) % os_all.len()]),
+                2 => LauncherMessage::SetChromeThemeMode(ChromeThemeMode::Light),
+                3 => LauncherMessage::SelectView(UiView::Updates),
+                4 => LauncherMessage::ToggleAutoStable(core_updater::UpdateComponent::Firefox),
+                5 => LauncherMessage::InspectCache,
+                6 => LauncherMessage::SelectView(UiView::Diagnostics),
+                7 => LauncherMessage::SetFontScale(115),
+                8 => LauncherMessage::SelectView(UiView::Donate),
+                9 => LauncherMessage::SetChromeThemeMode(ChromeThemeMode::Dark),
+                10 => LauncherMessage::SetFontScale(100),
+                _ => LauncherMessage::SelectView(views[(step as usize) % views.len()]),
+            };
+            update(state, msg)
+        }
+        other => {
+            let persist = matches!(
+                &other,
+                LauncherMessage::SetFontScale(_)
+                    | LauncherMessage::IncreaseFontScale
+                    | LauncherMessage::DecreaseFontScale
+                    | LauncherMessage::ResetFontScale
+                    | LauncherMessage::ToggleAutoStable(_)
+            );
+            if matches!(&other, LauncherMessage::ExportDiagnostics) {
+                state
+                    .actions
+                    .set_diagnostics_dir(state.diagnostics_dir.clone());
+            }
+            let clipboard_payload = match &other {
+                LauncherMessage::CopyWalletAddress { address, .. } => Some(address.clone()),
+                _ => None,
+            };
+            let outcome = state
+                .app
+                .apply_message_with_actions(other, &mut state.actions);
+            if persist {
+                let _ = save_prefs_to(&prefs_path(), &state.app.export_preferences());
+            }
+            if outcome.is_ok()
+                && let Some(address) = clipboard_payload
+            {
+                return iced::clipboard::write(address);
+            }
+            Task::none()
+        }
     }
-    let clipboard_payload = match &message {
-        LauncherMessage::CopyWalletAddress { address, .. } => Some(address.clone()),
-        _ => None,
-    };
-    let outcome = state
-        .app
-        .apply_message_with_actions(message, &mut state.actions);
-    if outcome.is_ok()
-        && let Some(address) = clipboard_payload
-    {
-        return iced::clipboard::write(address);
-    }
-    Task::none()
-}
-
-fn diagnostics_dir() -> PathBuf {
-    fn absolute_env(name: &str) -> Option<PathBuf> {
-        std::env::var_os(name)
-            .map(PathBuf::from)
-            .filter(|path| path.is_absolute())
-    }
-    let app = if cfg!(windows) {
-        absolute_env("LOCALAPPDATA").map(|path| path.join("NumeraCoreBrowser"))
-    } else {
-        absolute_env("XDG_DATA_HOME")
-            .or_else(|| absolute_env("HOME").map(|home| home.join(".local/share")))
-            .map(|path| path.join("numera-core-browser"))
-    };
-    app.unwrap_or_else(|| std::env::temp_dir().join("numera-core-browser"))
-        .join("diagnostics")
 }

@@ -188,6 +188,28 @@
       "rebase_condition": "Rebase on every Chromium milestone update in engines/chromium/lock.json.",
       "path": "engines/chromium/patches/0017-blink-cross-os-persona-and-headless-parity.patch",
       "sha256": "ccc520d359aa68278cbbd293bf20d5cc3b851989b1e387466567a8e226b2ca7d"
+    },
+    {
+      "id": "chromium-disable-update-pings-and-rlz",
+      "rationale": "Disable background Chromium updater pings and RLZ build support.",
+      "upstream_version": "158.0.8127.88,159.0.8154.34",
+      "license": "BSD-3-Clause",
+      "affected_surface": "chrome/updater/configurator.cc,BUILD.gn,rlz/buildflags/buildflags.gni",
+      "regression_fixture": "tests/fixtures/identity/desktop-windows-coherent.json",
+      "rebase_condition": "Rebase on every Chromium milestone update in engines/chromium/lock.json.",
+      "path": "engines/chromium/patches/0018-chromium-disable-update-pings-and-rlz.patch",
+      "sha256": "9300a98ee74e5199da69c8ad4117ec8538a668650f0c15b8f90b660f3fa5a150"
+    },
+    {
+      "id": "chromium-disable-autofill-crowd-pings",
+      "rationale": "Disable background Autofill crowdsourcing server requests.",
+      "upstream_version": "158.0.8127.88,159.0.8154.34",
+      "license": "BSD-3-Clause",
+      "affected_surface": "components/autofill/core/browser/crowdsourcing/autofill_crowdsourcing_manager.cc",
+      "regression_fixture": "tests/fixtures/identity/desktop-windows-coherent.json",
+      "rebase_condition": "Rebase on every Chromium milestone update in engines/chromium/lock.json.",
+      "path": "engines/chromium/patches/0019-chromium-disable-autofill-crowd-pings.patch",
+      "sha256": "7ceb8e445a320712ff66bf8f6e8f30eadc35a464184d694046341d8c830405dd"
     }
   ]
 }

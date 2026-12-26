@@ -2,27 +2,33 @@
   "version": 1,
   "exceptions": [
     {
-      "path": "assets/fonts/JetBrainsMono-Medium.ttf",
+      "path": "assets/fonts/IBMPlexMono-Medium.ttf",
       "encoding": "utf-16be",
-      "reason": "Binary static TrueType font (SIL OFL 1.1) from JetBrains/JetBrainsMono v2.304 embedded into Numera core Browser GUI.",
+      "reason": "Binary static TrueType font (SIL OFL 1.1) from IBM/plex @ibm/plex-mono@2.5.0 embedded into Numera core Browser GUI.",
       "verification": "Official release TTF binary verified against upstream release asset; must not be text-transcoded."
     },
     {
-      "path": "assets/fonts/JetBrainsMono-Regular.ttf",
+      "path": "assets/fonts/IBMPlexMono-Regular.ttf",
       "encoding": "utf-16be",
-      "reason": "Binary static TrueType font (SIL OFL 1.1) from JetBrains/JetBrainsMono v2.304 embedded into Numera core Browser GUI.",
+      "reason": "Binary static TrueType font (SIL OFL 1.1) from IBM/plex @ibm/plex-mono@2.5.0 embedded into Numera core Browser GUI.",
       "verification": "Official release TTF binary verified against upstream release asset; must not be text-transcoded."
     },
     {
-      "path": "assets/fonts/SpaceGrotesk-Bold.ttf",
+      "path": "assets/fonts/PlusJakartaSans-Bold.ttf",
       "encoding": "utf-16be",
-      "reason": "Binary static TrueType font (SIL OFL 1.1) from floriankarsten/space-grotesk 2.0.0 embedded into Numera core Browser GUI.",
+      "reason": "Binary static TrueType font (SIL OFL 1.1) from tokotype/PlusJakartaSans 2.7.1 embedded into Numera core Browser GUI.",
       "verification": "Official release TTF binary verified against upstream release asset; must not be text-transcoded."
     },
     {
-      "path": "assets/fonts/SpaceGrotesk-Medium.ttf",
+      "path": "assets/fonts/PlusJakartaSans-Medium.ttf",
       "encoding": "utf-16be",
-      "reason": "Binary static TrueType font (SIL OFL 1.1) from floriankarsten/space-grotesk 2.0.0 embedded into Numera core Browser GUI.",
+      "reason": "Binary static TrueType font (SIL OFL 1.1) from tokotype/PlusJakartaSans 2.7.1 embedded into Numera core Browser GUI.",
+      "verification": "Official release TTF binary verified against upstream release asset; must not be text-transcoded."
+    },
+    {
+      "path": "assets/fonts/PlusJakartaSans-SemiBold.ttf",
+      "encoding": "utf-16be",
+      "reason": "Binary static TrueType font (SIL OFL 1.1) from tokotype/PlusJakartaSans 2.7.1 embedded into Numera core Browser GUI.",
       "verification": "Official release TTF binary verified against upstream release asset; must not be text-transcoded."
     }
   ]

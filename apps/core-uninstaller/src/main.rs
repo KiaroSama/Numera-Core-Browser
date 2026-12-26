@@ -1,8 +1,17 @@
 #![forbid(unsafe_code)]
 
 use clap::Parser;
-use core_uninstaller::{UninstallPlan, execute_uninstall_plan};
-use std::{path::PathBuf, process::ExitCode};
+use core_uninstaller::{
+    UninstallPlan, cleanup_app_residue, execute_uninstall_plan, parse_reg_query_value,
+    validate_product_code,
+};
+use std::{
+    io::{self, BufRead, Write},
+    path::{Path, PathBuf},
+    process::{Command, ExitCode, Stdio},
+};
+
+const APP_REG_KEY: &str = r"HKCU\Software\Numera\CoreBrowser";
 
 #[derive(Debug, Parser)]
 #[command(
@@ -24,10 +33,27 @@ struct Args {
     dry_run: bool,
     #[arg(long)]
     json: bool,
+    #[arg(long, hide = true)]
+    from_temp: bool,
 }
 
 fn main() -> ExitCode {
     let args = Args::parse();
+    let explicit_mode = !args.from_temp
+        && (args.product_code.is_some()
+            || args.install_dir.is_some()
+            || args.data_root.is_some()
+            || args.dry_run
+            || args.json);
+
+    if !explicit_mode {
+        return run_standalone_uninstall(&args);
+    }
+
+    run_explicit_plan(args)
+}
+
+fn run_explicit_plan(args: Args) -> ExitCode {
     let plan = UninstallPlan {
         product_code: args.product_code,
         install_dir: args.install_dir,
@@ -47,34 +73,9 @@ fn main() -> ExitCode {
     };
     if !plan.dry_run
         && let Some(msi) = &checked.msi_command
+        && let Err(code) = run_msiexec(&msi.program, &msi.args)
     {
-        #[cfg(windows)]
-        {
-            let Some(system_root) = std::env::var_os("SystemRoot")
-                .map(PathBuf::from)
-                .filter(|path| path.is_absolute())
-            else {
-                eprintln!("uninstall: Windows system directory is unavailable.");
-                return ExitCode::from(3);
-            };
-            let status =
-                std::process::Command::new(system_root.join("System32").join(&msi.program))
-                    .args(&msi.args)
-                    .stdin(std::process::Stdio::null())
-                    .stdout(std::process::Stdio::null())
-                    .stderr(std::process::Stdio::null())
-                    .status();
-            if !status.is_ok_and(|status| status.success() || status.code() == Some(3010)) {
-                eprintln!("uninstall: Windows Installer did not complete removal.");
-                return ExitCode::from(5);
-            }
-        }
-        #[cfg(not(windows))]
-        {
-            let _ = msi;
-            eprintln!("uninstall: MSI removal is available only on Windows.");
-            return ExitCode::from(3);
-        }
+        return code;
     }
     match execute_uninstall_plan(&plan) {
         Ok(outcome) => {
@@ -99,4 +100,256 @@ fn main() -> ExitCode {
             ExitCode::from(5)
         }
     }
+}
+
+fn run_standalone_uninstall(args: &Args) -> ExitCode {
+    let exe_path = std::env::current_exe().ok();
+    let exe_dir = exe_path
+        .as_deref()
+        .and_then(Path::parent)
+        .map(Path::to_path_buf);
+
+    let (reg_product, reg_install) = query_windows_install_info();
+    let product_code = args
+        .product_code
+        .as_deref()
+        .or(reg_product.as_deref())
+        .and_then(|raw| validate_product_code(raw).ok());
+    let install_dir = args
+        .install_dir
+        .clone()
+        .or_else(|| reg_install.map(PathBuf::from))
+        .or(exe_dir.clone())
+        .filter(|p| p.is_absolute());
+
+    // Self-copy to %TEMP% on Windows so INSTALLFOLDER\uninstall.exe is unlocked during removal.
+    #[cfg(windows)]
+    if !args.from_temp
+        && let (Some(exe), Some(install)) = (&exe_path, &install_dir)
+        && exe.starts_with(install)
+        && spawn_from_temp(exe, product_code.as_deref(), install, args)
+    {
+        return ExitCode::SUCCESS;
+    }
+
+    let mut purge_data = args.purge_data;
+    if !args.quiet {
+        let target_label = install_dir.as_deref().map_or_else(
+            || "Numera Core Browser".to_owned(),
+            |p| p.display().to_string(),
+        );
+        if !prompt_yes_no(&format!(
+            "Uninstall Numera Core Browser from {target_label}? [y/N]: "
+        )) {
+            println!("Uninstall cancelled.");
+            return ExitCode::SUCCESS;
+        }
+        if !purge_data {
+            purge_data = prompt_yes_no("Also delete saved browser profiles and data? [y/N]: ");
+        }
+    }
+
+    stop_owned_app_processes();
+
+    if let Some(code) = &product_code {
+        let mode_flag = if args.quiet { "/qn" } else { "/qb" };
+        if let Err(exit) = run_msiexec(
+            "msiexec.exe",
+            &["/x".into(), code.clone(), mode_flag.into()],
+        ) {
+            return exit;
+        }
+    }
+
+    if let Some(install) = &install_dir {
+        let _ = cleanup_app_residue(install, purge_data);
+        // Remove leftover empty directory once binaries and residue are gone.
+        let _ = std::fs::remove_dir(install);
+    }
+
+    #[cfg(windows)]
+    if let Some(local_app_data) = std::env::var_os("LOCALAPPDATA")
+        .map(PathBuf::from)
+        .filter(|p| is_safe_abs_dir(p))
+        .and_then(|p| p.canonicalize().ok())
+    {
+        let app_data = local_app_data.join("NumeraCoreBrowser");
+        if install_dir.as_ref() != Some(&app_data)
+            && app_data.parent() == Some(local_app_data.as_path())
+            && app_data
+                .file_name()
+                .is_some_and(|n| n == "NumeraCoreBrowser")
+        {
+            let _ = cleanup_app_residue(&app_data, purge_data);
+            if app_data.is_dir() && app_data.read_dir().is_ok_and(|mut it| it.next().is_none()) {
+                let _ = std::fs::remove_dir(&app_data);
+            }
+        }
+    }
+
+    delete_windows_reg_key();
+
+    if !args.quiet {
+        if purge_data {
+            println!("Numera Core Browser and profile data removed.");
+        } else {
+            println!("Numera Core Browser removed. Profile data preserved.");
+        }
+    }
+    ExitCode::SUCCESS
+}
+
+fn prompt_yes_no(prompt: &str) -> bool {
+    print!("{prompt}");
+    let _ = io::stdout().flush();
+    let mut line = String::new();
+    let Ok(bytes) = io::stdin().lock().read_line(&mut line) else {
+        return false;
+    };
+    if bytes == 0 {
+        return false;
+    }
+    matches!(line.trim().to_ascii_lowercase().as_str(), "y" | "yes")
+}
+
+#[cfg(windows)]
+fn is_safe_abs_dir(path: &Path) -> bool {
+    path.is_absolute()
+        && path.parent().is_some()
+        && !path
+            .components()
+            .any(|c| matches!(c, std::path::Component::ParentDir))
+}
+
+#[cfg(windows)]
+fn system32_tool(name: &str) -> Option<PathBuf> {
+    let fixed = match name {
+        "msiexec.exe" => r"C:\Windows\System32\msiexec.exe",
+        "reg.exe" => r"C:\Windows\System32\reg.exe",
+        "taskkill.exe" => r"C:\Windows\System32\taskkill.exe",
+        _ => return None,
+    };
+    let path = PathBuf::from(fixed);
+    path.is_file().then_some(path)
+}
+
+#[cfg(windows)]
+fn run_msiexec(program: &str, args: &[String]) -> Result<(), ExitCode> {
+    let Some(tool) = system32_tool(program) else {
+        eprintln!("uninstall: Windows system directory is unavailable.");
+        return Err(ExitCode::from(3));
+    };
+    let status = Command::new(tool)
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
+    if status.is_ok_and(|s| s.success() || s.code() == Some(3010) || s.code() == Some(1605)) {
+        Ok(())
+    } else {
+        eprintln!("uninstall: Windows Installer did not complete removal.");
+        Err(ExitCode::from(5))
+    }
+}
+
+#[cfg(not(windows))]
+fn run_msiexec(_program: &str, _args: &[String]) -> Result<(), ExitCode> {
+    eprintln!("uninstall: MSI removal is available only on Windows.");
+    Err(ExitCode::from(3))
+}
+
+#[cfg(windows)]
+fn query_windows_install_info() -> (Option<String>, Option<String>) {
+    let Some(reg) = system32_tool("reg.exe") else {
+        return (None, None);
+    };
+    let Ok(out) = Command::new(reg)
+        .args(["query", APP_REG_KEY])
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+    else {
+        return (None, None);
+    };
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    (
+        parse_reg_query_value(&stdout, "ProductCode"),
+        parse_reg_query_value(&stdout, "InstallDir"),
+    )
+}
+
+#[cfg(not(windows))]
+fn query_windows_install_info() -> (Option<String>, Option<String>) {
+    let _ = APP_REG_KEY;
+    let _ = parse_reg_query_value;
+    (None, None)
+}
+
+#[cfg(windows)]
+fn delete_windows_reg_key() {
+    if let Some(reg) = system32_tool("reg.exe") {
+        let _ = Command::new(reg)
+            .args(["delete", APP_REG_KEY, "/f"])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+    }
+}
+
+#[cfg(not(windows))]
+fn delete_windows_reg_key() {}
+
+#[cfg(windows)]
+fn stop_owned_app_processes() {
+    let Some(taskkill) = system32_tool("taskkill.exe") else {
+        return;
+    };
+    for image in ["Numera core Browser.exe", "Numera-Browser-core-cli.exe"] {
+        let _ = Command::new(&taskkill)
+            .args(["/IM", image, "/F"])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+    }
+}
+
+#[cfg(not(windows))]
+fn stop_owned_app_processes() {}
+
+#[cfg(windows)]
+fn spawn_from_temp(
+    exe: &Path,
+    product_code: Option<&str>,
+    install_dir: &Path,
+    args: &Args,
+) -> bool {
+    if !is_safe_abs_dir(install_dir) || !exe.is_file() {
+        return false;
+    }
+    let Ok(temp_dir) = std::env::temp_dir().canonicalize() else {
+        return false;
+    };
+    if !is_safe_abs_dir(&temp_dir) {
+        return false;
+    }
+    let temp_exe = temp_dir.join(format!("numera-core-uninstall-{}.exe", std::process::id()));
+    if std::fs::copy(exe, &temp_exe).is_err() {
+        return false;
+    }
+    let mut cmd = Command::new(&temp_exe);
+    cmd.arg("--from-temp");
+    if let Some(code) = product_code {
+        cmd.args(["--product-code", code]);
+    }
+    cmd.arg("--install-dir").arg(install_dir);
+    if args.purge_data {
+        cmd.arg("--purge-data");
+    }
+    if args.quiet {
+        cmd.arg("--quiet");
+    }
+    cmd.spawn().is_ok()
 }

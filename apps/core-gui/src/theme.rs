@@ -9,8 +9,9 @@ use serde::Deserialize;
 
 use crate::state::error;
 pub use crate::theme_styles::{
-    badge_style, button_style, card_style, page_style, rail_style, raised_style, rule_style,
-    toggle_knob_style, toggle_track_style,
+    badge_style, button_style, card_style, link_button_style, page_style, rail_style, raised_style,
+    rule_style, scrollbar_style, titlebar_control_style, titlebar_style, toggle_knob_style,
+    toggle_track_style, tooltip_style,
 };
 
 const TOKENS: &str = include_str!("../../../contracts/ncb-2/theme-tokens-v1.json");

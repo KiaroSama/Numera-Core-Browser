@@ -1,20 +1,20 @@
-//! Runtime Console with built-in OS/mobile device simulation (Windows, Linux, macOS, Android, iPhone).
+//! Runtime Console with authentic Chromium/Firefox icons, OS/mobile simulation, and hover tooltips.
 
 use core_domain::EngineFamily;
 use core_updater::UpdateComponent;
 use iced::{
     Element, Length,
-    widget::{Column, container, row, space},
+    widget::{Column, container, row, space, tooltip},
 };
 
 use crate::{
     LauncherApp, LauncherMessage,
     actions_helpers::find_installed_engine_binary,
     components::{
-        badge_pill, card_frame, card_title, compact_chip, divider, hrow, mono_text, muted_text,
-        styled_button, toggle_switch, ui_medium,
+        badge_pill, card_frame, card_title, compact_chip, divider, hrow, mono_text, muted_text, sc,
+        styled_button, toggle_switch, ui_medium, with_tooltip,
     },
-    icons::{ENGINE_CHROMIUM_SVG, ENGINE_FIREFOX_SVG, tinted_icon},
+    icons::{ENGINE_CHROMIUM_SVG, ENGINE_FIREFOX_SVG, full_color_icon},
     state::{FocusTarget, OsFamilyFilter},
     theme::{BadgeTone, ButtonVariant, InkVioletPalette, raised_style},
 };
@@ -23,12 +23,14 @@ impl LauncherApp {
     pub(crate) fn runtime_view<'a>(
         &'a self,
         palette: &'a InkVioletPalette,
+        scale: f32,
     ) -> Element<'a, LauncherMessage> {
-        let sim_card = self.device_simulation_card(palette);
+        let sim_card = self.device_simulation_card(palette, scale);
 
         let engine_cards = row![
             self.engine_card(
                 palette,
+                scale,
                 EngineFamily::Chromium,
                 UpdateComponent::Chromium,
                 ENGINE_CHROMIUM_SVG,
@@ -38,6 +40,7 @@ impl LauncherApp {
             ),
             self.engine_card(
                 palette,
+                scale,
                 EngineFamily::Firefox,
                 UpdateComponent::Firefox,
                 ENGINE_FIREFOX_SVG,
@@ -49,7 +52,7 @@ impl LauncherApp {
         .spacing(16)
         .width(Length::Fill);
 
-        let status_panel = self.connection_status_panel(palette);
+        let status_panel = self.connection_status_panel(palette, scale);
 
         Column::new()
             .spacing(16)
@@ -63,6 +66,7 @@ impl LauncherApp {
     fn device_simulation_card<'a>(
         &'a self,
         palette: &'a InkVioletPalette,
+        scale: f32,
     ) -> Element<'a, LauncherMessage> {
         let sim = self.device_sim();
         let catalog = core_identity::builtin_catalog().ok();
@@ -81,12 +85,19 @@ impl LauncherApp {
             OsFamilyFilter::ALL
                 .into_iter()
                 .map(|os| {
-                    compact_chip(
+                    let chip = compact_chip(
                         palette,
                         os.label(),
                         LauncherMessage::SelectOsFamily(os),
                         sim.os_family == os,
                         false,
+                        scale,
+                    );
+                    with_tooltip(
+                        palette,
+                        chip,
+                        format!("Use {} device presets", os.label()),
+                        tooltip::Position::Top,
                     )
                 })
                 .collect(),
@@ -105,12 +116,19 @@ impl LauncherApp {
                 .iter()
                 .map(|preset| {
                     let short = short_preset_label(preset.preset_id.as_str(), &preset.display_name);
-                    compact_chip(
+                    let chip = compact_chip(
                         palette,
-                        short,
+                        short.clone(),
                         LauncherMessage::SelectDevicePreset(preset.preset_id.to_string()),
                         preset.preset_id.as_str() == sim.preset_id,
                         false,
+                        scale,
+                    );
+                    with_tooltip(
+                        palette,
+                        chip,
+                        format!("Select {short} viewport and platform"),
+                        tooltip::Position::Top,
                     )
                 })
                 .collect(),
@@ -140,7 +158,7 @@ impl LauncherApp {
 
         let mut controls = vec![preset_chips.into(), space().width(Length::Fill).into()];
         if sim.is_mobile() {
-            controls.push(toggle_switch(
+            let orient = toggle_switch(
                 palette,
                 if sim.portrait {
                     "Portrait"
@@ -150,16 +168,23 @@ impl LauncherApp {
                 sim.portrait,
                 LauncherMessage::ToggleDeviceOrientation,
                 false,
+                scale,
+            );
+            controls.push(with_tooltip(
+                palette,
+                orient,
+                "Switch between portrait and landscape viewport",
+                tooltip::Position::Left,
             ));
         }
 
         let metrics = hrow(
             10.0,
             vec![
-                self.metric_cell(palette, "Viewport", &viewport_txt),
-                self.metric_cell(palette, "Scale (DPR)", &dpr_txt),
-                self.metric_cell(palette, "Platform", &platform_txt),
-                self.metric_cell(palette, "Touch / Pointer", &touch_txt),
+                self.metric_cell(palette, scale, "Viewport", &viewport_txt),
+                self.metric_cell(palette, scale, "Scale (DPR)", &dpr_txt),
+                self.metric_cell(palette, scale, "Platform", &platform_txt),
+                self.metric_cell(palette, scale, "Touch / Pointer", &touch_txt),
             ],
         );
 
@@ -189,15 +214,15 @@ impl LauncherApp {
                 .push(hrow(
                     10.0,
                     vec![
-                        card_title("Device & OS Simulation").into(),
+                        card_title("Device & OS Simulation", scale).into(),
                         space().width(Length::Fill).into(),
-                        badge_pill(palette, honesty_label, honesty_tone),
+                        badge_pill(palette, honesty_label, honesty_tone, scale),
                     ],
                 ))
                 .push(os_tabs)
                 .push(hrow(8.0, controls))
                 .push(metrics)
-                .push(muted_text(palette, note)),
+                .push(muted_text(palette, note, scale)),
         )
     }
 
@@ -205,6 +230,7 @@ impl LauncherApp {
     fn engine_card<'a>(
         &'a self,
         palette: &'a InkVioletPalette,
+        scale: f32,
         engine: EngineFamily,
         component: UpdateComponent,
         icon_svg: &'static [u8],
@@ -230,15 +256,42 @@ impl LauncherApp {
             None => ("Not installed".into(), BadgeTone::Neutral),
         };
 
-        let icon_tile = container(tinted_icon(icon_svg, 22.0, palette.colors.accent))
-            .width(42)
-            .height(42)
+        let icon_tile = container(full_color_icon(icon_svg, 32.0))
+            .width(48)
+            .height(48)
             .align_x(iced::Alignment::Center)
             .align_y(iced::Alignment::Center)
             .style(move |_| tile_style);
 
         let is_focused =
             self.focused_target() == FocusTarget::LaunchProfile && self.selected_engine() == engine;
+
+        let launch_btn = with_tooltip(
+            palette,
+            styled_button(
+                palette,
+                launch_label,
+                LauncherMessage::LaunchEngine(engine),
+                ButtonVariant::Primary,
+                is_focused,
+                scale,
+            ),
+            format!("Open {title} using the selected device preset"),
+            tooltip::Position::Top,
+        );
+        let updates_btn = with_tooltip(
+            palette,
+            styled_button(
+                palette,
+                "Check updates",
+                LauncherMessage::CheckComponentUpdate(component),
+                ButtonVariant::Secondary,
+                false,
+                scale,
+            ),
+            format!("Check {title} status and release channel"),
+            tooltip::Position::Top,
+        );
 
         let card_body = Column::new()
             .spacing(12)
@@ -250,33 +303,15 @@ impl LauncherApp {
                     Column::new()
                         .spacing(2)
                         .width(Length::Fill)
-                        .push(card_title(title))
-                        .push(muted_text(palette, subtitle))
+                        .push(card_title(title, scale))
+                        .push(muted_text(palette, subtitle, scale))
                         .into(),
-                    badge_pill(palette, pill_text, pill_tone),
+                    badge_pill(palette, pill_text, pill_tone, scale),
                 ],
             ))
             .push(divider(palette))
-            .push(hrow(
-                8.0,
-                vec![
-                    styled_button(
-                        palette,
-                        launch_label,
-                        LauncherMessage::LaunchEngine(engine),
-                        ButtonVariant::Primary,
-                        is_focused,
-                    ),
-                    styled_button(
-                        palette,
-                        "Updates",
-                        LauncherMessage::CheckComponentUpdate(component),
-                        ButtonVariant::Secondary,
-                        false,
-                    ),
-                ],
-            ))
-            .push(muted_text(palette, self.engine_status(engine)));
+            .push(hrow(8.0, vec![launch_btn, updates_btn]))
+            .push(muted_text(palette, self.engine_status(engine), scale));
 
         container(card_frame(palette, card_body))
             .width(Length::FillPortion(1))
@@ -286,6 +321,7 @@ impl LauncherApp {
     fn connection_status_panel<'a>(
         &'a self,
         palette: &'a InkVioletPalette,
+        scale: f32,
     ) -> Element<'a, LauncherMessage> {
         let daemon_tone = if self.daemon_connected() {
             BadgeTone::Ok
@@ -295,37 +331,50 @@ impl LauncherApp {
         let daemon_label = if self.daemon_connected() {
             "Connected"
         } else {
-            "Standby"
+            "Standalone"
         };
+        let reconnect_btn = with_tooltip(
+            palette,
+            styled_button(
+                palette,
+                "Reconnect",
+                LauncherMessage::RefreshFromDaemon,
+                ButtonVariant::Secondary,
+                false,
+                scale,
+            ),
+            "Refresh local daemon connection and sessions (F5)",
+            tooltip::Position::Left,
+        );
         let body = Column::new()
             .spacing(12)
             .width(Length::Fill)
             .push(hrow(
                 10.0,
                 vec![
-                    card_title("Connection & Runtime Status").into(),
-                    badge_pill(palette, daemon_label, daemon_tone),
+                    card_title("Connection & Runtime Status", scale).into(),
+                    badge_pill(palette, daemon_label, daemon_tone, scale),
                     space().width(Length::Fill).into(),
-                    styled_button(
-                        palette,
-                        "Reconnect",
-                        LauncherMessage::RefreshFromDaemon,
-                        ButtonVariant::Secondary,
-                        false,
-                    ),
+                    reconnect_btn,
                 ],
             ))
             .push(divider(palette))
             .push(hrow(
                 10.0,
                 vec![
-                    self.metric_cell(palette, "NCB-2 Daemon", daemon_label),
+                    self.metric_cell(palette, scale, "NCB-2 Daemon", daemon_label),
                     self.metric_cell(
                         palette,
+                        scale,
                         "Active Sessions",
                         &self.active_session_count().to_string(),
                     ),
-                    self.metric_cell(palette, "CLI / MCP Binary", "Numera-Browser-core-cli"),
+                    self.metric_cell(
+                        palette,
+                        scale,
+                        "CLI / MCP Binary",
+                        "Numera-Browser-core-cli",
+                    ),
                 ],
             ));
 
@@ -335,22 +384,25 @@ impl LauncherApp {
     fn metric_cell<'a>(
         &'a self,
         palette: &'a InkVioletPalette,
+        scale: f32,
         label: &'static str,
         value: &str,
     ) -> Element<'a, LauncherMessage> {
         let style = raised_style(palette);
         container(
             Column::new()
-                .spacing(3)
+                .spacing(4)
                 .push(
                     ui_medium(label)
-                        .size(11.5)
+                        .size(sc(11.5, scale))
                         .color(palette.colors.text_secondary),
                 )
-                .push(mono_text(palette, value, 12.5).color(palette.colors.text_primary)),
+                .push(
+                    mono_text(palette, value, sc(13.0, scale)).color(palette.colors.text_primary),
+                ),
         )
         .width(Length::FillPortion(1))
-        .padding([9, 12])
+        .padding([10, 14])
         .style(move |_| style)
         .into()
     }

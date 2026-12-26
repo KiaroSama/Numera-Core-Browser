@@ -221,6 +221,19 @@ impl Default for ModularSetupState {
 }
 
 impl ModularSetupState {
+    /// Detect currently installed CLI, GUI, Chromium, and Firefox components on disk.
+    #[must_use]
+    pub fn detect_installed() -> Self {
+        Self {
+            cli: crate::managed_daemon::find_sibling_cli().is_some(),
+            gui: true,
+            chromium: crate::actions_helpers::find_installed_engine_binary(EngineFamily::Chromium)
+                .is_some(),
+            firefox: crate::actions_helpers::find_installed_engine_binary(EngineFamily::Firefox)
+                .is_some(),
+        }
+    }
+
     pub const fn is_selected(&self, component: InstallComponent) -> bool {
         match component {
             InstallComponent::Cli => self.cli,
