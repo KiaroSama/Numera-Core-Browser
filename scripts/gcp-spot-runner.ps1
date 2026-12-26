@@ -360,6 +360,13 @@ if (`$fetchExit -ne 0 -or -not (Test-Path -LiteralPath `$jitOut)) {
 }
 `$jitArg = ([System.IO.File]::ReadAllText(`$jitOut)).Trim()
 Remove-Item -LiteralPath `$jitOut -Force -ErrorAction SilentlyContinue
+New-Item -ItemType Directory -Force -Path 'C:\gha\home\AppData\Local','C:\gha\home\AppData\Roaming','C:\gha\tmp' | Out-Null
+`$env:USERPROFILE = 'C:\gha\home'
+`$env:HOME = 'C:\gha\home'
+`$env:LOCALAPPDATA = 'C:\gha\home\AppData\Local'
+`$env:APPDATA = 'C:\gha\home\AppData\Roaming'
+`$env:TEMP = 'C:\gha\tmp'
+`$env:TMP = 'C:\gha\tmp'
 Log-Step "STEP 7: launch Runner.Listener len=`$(`$jitArg.Length)"
 & 'C:\gha\bin\Runner.Listener.exe' run --jitconfig `$jitArg
 `$runExit = `$LASTEXITCODE
