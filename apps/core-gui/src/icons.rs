@@ -123,4 +123,30 @@ mod tests {
         let _ = tinted_icon(WIN_CLOSE_SVG, 14.0, Color::WHITE);
         let _ = tinted_icon(EXTERNAL_LINK_SVG, 14.0, Color::WHITE);
     }
+
+    #[test]
+    fn decode_window_icon_handles_rgb_gray_and_gray_alpha() {
+        fn encode(color: ColorType, data: &[u8]) -> Vec<u8> {
+            let mut out = Vec::new();
+            let mut enc = png::Encoder::new(&mut out, 1, 1);
+            enc.set_color(color);
+            enc.set_depth(png::BitDepth::Eight);
+            if let Ok(mut writer) = enc.write_header() {
+                let _ = writer.write_image_data(data);
+            }
+            out
+        }
+        assert_eq!(
+            decode_window_icon_rgba(&encode(ColorType::Rgb, &[1, 2, 3])),
+            Some((vec![1, 2, 3, 255], 1, 1))
+        );
+        assert_eq!(
+            decode_window_icon_rgba(&encode(ColorType::Grayscale, &[9])),
+            Some((vec![9, 9, 9, 255], 1, 1))
+        );
+        assert_eq!(
+            decode_window_icon_rgba(&encode(ColorType::GrayscaleAlpha, &[7, 128])),
+            Some((vec![7, 7, 7, 128], 1, 1))
+        );
+    }
 }
