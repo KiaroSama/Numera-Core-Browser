@@ -300,31 +300,49 @@ fn run_engine_build(
     }
 
     let sources_dir = work_dir.join("sources");
-    let staged_archive = match archive_path {
-        Some(path) => path,
-        None => {
-            let filename = format!("chromium-{}-lite.tar.xz", pin.upstream_version);
-            let target_archive = sources_dir.join(filename);
-            if !target_archive.is_file() {
-                download_tarball(&pin.tarball_url, &target_archive)?;
-            }
-            target_archive
-        }
-    };
-
-    let digests =
-        verify_tarball_digests(&staged_archive, &pin.tarball_sha256, &pin.tarball_sha512)?;
     let extract_dir = sources_dir.join(format!("src-{}", pin.upstream_version));
-    if extract_dir.exists() {
-        fs::remove_dir_all(&extract_dir).map_err(|err| {
-            format!(
-                "failed to clear stale extraction {}: {err}",
-                extract_dir.display()
-            )
-        })?;
-    }
-    let _inventory = acquire_sources(pin, &staged_archive, &extract_dir)?;
-    build::source::apply_patch_series(repo_root, &extract_dir, &manifests.patch_series)?;
+    let resuming_prepared = matches!(mode, BuildModeArg::StageBuild)
+        && build::stage_runtime::can_resume_prepared_build(
+            &extract_dir,
+            target,
+            &input_key,
+            &pin.upstream_version,
+            &pin.tarball_sha256,
+        );
+
+    let source_sha256 = if resuming_prepared {
+        eprintln!(
+            "Resuming verified Chromium build tree at {} (skipping extract, patch, toolchain, and gn gen)",
+            extract_dir.display()
+        );
+        pin.tarball_sha256.clone()
+    } else {
+        let staged_archive = match archive_path {
+            Some(path) => path,
+            None => {
+                let filename = format!("chromium-{}-lite.tar.xz", pin.upstream_version);
+                let target_archive = sources_dir.join(filename);
+                if !target_archive.is_file() {
+                    download_tarball(&pin.tarball_url, &target_archive)?;
+                }
+                target_archive
+            }
+        };
+
+        let digests =
+            verify_tarball_digests(&staged_archive, &pin.tarball_sha256, &pin.tarball_sha512)?;
+        if extract_dir.exists() {
+            fs::remove_dir_all(&extract_dir).map_err(|err| {
+                format!(
+                    "failed to clear stale extraction {}: {err}",
+                    extract_dir.display()
+                )
+            })?;
+        }
+        let _inventory = acquire_sources(pin, &staged_archive, &extract_dir)?;
+        build::source::apply_patch_series(repo_root, &extract_dir, &manifests.patch_series)?;
+        digests.sha256
+    };
 
     match mode {
         BuildModeArg::AcquireAndVerify => {
@@ -334,8 +352,8 @@ fn run_engine_build(
             let provenance = serde_json::json!({
                 "upstream_version": pin.upstream_version,
                 "git_revision": pin.git_revision,
-                "tarball_sha256": digests.sha256,
-                "tarball_sha512": digests.sha512,
+                "tarball_sha256": source_sha256,
+                "tarball_sha512": pin.tarball_sha512,
                 "input_key": input_key.as_str(),
             });
             fs::write(
@@ -361,7 +379,7 @@ fn run_engine_build(
                 total_stages: cfg.checkpoint_stages,
                 cold_bootstrap,
                 checkpoint_dir: stage_dir.display().to_string(),
-                source_tarball_sha256: Some(digests.sha256),
+                source_tarball_sha256: Some(source_sha256),
                 package_manifest: None,
                 timestamp_utc: Timestamp::now().to_string(),
             };
@@ -376,52 +394,65 @@ fn run_engine_build(
                     preflight.blockers.join("; ")
                 ));
             }
-            build::chromium_toolchain::provision_chromium_toolchain(target, &extract_dir)?;
             let out_release = extract_dir.join("out").join("Release");
-            fs::create_dir_all(&out_release)
-                .map_err(|err| format!("failed to create {}: {err}", out_release.display()))?;
-            let mut gn_lines = Vec::new();
-            for (k, v) in &cfg.gn_args {
-                let rendered = match v {
-                    crate::build::GnArgValue::Bool(b) => b.to_string(),
-                    crate::build::GnArgValue::Int(i) => i.to_string(),
-                    crate::build::GnArgValue::Str(s) => format!("\"{}\"", s.replace('"', "\\\"")),
-                };
-                gn_lines.push(format!("{k} = {rendered}"));
-            }
-            if let Some(wrapper) = resolve_cc_wrapper()? {
-                let escaped = wrapper
-                    .display()
-                    .to_string()
-                    .replace('\\', "/")
-                    .replace('"', "\\\"");
-                eprintln!("Enabling Chromium compiler cache wrapper: {escaped}");
-                gn_lines.push(format!("cc_wrapper = \"{escaped}\""));
-            }
-            fs::write(
-                out_release.join("args.gn"),
-                format!("{}\n", gn_lines.join("\n")),
-            )
-            .map_err(|err| format!("failed to write args.gn: {err}"))?;
-
             let linux = target == BuildTarget::LinuxX8664;
-            let gn = build::chromium_toolchain::resolve_gn_program();
-            eprintln!("Generating Chromium build files with GN");
-            let mut gn_cmd = Command::new(gn);
-            gn_cmd.arg("gen");
-            let python_exec = build::chromium_toolchain::resolve_python_program(target);
-            if linux || Path::new(&python_exec).is_absolute() {
-                let mut flag = std::ffi::OsString::from("--script-executable=");
-                flag.push(&python_exec);
-                gn_cmd.arg(flag);
-            }
-            let gn_status = gn_cmd
-                .arg(&out_release)
-                .current_dir(&extract_dir)
-                .status()
-                .map_err(|err| format!("failed to run gn gen: {err}"))?;
-            if !gn_status.success() {
-                return Err(format!("gn gen failed with status {gn_status}"));
+            if !resuming_prepared {
+                build::chromium_toolchain::provision_chromium_toolchain(target, &extract_dir)?;
+                fs::create_dir_all(&out_release)
+                    .map_err(|err| format!("failed to create {}: {err}", out_release.display()))?;
+                let mut gn_lines = Vec::new();
+                for (k, v) in &cfg.gn_args {
+                    let rendered = match v {
+                        crate::build::GnArgValue::Bool(b) => b.to_string(),
+                        crate::build::GnArgValue::Int(i) => i.to_string(),
+                        crate::build::GnArgValue::Str(s) => {
+                            format!("\"{}\"", s.replace('"', "\\\""))
+                        }
+                    };
+                    gn_lines.push(format!("{k} = {rendered}"));
+                }
+                if let Some(wrapper) = resolve_cc_wrapper()? {
+                    let escaped = wrapper
+                        .display()
+                        .to_string()
+                        .replace('\\', "/")
+                        .replace('"', "\\\"");
+                    eprintln!("Enabling Chromium compiler cache wrapper: {escaped}");
+                    gn_lines.push(format!("cc_wrapper = \"{escaped}\""));
+                }
+                fs::write(
+                    out_release.join("args.gn"),
+                    format!("{}\n", gn_lines.join("\n")),
+                )
+                .map_err(|err| format!("failed to write args.gn: {err}"))?;
+
+                let gn = build::chromium_toolchain::resolve_gn_program();
+                eprintln!("Generating Chromium build files with GN");
+                let mut gn_cmd = Command::new(gn);
+                gn_cmd.arg("gen");
+                let python_exec = build::chromium_toolchain::resolve_python_program(target);
+                if linux || Path::new(&python_exec).is_absolute() {
+                    let mut flag = std::ffi::OsString::from("--script-executable=");
+                    flag.push(&python_exec);
+                    gn_cmd.arg(flag);
+                }
+                let gn_status = gn_cmd
+                    .arg(&out_release)
+                    .current_dir(&extract_dir)
+                    .status()
+                    .map_err(|err| format!("failed to run gn gen: {err}"))?;
+                if !gn_status.success() {
+                    return Err(format!("gn gen failed with status {gn_status}"));
+                }
+                build::stage_runtime::write_prepared_marker(
+                    &extract_dir,
+                    &build::stage_runtime::PreparedBuildMarker {
+                        input_key: input_key.as_str().to_owned(),
+                        upstream_version: pin.upstream_version.clone(),
+                        target,
+                        tarball_sha256: source_sha256.clone(),
+                    },
+                )?;
             }
             let ninja_target = if linux && stage_index == 1 && stage_index < cfg.checkpoint_stages {
                 "third_party/blink/renderer/platform/wtf:wtf"
@@ -504,7 +535,7 @@ fn run_engine_build(
                 total_stages: cfg.checkpoint_stages,
                 cold_bootstrap,
                 checkpoint_dir: stage_dir.display().to_string(),
-                source_tarball_sha256: Some(digests.sha256),
+                source_tarball_sha256: Some(source_sha256),
                 package_manifest: package_manifest_path,
                 timestamp_utc: Timestamp::now().to_string(),
             };

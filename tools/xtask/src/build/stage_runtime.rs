@@ -6,10 +6,65 @@ use std::{
     path::{Path, PathBuf},
 };
 
+use serde::{Deserialize, Serialize};
+
 use super::{
     BuildInputKey, BuildTarget,
     checkpoint::{create_checkpoint, validate_relative_path},
 };
+
+const PREPARED_MARKER_FILENAME: &str = ".numera-prepared.json";
+
+/// Verified marker recording that a Chromium source tree has been extracted, patched, and GN-generated.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PreparedBuildMarker {
+    pub input_key: String,
+    pub upstream_version: String,
+    pub target: BuildTarget,
+    pub tarball_sha256: String,
+}
+
+/// Write `.numera-prepared.json` inside `extract_dir` after `gn gen` succeeds.
+pub fn write_prepared_marker(
+    extract_dir: &Path,
+    marker: &PreparedBuildMarker,
+) -> Result<(), String> {
+    let payload = serde_json::to_vec_pretty(marker)
+        .map_err(|err| format!("failed to serialize prepared build marker: {err}"))?;
+    let path = extract_dir.join(PREPARED_MARKER_FILENAME);
+    fs::write(&path, payload).map_err(|err| format!("failed to write {}: {err}", path.display()))
+}
+
+/// Return `true` only when `extract_dir` holds a matching `.numera-prepared.json`, `BUILD.gn`,
+/// and `out/Release/build.ninja`, allowing safe incremental Ninja resumption.
+pub fn can_resume_prepared_build(
+    extract_dir: &Path,
+    target: BuildTarget,
+    input_key: &BuildInputKey,
+    upstream_version: &str,
+    tarball_sha256: &str,
+) -> bool {
+    let marker_path = extract_dir.join(PREPARED_MARKER_FILENAME);
+    let Ok(raw) = fs::read(&marker_path) else {
+        return false;
+    };
+    let Ok(marker) = serde_json::from_slice::<PreparedBuildMarker>(&raw) else {
+        return false;
+    };
+    let build_gn_ok = fs::symlink_metadata(extract_dir.join("BUILD.gn"))
+        .map(|meta| meta.is_file())
+        .unwrap_or(false);
+    let build_ninja_ok =
+        fs::symlink_metadata(extract_dir.join("out").join("Release").join("build.ninja"))
+            .map(|meta| meta.is_file())
+            .unwrap_or(false);
+    build_gn_ok
+        && build_ninja_ok
+        && marker.target == target
+        && marker.input_key == input_key.as_str()
+        && marker.upstream_version == upstream_version
+        && marker.tarball_sha256 == tarball_sha256
+}
 
 /// Build intermediate directories inside `out/Release` that are never staged for runtime packaging.
 pub const EXCLUDED_DIRS: &[&str] = &[
@@ -450,6 +505,63 @@ mod tests {
         );
         assert!(pkg.runtime_files.contains_key("runtime/locales/en-US.pak"));
         assert!(!pkg.runtime_files.keys().any(|k| k.contains("/obj/")));
+        Ok(())
+    }
+
+    #[test]
+    fn validates_prepared_build_marker_for_incremental_resume()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let temp = tempfile::tempdir()?;
+        let extract = temp.path().join("src-158.0.8127.88");
+        let out_release = extract.join("out").join("Release");
+        fs::create_dir_all(&out_release)?;
+        let key = BuildInputKey(format!("sha256:{}", "a".repeat(64)));
+        let sha = "b".repeat(64);
+        let marker = PreparedBuildMarker {
+            input_key: key.as_str().to_owned(),
+            upstream_version: "158.0.8127.88".to_owned(),
+            target: BuildTarget::LinuxX8664,
+            tarball_sha256: sha.clone(),
+        };
+        assert!(!can_resume_prepared_build(
+            &extract,
+            BuildTarget::LinuxX8664,
+            &key,
+            "158.0.8127.88",
+            &sha,
+        ));
+        write_prepared_marker(&extract, &marker)?;
+        fs::write(extract.join("BUILD.gn"), b"# gn\n")?;
+        assert!(!can_resume_prepared_build(
+            &extract,
+            BuildTarget::LinuxX8664,
+            &key,
+            "158.0.8127.88",
+            &sha,
+        ));
+        fs::write(out_release.join("build.ninja"), b"# ninja\n")?;
+        assert!(can_resume_prepared_build(
+            &extract,
+            BuildTarget::LinuxX8664,
+            &key,
+            "158.0.8127.88",
+            &sha,
+        ));
+        assert!(!can_resume_prepared_build(
+            &extract,
+            BuildTarget::WindowsX8664,
+            &key,
+            "158.0.8127.88",
+            &sha,
+        ));
+        let other_key = BuildInputKey(format!("sha256:{}", "c".repeat(64)));
+        assert!(!can_resume_prepared_build(
+            &extract,
+            BuildTarget::LinuxX8664,
+            &other_key,
+            "158.0.8127.88",
+            &sha,
+        ));
         Ok(())
     }
 }
