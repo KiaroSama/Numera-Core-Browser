@@ -414,9 +414,12 @@ jobs:
           & $pythonExe --version
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if (-not (Get-Command xz -ErrorAction SilentlyContinue)) {
-            $gitUsrBin = 'C:\Program Files\Git\usr\bin'
-            if (Test-Path -LiteralPath (Join-Path $gitUsrBin 'xz.exe') -PathType Leaf) {
-              $gitUsrBin >> $env:GITHUB_PATH
+            foreach ($gitBin in @('C:\Program Files\Git\mingw64\bin', 'C:\Program Files\Git\usr\bin')) {
+              if (Test-Path -LiteralPath (Join-Path $gitBin 'xz.exe') -PathType Leaf) {
+                $gitBin >> $env:GITHUB_PATH
+                $env:PATH = "$gitBin;$env:PATH"
+                break
+              }
             }
           }
 

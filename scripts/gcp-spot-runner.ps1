@@ -310,7 +310,7 @@ if (`$machinePath -notlike '*C:\Program Files\Git\mingw64\bin*') {
 & 'C:\Program Files\Git\cmd\git.exe' config --system core.longpaths true
 Log-Step 'STEP 4: install VS2022 Build Tools'
 & curl.exe -fsSL -o 'C:\gha\vs_buildtools.exe' 'https://aka.ms/vs/17/release/vs_buildtools.exe'
-Start-Process -FilePath 'C:\gha\vs_buildtools.exe' -ArgumentList '--quiet','--wait','--norestart','--nocache','--add','Microsoft.VisualStudio.Workload.VCTools','--add','Microsoft.VisualStudio.Component.VC.Tools.x86.x64','--add','Microsoft.VisualStudio.Component.Windows11SDK.26100','--includeRecommended' -Wait -NoNewWindow
+Start-Process -FilePath 'C:\gha\vs_buildtools.exe' -ArgumentList '--quiet','--wait','--norestart','--nocache','--add','Microsoft.VisualStudio.Workload.VCTools','--add','Microsoft.VisualStudio.Component.VC.Tools.x86.x64','--add','Microsoft.VisualStudio.Component.VC.ATLMFC','--add','Microsoft.VisualStudio.Component.Windows11SDK.26100','--includeRecommended' -Wait -NoNewWindow
 Remove-Item -LiteralPath 'C:\gha\vs_buildtools.exe' -Force -ErrorAction SilentlyContinue
 `$env:PATH = [System.Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [System.Environment]::GetEnvironmentVariable('Path','User')
 Log-Step 'STEP 5: download actions/runner'
