@@ -277,8 +277,16 @@ mod tests {
         assert!(sweep.elapsed_seconds(start + Duration::from_millis(100)) >= 0.09);
         assert!(sweep.factor(start + Duration::from_millis(340)) > 0.4);
         assert!(sweep.eased_progress(start + Duration::from_millis(340)) > 0.5);
+        assert!(ease(0.1) > 0.0 && ease(0.25) > 0.25 && ease(0.75) > 0.85 && ease(0.9) > 0.9);
         assert!(sweep.is_complete(start + SWEEP_DURATION));
         assert_eq!(sweep.cut_fraction(start + SWEEP_DURATION), 1.0);
+        let frame = CapturedFrame {
+            rgba: Arc::from([0u8; 4].as_slice()),
+            width: 1,
+            height: 1,
+            id: 42,
+        };
+        assert!(format!("{frame:?}").contains("width: 1"));
         let overlay = SilverBandOverlay::new(sweep, start);
         assert_eq!(
             <SilverBandOverlay as Widget<(), Theme, iced::Renderer>>::size(&overlay),

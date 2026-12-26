@@ -647,10 +647,16 @@ mod tests {
             dry_run: true,
         })?;
         assert!(purge.dry_run);
-        let _ = actions.launch_engine_with_device(
-            EngineFamily::Chromium,
-            &crate::state::DeviceSimState::default(),
-        );
+        let _ = actions.apply_update(UpdateComponent::Core);
+        let _ = actions.refresh_profiles();
+        let pid = ProfileId::new_v4();
+        let _ = actions.launch_profile(&pid);
+        let _ = actions.stop_profile(&pid);
+        let purge_real = actions.purge_cache(CachePurgeRequest {
+            categories: Some(vec![core_contracts::CacheCategory::TempScratch]),
+            dry_run: false,
+        })?;
+        assert!(!purge_real.dry_run);
         let _ = std::fs::remove_dir_all(&tmp);
         Ok(())
     }

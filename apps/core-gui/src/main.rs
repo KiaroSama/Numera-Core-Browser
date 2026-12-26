@@ -15,6 +15,7 @@ struct GuiRuntime {
     app: LauncherApp,
     actions: CoreClientActions,
     diagnostics_dir: PathBuf,
+    prefs_file: PathBuf,
     window_id: Option<window::Id>,
     _managed_daemon: Option<ManagedDaemon>,
 }
@@ -126,6 +127,7 @@ fn main() {
             app: app.clone(),
             actions,
             diagnostics_dir: diag_dir,
+            prefs_file: prefs_path(),
             window_id: None,
             _managed_daemon: managed,
         };
@@ -224,7 +226,7 @@ fn update(state: &mut GuiRuntime, message: LauncherMessage) -> Task<LauncherMess
                 LauncherMessage::SetChromeThemeMode(mode),
                 &mut state.actions,
             );
-            let _ = save_prefs_to(&prefs_path(), &state.app.export_preferences());
+            let _ = save_prefs_to(&state.prefs_file, &state.app.export_preferences());
             Task::none()
         }
         LauncherMessage::ThemeSweepReady(mode, seq, w, h, rgba) => {
@@ -232,7 +234,7 @@ fn update(state: &mut GuiRuntime, message: LauncherMessage) -> Task<LauncherMess
                 LauncherMessage::ThemeSweepReady(mode, seq, w, h, rgba),
                 &mut state.actions,
             );
-            let _ = save_prefs_to(&prefs_path(), &state.app.export_preferences());
+            let _ = save_prefs_to(&state.prefs_file, &state.app.export_preferences());
             Task::none()
         }
         LauncherMessage::AuditTick => {
@@ -277,7 +279,7 @@ fn update(state: &mut GuiRuntime, message: LauncherMessage) -> Task<LauncherMess
                 .app
                 .apply_message_with_actions(other, &mut state.actions);
             if persist {
-                let _ = save_prefs_to(&prefs_path(), &state.app.export_preferences());
+                let _ = save_prefs_to(&state.prefs_file, &state.app.export_preferences());
             }
             if outcome.is_ok()
                 && let Some(address) = clipboard_payload
@@ -320,5 +322,59 @@ mod tests {
             }
         );
         assert!(load_window_icon().is_some());
+
+        let app = LauncherApp::new(Vec::new(), true);
+        assert!(app.is_ok());
+        if let Ok(app) = app {
+            let tmp_dir =
+                std::env::temp_dir().join(format!("numera-gui-main-test-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&tmp_dir);
+            let mut rt = GuiRuntime {
+                app,
+                actions: CoreClientActions::new(None, None).with_local_fallback(true),
+                diagnostics_dir: tmp_dir.clone(),
+                prefs_file: tmp_dir.join("ui-prefs.json"),
+                window_id: None,
+                _managed_daemon: None,
+            };
+            let _ = view(&rt);
+            let _ = update(&mut rt, LauncherMessage::DragWindow);
+            let _ = update(&mut rt, LauncherMessage::MinimizeWindow);
+            let _ = update(&mut rt, LauncherMessage::ToggleMaximize);
+            let _ = update(&mut rt, LauncherMessage::CloseWindow);
+            let _ = update(
+                &mut rt,
+                LauncherMessage::SetChromeThemeMode(ChromeThemeMode::Light),
+            );
+            let _ = update(
+                &mut rt,
+                LauncherMessage::ThemeSweepReady(
+                    ChromeThemeMode::Dark,
+                    1,
+                    1,
+                    1,
+                    std::sync::Arc::from([0u8, 0, 0, 255].as_slice()),
+                ),
+            );
+            for _ in 0..12 {
+                let _ = update(&mut rt, LauncherMessage::AuditTick);
+            }
+            let _ = update(
+                &mut rt,
+                LauncherMessage::CopyWalletAddress {
+                    network: "BTC".to_owned(),
+                    address: "bc1qtest".to_owned(),
+                },
+            );
+            let _ = update(&mut rt, LauncherMessage::IncreaseFontScale);
+            let _ = update(&mut rt, LauncherMessage::DecreaseFontScale);
+            let _ = update(&mut rt, LauncherMessage::ResetFontScale);
+            let _ = update(&mut rt, LauncherMessage::SetFontScale(115));
+            let _ = update(
+                &mut rt,
+                LauncherMessage::ToggleAutoStable(core_updater::UpdateComponent::Firefox),
+            );
+            let _ = std::fs::remove_dir_all(&tmp_dir);
+        }
     }
 }
