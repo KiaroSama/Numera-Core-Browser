@@ -452,8 +452,8 @@
         "core-gui",
         "packaging"
       ],
-      "source_url": "https://github.com/KiaroSama/Numera-Core-Browser/blob/c546e750ed6ddebb96c9755d59daa409fc4e8ded/assets/logo.svg",
-      "sha256": "c98937144eb4acedefd3d06cc318ba577cbcdcd29d9ac6df0a97f16e8cfb3f9f"
+      "source_url": "https://github.com/KiaroSama/Numera-Core-Browser/blob/main/assets/branding/logo.svg",
+      "sha256": "5d4e8a4d8129d480c7c82e1fb952f02fe829aa014374c9a1fbdaf08af851fe28"
     },
     {
       "id": "camoufox",
