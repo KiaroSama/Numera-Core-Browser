@@ -389,6 +389,15 @@ fn run_engine_build(
                 };
                 gn_lines.push(format!("{k} = {rendered}"));
             }
+            if let Some(wrapper) = resolve_cc_wrapper()? {
+                let escaped = wrapper
+                    .display()
+                    .to_string()
+                    .replace('\\', "/")
+                    .replace('"', "\\\"");
+                eprintln!("Enabling Chromium compiler cache wrapper: {escaped}");
+                gn_lines.push(format!("cc_wrapper = \"{escaped}\""));
+            }
             fs::write(
                 out_release.join("args.gn"),
                 format!("{}\n", gn_lines.join("\n")),
@@ -533,6 +542,45 @@ fn run_native_smoke(repo_root: &Path, package_dir: &Path) -> Result<(), String> 
     Ok(())
 }
 
+fn resolve_cc_wrapper() -> Result<Option<PathBuf>, String> {
+    let Some(raw) = std::env::var_os("NUMERA_CC_WRAPPER").filter(|v| !v.is_empty()) else {
+        return Ok(None);
+    };
+    validate_cc_wrapper_path(PathBuf::from(raw)).map(Some)
+}
+
+fn validate_cc_wrapper_path(path: PathBuf) -> Result<PathBuf, String> {
+    const ALLOWED: [&str; 4] = ["sccache", "sccache.exe", "ccache", "ccache.exe"];
+    if !path.is_absolute() {
+        return Err("NUMERA_CC_WRAPPER must be an absolute path.".into());
+    }
+    let Some(name) = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .map(str::to_ascii_lowercase)
+    else {
+        return Err("NUMERA_CC_WRAPPER must name an allowlisted compiler cache binary.".into());
+    };
+    if !ALLOWED.contains(&name.as_str()) {
+        return Err(format!(
+            "NUMERA_CC_WRAPPER filename '{name}' is not allowlisted."
+        ));
+    }
+    let meta = fs::symlink_metadata(&path)
+        .map_err(|err| format!("Cannot inspect NUMERA_CC_WRAPPER: {err}"))?;
+    if !meta.is_file() || meta.file_type().is_symlink() {
+        return Err("NUMERA_CC_WRAPPER must point to a regular non-symlink file.".into());
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt as _;
+        if meta.file_attributes() & 0x400 != 0 {
+            return Err("NUMERA_CC_WRAPPER must not be a reparse point.".into());
+        }
+    }
+    Ok(path)
+}
+
 fn main() -> ExitCode {
     let cli = Cli::parse();
     let repo_root = match resolve_repo_root(cli.repo_root) {
@@ -640,5 +688,27 @@ fn main() -> ExitCode {
             eprintln!("[ERROR] xtask: {err}");
             ExitCode::from(5)
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::validate_cc_wrapper_path;
+    use std::path::PathBuf;
+
+    #[test]
+    fn validates_cc_wrapper_allowlist_and_regular_file() -> Result<(), Box<dyn std::error::Error>> {
+        assert!(validate_cc_wrapper_path(PathBuf::from("sccache")).is_err());
+        let temp = tempfile::tempdir()?;
+        let bad = temp.path().join("evil.exe");
+        std::fs::write(&bad, b"stub")?;
+        assert!(validate_cc_wrapper_path(bad).is_err());
+
+        for name in ["sccache", "sccache.exe", "ccache", "ccache.exe"] {
+            let good = temp.path().join(name);
+            std::fs::write(&good, b"stub")?;
+            assert_eq!(validate_cc_wrapper_path(good.clone())?, good);
+        }
+        Ok(())
     }
 }

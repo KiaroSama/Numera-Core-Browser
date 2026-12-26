@@ -478,7 +478,7 @@ jobs:
           digest-mismatch: error
       - name: Run Chromium source pipeline
         id: build
-        timeout-minutes: 300
+        timeout-minutes: 265
         env:
           CHROMIUM_WORK: ${{ steps.prepare.outputs.work }}
         run: |
@@ -515,6 +515,12 @@ jobs:
           $checkpoint = Join-Path $env:CHROMIUM_WORK "checkpoints/stage-$env:STAGE_INDEX/checkpoint-manifest.json"
           if (Test-Path -LiteralPath $checkpoint -PathType Leaf) {
             'checkpoints=true' >> $env:GITHUB_OUTPUT
+          }
+      - name: Print sccache statistics
+        if: always() && env.NUMERA_CC_WRAPPER != ''
+        run: |
+          if (Test-Path -LiteralPath $env:NUMERA_CC_WRAPPER -PathType Leaf) {
+            & $env:NUMERA_CC_WRAPPER --show-stats
           }
       - name: Upload development build evidence
         if: ${{ !cancelled() && steps.preflight.outputs.report != '' }}
