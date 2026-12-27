@@ -194,11 +194,11 @@
       "rationale": "Disable background Chromium updater pings and RLZ build support.",
       "upstream_version": "158.0.8127.88,159.0.8154.34",
       "license": "BSD-3-Clause",
-      "affected_surface": "chrome/updater/configurator.cc,BUILD.gn,rlz/buildflags/buildflags.gni",
+      "affected_surface": "chrome/updater/configurator.cc,BUILD.gn,rlz/buildflags/buildflags.gni,rlz/BUILD.gn,chrome/installer/setup/BUILD.gn,chrome/installer/setup/uninstall.cc",
       "regression_fixture": "tests/fixtures/identity/desktop-windows-coherent.json",
       "rebase_condition": "Rebase on every Chromium milestone update in engines/chromium/lock.json.",
       "path": "engines/chromium/patches/0018-chromium-disable-update-pings-and-rlz.patch",
-      "sha256": "9300a98ee74e5199da69c8ad4117ec8538a668650f0c15b8f90b660f3fa5a150"
+      "sha256": "45e6e75fc3da2785a744124fe42d1638fd9d9aec7a3f3beafd1ab62d4f4935ab"
     },
     {
       "id": "chromium-disable-autofill-crowd-pings",
