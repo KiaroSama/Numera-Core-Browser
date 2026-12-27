@@ -348,6 +348,18 @@ jobs:
             "vs2022_install=$vsInstall" >> $env:GITHUB_ENV
           }
 
+          $msvcCl = Get-ChildItem -Path (Join-Path $vsInstall 'VC\Tools\MSVC') -Filter 'cl.exe' -Recurse -ErrorAction SilentlyContinue |
+            Where-Object { $_.FullName -match 'Hostx64\\x64\\cl\.exe$' } |
+            Sort-Object FullName -Descending |
+            Select-Object -First 1
+          if (-not $msvcCl) { throw "Could not locate MSVC Hostx64\x64\cl.exe under $vsInstall" }
+          $msvcClDir = $msvcCl.Directory.FullName
+          $msvcClDir >> $env:GITHUB_PATH
+          $env:PATH = "$msvcClDir;$env:PATH"
+          Write-Host "Added MSVC Hostx64 compiler directory to PATH: $msvcClDir"
+          & $msvcCl.FullName 2>&1 | Select-Object -First 1 | Write-Host
+          $global:LASTEXITCODE = 0
+
           $sdkHeader = 'C:\Program Files (x86)\Windows Kits\10\Include\10.0.28000.0\um\windows.h'
           $cdbPath = 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe'
           $atlHeader = Get-ChildItem -Path (Join-Path $vsInstall 'VC\Tools\MSVC') -Filter 'atlbase.h' -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1

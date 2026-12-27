@@ -3,6 +3,7 @@
 use std::{
     collections::BTreeMap,
     env, fs,
+    io::Read,
     path::Path,
     process::{Command, Stdio},
     thread,
@@ -199,22 +200,24 @@ fn parse_linux_memory(contents: &str) -> Result<(u64, u64), String> {
     Ok((read("MemTotal:")?, read("MemAvailable:")?))
 }
 
+type ToolChoice<'a> = (&'a str, &'a [&'a str]);
+
 fn probe_tools(target: BuildTarget) -> BTreeMap<String, ToolProbe> {
-    let compiler: &[(&str, &str)] = match target {
-        BuildTarget::LinuxX8664 => &[("clang", "--version")],
-        BuildTarget::WindowsX8664 => &[("clang", "--version"), ("cl", "/?")],
+    let compiler: &[ToolChoice<'_>] = match target {
+        BuildTarget::LinuxX8664 => &[("clang", &["--version"])],
+        BuildTarget::WindowsX8664 => &[("clang", &["--version"]), ("cl", &[])],
     };
-    let candidates: [(&str, &[(&str, &str)]); 7] = [
-        ("git", &[("git", "--version")]),
+    let candidates: [(&str, &[ToolChoice<'_>]); 7] = [
+        ("git", &[("git", &["--version"])]),
         (
             "python",
-            &[("python3", "--version"), ("python", "--version")],
+            &[("python3", &["--version"]), ("python", &["--version"])],
         ),
-        ("ninja", &[("ninja", "--version")]),
-        ("gn", &[("gn", "--version")]),
+        ("ninja", &[("ninja", &["--version"])]),
+        ("gn", &[("gn", &["--version"])]),
         ("compiler", compiler),
-        ("tar", &[("tar", "--version")]),
-        ("xz", &[("xz", "--version")]),
+        ("tar", &[("tar", &["--version"])]),
+        ("xz", &[("xz", &["--version"])]),
     ];
     candidates
         .into_iter()
@@ -222,10 +225,10 @@ fn probe_tools(target: BuildTarget) -> BTreeMap<String, ToolProbe> {
         .collect()
 }
 
-fn probe(choices: &[(&str, &str)]) -> ToolProbe {
-    for (program, argument) in choices {
+fn probe(choices: &[ToolChoice<'_>]) -> ToolProbe {
+    for (program, arguments) in choices {
         let mut command = Command::new(program);
-        command.arg(argument).env("DEPOT_TOOLS_UPDATE", "0");
+        command.args(*arguments).env("DEPOT_TOOLS_UPDATE", "0");
         if let Ok(output) = bounded_output(&mut command)
             && let Some(line) = output.lines().map(str::trim).find(|line| !line.is_empty())
         {
@@ -255,28 +258,44 @@ fn bounded_output(command: &mut Command) -> Result<String, String> {
         .stderr(Stdio::piped())
         .spawn()
         .map_err(|error| format!("Cannot start {program}: {error}"))?;
+    let stdout_pipe = child.stdout.take();
+    let stderr_pipe = child.stderr.take();
+    let stdout_reader = thread::spawn(move || {
+        let mut buf = Vec::new();
+        if let Some(mut pipe) = stdout_pipe {
+            let _ = pipe.read_to_end(&mut buf);
+        }
+        buf
+    });
+    let stderr_reader = thread::spawn(move || {
+        let mut buf = Vec::new();
+        if let Some(mut pipe) = stderr_pipe {
+            let _ = pipe.read_to_end(&mut buf);
+        }
+        buf
+    });
     let start = Instant::now();
-    // Version probes and resource commands return short output, below pipe capacity.
     loop {
         match child.try_wait() {
             Ok(Some(status)) if status.success() => {
-                let output = child
-                    .wait_with_output()
-                    .map_err(|error| format!("Cannot read {program} output: {error}"))?;
-                let bytes = if output.stdout.is_empty() {
-                    &output.stderr
-                } else {
-                    &output.stdout
-                };
+                let stdout = stdout_reader.join().unwrap_or_default();
+                let stderr = stderr_reader.join().unwrap_or_default();
+                let bytes = if stdout.is_empty() { &stderr } else { &stdout };
                 return Ok(String::from_utf8_lossy(bytes).into_owned());
             }
-            Ok(Some(status)) => return Err(format!("{program} exited with {status}.")),
+            Ok(Some(status)) => {
+                let _ = stdout_reader.join();
+                let _ = stderr_reader.join();
+                return Err(format!("{program} exited with {status}."));
+            }
             Ok(None) if start.elapsed() < Duration::from_secs(10) => {
                 thread::sleep(Duration::from_millis(20))
             }
             outcome => {
                 let _ = child.kill();
                 let _ = child.wait();
+                let _ = stdout_reader.join();
+                let _ = stderr_reader.join();
                 return Err(match outcome {
                     Err(error) => format!("Cannot wait for {program}: {error}"),
                     _ => format!("{program} exceeded its 10-second probe limit."),
@@ -306,5 +325,31 @@ mod tests {
         assert_eq!(resource_blockers(8192, 4095, 8192, 4096).len(), 1);
         assert_eq!(resource_blockers(8191, 4095, 8192, 4096).len(), 2);
         assert!(to_mib(u64::MAX).is_err());
+    }
+
+    #[test]
+    fn bounded_output_drains_large_pipe_output_without_deadlock() -> Result<(), String> {
+        let mut command = if cfg!(windows) {
+            let mut cmd = Command::new("cmd");
+            cmd.args([
+                "/C",
+                "for /L %i in (1,1,1000) do @echo 012345678901234567890123456789",
+            ]);
+            cmd
+        } else {
+            let mut cmd = Command::new("sh");
+            cmd.args([
+                "-c",
+                "awk 'BEGIN { for (i = 0; i < 1000; i++) print \"012345678901234567890123456789\" }'",
+            ]);
+            cmd
+        };
+        let output = bounded_output(&mut command)?;
+        assert!(
+            output.len() > 16_384,
+            "expected >16 KiB output, got {} bytes",
+            output.len()
+        );
+        Ok(())
     }
 }
