@@ -22,7 +22,7 @@ members = [
 [workspace.package]
 version = "0.7.0"
 edition = "2024"
-rust-version = "1.100.1"
+rust-version = "1.101.0"
 license = "LicenseRef-Noncommercial-Network-ShareAlike-1.0"
 repository = "https://github.com/KiaroSama/Numera-Core-Browser"
 publish = false

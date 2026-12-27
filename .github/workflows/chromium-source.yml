@@ -397,32 +397,38 @@ jobs:
           # Provision pinned Chromium 159.0.8154.34 Windows GN, Ninja, and Dawn Go.
           $tools = Join-Path $env:CHROMIUM_WORK 'windows-tools'
           New-Item -ItemType Directory -Path $tools -Force | Out-Null
-          $gnZip = Join-Path $tools 'gn.zip'
-          curl.exe --fail --location --retry 3 --output $gnZip 'https://chrome-infra-packages.appspot.com/dl/gn/gn/windows-amd64/+/git_revision:4df39f484f1f49f5c7f6264adc88d27811cb7b00'
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          Expand-Archive -LiteralPath $gnZip -DestinationPath $tools -Force
-          Remove-Item -LiteralPath $gnZip -Force
           $gnBin = Join-Path $tools 'gn.exe'
+          if (-not (Test-Path -LiteralPath $gnBin -PathType Leaf)) {
+            $gnZip = Join-Path $tools 'gn.zip'
+            curl.exe --fail --location --retry 3 --output $gnZip 'https://chrome-infra-packages.appspot.com/dl/gn/gn/windows-amd64/+/git_revision:4df39f484f1f49f5c7f6264adc88d27811cb7b00'
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            Expand-Archive -LiteralPath $gnZip -DestinationPath $tools -Force
+            Remove-Item -LiteralPath $gnZip -Force
+          }
           & $gnBin --version
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-          $ninjaZip = Join-Path $tools 'ninja.zip'
-          curl.exe --fail --location --retry 3 --output $ninjaZip 'https://chrome-infra-packages.appspot.com/dl/infra/3pp/tools/ninja/windows-amd64/+/version:3@1.12.1.chromium.4'
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          Expand-Archive -LiteralPath $ninjaZip -DestinationPath $tools -Force
-          Remove-Item -LiteralPath $ninjaZip -Force
           $ninjaBin = Join-Path $tools 'ninja.exe'
+          if (-not (Test-Path -LiteralPath $ninjaBin -PathType Leaf)) {
+            $ninjaZip = Join-Path $tools 'ninja.zip'
+            curl.exe --fail --location --retry 3 --output $ninjaZip 'https://chrome-infra-packages.appspot.com/dl/infra/3pp/tools/ninja/windows-amd64/+/version:3@1.12.1.chromium.4'
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            Expand-Archive -LiteralPath $ninjaZip -DestinationPath $tools -Force
+            Remove-Item -LiteralPath $ninjaZip -Force
+          }
           & $ninjaBin --version
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
           $dawnGo = Join-Path $tools 'dawn-go'
-          New-Item -ItemType Directory -Path $dawnGo -Force | Out-Null
-          $goZip = Join-Path $tools 'dawn-go.zip'
-          curl.exe --fail --location --retry 3 --output $goZip 'https://chrome-infra-packages.appspot.com/dl/infra/3pp/tools/go/windows-amd64/+/version:3@1.26.6'
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          Expand-Archive -LiteralPath $goZip -DestinationPath $dawnGo -Force
-          Remove-Item -LiteralPath $goZip -Force
           $goBin = Join-Path $dawnGo 'bin\go.exe'
+          if (-not (Test-Path -LiteralPath $goBin -PathType Leaf)) {
+            New-Item -ItemType Directory -Path $dawnGo -Force | Out-Null
+            $goZip = Join-Path $tools 'dawn-go.zip'
+            curl.exe --fail --location --retry 3 --output $goZip 'https://chrome-infra-packages.appspot.com/dl/infra/3pp/tools/go/windows-amd64/+/version:3@1.26.6'
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            Expand-Archive -LiteralPath $goZip -DestinationPath $dawnGo -Force
+            Remove-Item -LiteralPath $goZip -Force
+          }
           & $goBin version
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
@@ -439,7 +445,10 @@ jobs:
               Copy-Item -LiteralPath $pythonExe -Destination $python3Exe -Force
             }
           }
-          Set-Content -LiteralPath (Join-Path $tools 'python3.cmd') -Value "@echo off`r`n`"$pythonExe`" %*`r`n" -Encoding ascii
+          $python3Cmd = Join-Path $tools 'python3.cmd'
+          if (-not (Test-Path -LiteralPath $python3Cmd -PathType Leaf)) {
+            Set-Content -LiteralPath $python3Cmd -Value "@echo off`r`n`"$pythonExe`" %*`r`n" -Encoding ascii
+          }
           $pythonDir >> $env:GITHUB_PATH
           $env:PATH = "$pythonDir;$env:PATH"
           & $python3Exe --version
@@ -534,6 +543,46 @@ jobs:
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
             & $env:NUMERA_CHROMIUM_NINJA --version
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            $resumedNinja = @(Get-ChildItem -Path (Join-Path $env:CHROMIUM_WORK 'sources') -Filter 'build.ninja' -Depth 3 -ErrorAction SilentlyContinue |
+              Where-Object { $_.FullName -like '*\out\Release\build.ninja' } |
+              Select-Object -First 1)
+            if ($resumedNinja) {
+              $outRel = $resumedNinja.Directory.FullName
+              $epoch = [DateTime]::SpecifyKind([DateTime]'2024-01-01T00:00:00', [DateTimeKind]::Utc)
+              $toolRoots = @(
+                'C:\Program Files (x86)\Windows Kits\10',
+                $env:GYP_MSVS_OVERRIDE_PATH,
+                (Split-Path -Path $env:NUMERA_CHROMIUM_PYTHON -Parent),
+                $tools,
+                (Join-Path $env:CHROMIUM_WORK 'depot_tools')
+              ) | Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Container) }
+              Write-Host "Normalizing Windows toolchain mtimes to 2024-01-01Z for incremental Ninja resume ($outRel)"
+              foreach ($root in $toolRoots) {
+                $touched = 0
+                $stack = [System.Collections.Generic.Stack[string]]::new()
+                $stack.Push($root)
+                while ($stack.Count -gt 0) {
+                  $dir = $stack.Pop()
+                  try {
+                    foreach ($f in [System.IO.Directory]::EnumerateFiles($dir)) {
+                      try {
+                        if ([System.IO.File]::GetLastWriteTimeUtc($f) -gt $epoch) {
+                          [System.IO.File]::SetLastWriteTimeUtc($f, $epoch)
+                          $touched++
+                        }
+                      } catch {}
+                    }
+                    foreach ($sub in [System.IO.Directory]::EnumerateDirectories($dir)) {
+                      $stack.Push($sub)
+                    }
+                  } catch {}
+                }
+                Write-Host "  $root -> normalized $touched file(s)"
+              }
+              Write-Host 'Ninja resume dry-run explain (first 25 lines):'
+              & $env:NUMERA_CHROMIUM_NINJA -C $outRel -n -d explain chrome 2>&1 | Select-Object -First 25 | Write-Host
+              $global:LASTEXITCODE = 0
+            }
           }
           $output = Join-Path $env:CHROMIUM_WORK 'build-evidence.json'
           $buildArgs = @('--target', $env:BUILD_TARGET, '--mode', $env:BUILD_MODE, '--stage-index',

@@ -11,7 +11,7 @@
 [![Gitleaks secret scan](https://img.shields.io/github/actions/workflow/status/KiaroSama/Numera-Core-Browser/gitleaks.yml?style=flat-square&label=Gitleaks)](https://github.com/KiaroSama/Numera-Core-Browser/actions/workflows/gitleaks.yml)
 [![LicenseRef-Noncommercial-Network-ShareAlike-1.0](https://img.shields.io/badge/License-Noncommercial--SA--1.0-475569?style=flat-square)](LICENSE)
 [![Latest tag](https://img.shields.io/github/v/tag/KiaroSama/Numera-Core-Browser?style=flat-square&label=Tag&color=0284c7)](#releases-and-tags)
-[![Rust 1.100.1](https://img.shields.io/badge/Rust-1.100.1-8b5cf6?style=flat-square)](rust-toolchain.toml)
+[![Rust 1.101.0](https://img.shields.io/badge/Rust-1.101.0-8b5cf6?style=flat-square)](rust-toolchain.toml)
 [![Platform support](https://img.shields.io/badge/Platform-Win%20x64%2Farm64%20%7C%20Linux%20x64%2Farm64-0891b2?style=flat-square)](#platform-support)
 [![Install options](https://img.shields.io/badge/Install-MSI%20%7C%20Portable%20%7C%20CLI%20%7C%20DEB-059669?style=flat-square)](#releases-and-tags)
 [![NCB-2 protocol](https://img.shields.io/badge/Contract-NCB--2%20%7C%2028%20ops-7e22ce?style=flat-square)](contracts/ncb-2/PROTOCOL.md)
@@ -32,7 +32,7 @@ Profile data for Chromium and Firefox stays strictly separated. Updates use Ed25
 
 Prebuilt releases target four 64-bit platforms: Windows x64, Windows arm64, Linux x64, and Linux arm64. Thirty-two-bit targets and macOS host builds are excluded.
 
-Windows builds use PowerShell 7 (`pwsh`); Linux builds use a POSIX shell. [rust-toolchain.toml](rust-toolchain.toml) pins Rust `1.100.1` with `rustfmt` and `clippy`. Building `apps/core-gui` on Linux requires `libxkbcommon-dev`. The headless `Numera-Browser-core-cli` runs without a display server, browser binary, Python, or Node.js.
+Windows builds use PowerShell 7 (`pwsh`); Linux builds use a POSIX shell. [rust-toolchain.toml](rust-toolchain.toml) pins Rust `1.101.0` with `rustfmt` and `clippy`. Building `apps/core-gui` on Linux requires `libxkbcommon-dev`. The headless `Numera-Browser-core-cli` runs without a display server, browser binary, Python, or Node.js.
 
 ## Three-surface parity (GUI, CLI, and MCP)
 

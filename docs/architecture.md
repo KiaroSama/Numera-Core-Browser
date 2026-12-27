@@ -6,7 +6,7 @@ This document maps the active v0.7.0 architecture of Numera Core Browser. The au
 
 ## Control-Plane Design (Multi-Call Consolidation)
 
-The control plane is pure Rust (`rust-toolchain.toml` pins Rust `1.100.1`). `core-daemon` and `core-engine-host` are library-first crates compiled into `Numera-Browser-core-cli`, eliminating extra background `.exe` files while preserving separate OS process isolation:
+The control plane is pure Rust (`rust-toolchain.toml` pins Rust `1.101.0`). `core-daemon` and `core-engine-host` are library-first crates compiled into `Numera-Browser-core-cli`, eliminating extra background `.exe` files while preserving separate OS process isolation:
 
 - **`Numera-Browser-core-cli __daemon` (`crates/core-daemon`):** Long-running local service exposing the 28-operation [NCB-2 contract](../contracts/ncb-2/PROTOCOL.md) over an ACL-restricted Windows named pipe or Unix domain socket. It persists profile leases, sessions, operations, and update policies in SQLite WAL.
 - **`Numera-Browser-core-cli __engine-host` (`crates/core-engine-host`):** One isolated worker per active profile. It reads validated bootstrap settings from a private stdin pipe (`--bootstrap-stdin`), launches either patched Chromium or patched Firefox, and fails closed through a worker-owned loopback TCP/SOCKS5 relay (with RFC 1928 `UDP ASSOCIATE`) when a proxy is required.

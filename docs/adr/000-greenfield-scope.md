@@ -5,7 +5,7 @@ Decision date: 2026-11-28
 
 ## Decision
 
-Rebuild Numera Core Browser from zero. Write the first-party Core, clients, updater, and build orchestration in Rust. The workspace pins Rust `1.100.1` (edition `2024`); that pin does not describe the upstream browser engines or their build tools. Keep Numera Browser (Manager) a separate project.
+Rebuild Numera Core Browser from zero. Write the first-party Core, clients, updater, and build orchestration in Rust. The workspace pins Rust `1.101.0` (edition `2024`); that pin does not describe the upstream browser engines or their build tools. Keep Numera Browser (Manager) a separate project.
 
 The active hosts are Windows x86-64 and Linux x86-64. Remove macOS host builds, 32-bit targets, and WebKit from the active scope. A macOS desktop identity preset still describes an emulated identity, not a supported host. Android and iOS modes are desktop emulation, not native mobile products.
 
