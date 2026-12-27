@@ -288,7 +288,7 @@ fn bounded_output(command: &mut Command) -> Result<String, String> {
                 let _ = stderr_reader.join();
                 return Err(format!("{program} exited with {status}."));
             }
-            Ok(None) if start.elapsed() < Duration::from_secs(10) => {
+            Ok(None) if start.elapsed() < Duration::from_secs(60) => {
                 thread::sleep(Duration::from_millis(20))
             }
             outcome => {
@@ -298,7 +298,7 @@ fn bounded_output(command: &mut Command) -> Result<String, String> {
                 let _ = stderr_reader.join();
                 return Err(match outcome {
                     Err(error) => format!("Cannot wait for {program}: {error}"),
-                    _ => format!("{program} exceeded its 10-second probe limit."),
+                    _ => format!("{program} exceeded its 60-second probe limit."),
                 });
             }
         }
