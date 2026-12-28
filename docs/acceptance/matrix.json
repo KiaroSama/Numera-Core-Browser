@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_utc": "2026-12-23T00:00:00Z",
+  "generated_utc": "2026-12-28T04:00:00Z",
   "repository": "KiaroSama/Numera-Core-Browser",
   "records": [
     {
@@ -206,34 +206,34 @@
     {
       "requirement_id": "G11.native-chromium-binary-acceptance",
       "phase": "G11",
-      "commit_sha": "6e744e9",
-      "package_digest": "sha256:e6186204c8f41973ff70ed34b69a41f4409c8e2394f3a9fb375694d3c7d03957",
+      "commit_sha": "a258a7b",
+      "package_digest": "sha256:19616a1f55d2d1be8c5030b554768dc3aa294399ba13152ec765a7af6ff597be",
       "host": "windows_and_linux_x86_64",
       "engine": "chromium",
       "device_mode": "all",
       "transport": "cdp",
       "outcome": "PASS",
       "evidence": [
-        "Chromium Source Build Linux stage-build passed end-to-end on c85edb1 (46928809889 on runnersio-32vcpu-ubuntu-2404, 72 min), compiling and packaging patched Chromium 158.0.8127.88 into chromium-dev-unsigned-package-linux_x86_64-1 (290,712,291 bytes; runtime/chrome 717,629,624 bytes, sha256:e6186204c8f41973ff70ed34b69a41f4409c8e2394f3a9fb375694d3c7d03957).",
-        "Chromium Source Build Windows stage-build passed end-to-end on 6e744e9 (47112040558 on avrea-windows-2025-16-vcpu, 131 min), compiling and packaging patched Chromium 159.0.8154.34 into chromium-dev-unsigned-package-windows_x86_64-1 (287,014,710 bytes).",
-        "Browser E2E run 46938630338 (c85edb1) passed 11/11 against both Linux source-compiled engines, including live blink_cpp_patches verification, Playwright CDP, Puppeteer CDP, Selenium ChromeDriver, HTTP proxy routing, and live NCB-2 session lifecycle. Waves 1-3 Chromium patch series (0001-0011) verified sequentially at --fuzz=0 on both 158.0.8127.88 and 159.0.8154.34."
+        "v0.7.0 Chromium Source Build Linux stage-build passed on GCP Spot (52055029099, europe-west1-c / n2-highmem-8), packaging patched Chromium 158.0.8127.88 into chromium-dev-unsigned-package-linux_x86_64-1 (290,535,601 bytes, sha256:19616a1f55d2d1be8c5030b554768dc3aa294399ba13152ec765a7af6ff597be).",
+        "v0.7.0 Chromium Source Build Windows stage-build passed on GCP Spot (52189890115, northamerica-northeast2-c / n2-highmem-8), packaging patched Chromium 159.0.8154.34 into chromium-dev-unsigned-package-windows_x86_64-1 (286,526,760 bytes, sha256:cb04f8b72bd54e3f10a299529790575897330be42811f034760e9235d2f56160).",
+        "Browser E2E run 52073785215 passed 11/11 against both compiled v0.7.0 Linux engines (0 skips, 0 failures), including live blink_cpp_patches verification, Playwright CDP, Puppeteer CDP, Selenium ChromeDriver, HTTP proxy routing, and live NCB-2 session lifecycle. All 19 Chromium patches (0001-0019) apply at zero fuzz on both 158.0.8127.88 and 159.0.8154.34; Windows-only RLZ cleanup hunks added to 0018 in 3d9c893 left Linux output unchanged."
       ],
       "blocker_reason": null
     },
     {
       "requirement_id": "G11.native-firefox-binary-acceptance",
       "phase": "G11",
-      "commit_sha": "d21d816",
-      "package_digest": "sha256:7cc052f5582e76c2a98e2141c36f529798d715e7735f35b44a99b8ccff46e1ff",
+      "commit_sha": "a258a7b",
+      "package_digest": "sha256:f8425fe23ed1e861a5d30819ce1c459b232d215d97339749fc120aac2eca8609",
       "host": "windows_and_linux_x86_64",
       "engine": "firefox",
       "device_mode": "all",
       "transport": "webdriver_bidi",
       "outcome": "PASS",
       "evidence": [
-        "Firefox Source Build Linux full_build passed on 85e8a65 (46772719717), compiling and packaging Firefox 161.0 (firefox-161.0.en-US.linux-x86_64.tar.xz, 83,123,966 bytes, artifact sha256:7cc052f5582e76c2a98e2141c36f529798d715e7735f35b44a99b8ccff46e1ff).",
-        "Firefox Source Build Windows full_build passed on d21d816 (47046919254 on avrea-windows-2025-16-vcpu), compiling and packaging patched Firefox 161.0 into firefox-dev-unsigned-windows_x86_64 (122,267,722 bytes).",
-        "Browser E2E run 46790050759 (85e8a65) and 46938630338 (c85edb1) passed against compiled Linux Firefox 161.0, including Puppeteer WebDriver BiDi, Selenium GeckoDriver, and live gecko_cpp_patches verification. Waves 1-3 Firefox patch series (0001-0008) verified sequentially at --fuzz=0 and with Mozilla generate_static_pref_list.py on FIREFOX_161_0_RELEASE."
+        "v0.7.0 Firefox Source Build Linux full_build passed on ubuntu-latest (51903006441), packaging patched Firefox 161.0 into firefox-dev-unsigned-linux_x86_64 (82,926,540 bytes, sha256:f8425fe23ed1e861a5d30819ce1c459b232d215d97339749fc120aac2eca8609).",
+        "v0.7.0 Firefox Source Build Windows full_build passed on GCP Spot (51914639088, northamerica-northeast2-c / n2-standard-8), packaging patched Firefox 161.0 into firefox-dev-unsigned-windows_x86_64 (122,269,411 bytes, sha256:e34f06e9dcc6b750947ec03d4d29556e79d2fba78c06febc5a788abdc29e4d25).",
+        "Browser E2E run 52073785215 passed Puppeteer WebDriver BiDi, Selenium GeckoDriver, and live gecko_cpp_patches verification against compiled Linux Firefox 161.0. All 19 Firefox patches (0001-0019) apply cleanly on FIREFOX_161_0_RELEASE."
       ],
       "blocker_reason": null
     },
@@ -258,7 +258,7 @@
     {
       "requirement_id": "G11.upstream-engine-benchmarks",
       "phase": "G11",
-      "commit_sha": "c85edb1",
+      "commit_sha": "a258a7b",
       "package_digest": "not_built",
       "host": "linux_x86_64",
       "engine": "chromium_and_firefox",
@@ -266,8 +266,8 @@
       "transport": "not_applicable",
       "outcome": "PASS",
       "evidence": [
-        "Browser E2E run 46938630338 (c85edb1) passed the matched Chromium benchmark (outcome PASS): source-compiled Numera Chromium 158.0.8127.88 (startup_ms=649.97, dom_ready_ms=681.39, elapsed_ms=879.71, peak_rss_mib=308.01) versus unmodified Google Chrome (startup_ms=1848.60, dom_ready_ms=1870.16, elapsed_ms=2032.54, peak_rss_mib=215.62).",
-        "Browser E2E run 46938630338 (c85edb1) passed the matched Firefox benchmark (outcome PASS): source-compiled Numera Firefox 161.0 (startup_ms=356.80, dom_ready_ms=467.79, elapsed_ms=733.30, peak_rss_mib=238.06) versus unmodified system Firefox (startup_ms=17915.18, dom_ready_ms=18422.50, elapsed_ms=20273.98, peak_rss_mib=238.84)."
+        "Browser E2E run 52073785215 passed the matched Chromium benchmark (outcome PASS): source-compiled Numera Chromium 158.0.8127.88 (startup_ms=702.36, dom_ready_ms=748.30, elapsed_ms=944.63, peak_rss_mib=305.04) versus unmodified Google Chrome (startup_ms=5904.29, dom_ready_ms=5935.30, elapsed_ms=6412.81, peak_rss_mib=208.48).",
+        "Browser E2E run 52073785215 passed the matched Firefox benchmark (outcome PASS): source-compiled Numera Firefox 161.0 (startup_ms=362.74, dom_ready_ms=442.43, elapsed_ms=708.45, peak_rss_mib=273.89) versus unmodified system Firefox (startup_ms=4842.28, dom_ready_ms=5008.51, elapsed_ms=5677.74, peak_rss_mib=240.71)."
       ],
       "blocker_reason": null
     }

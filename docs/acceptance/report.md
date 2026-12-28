@@ -1,6 +1,6 @@
 # Release acceptance report
 
-Generated: 2026-12-24T23:14:00Z
+Generated: 2026-12-28T04:00:00Z
 Repository: `KiaroSama/Numera-Core-Browser`
 Source matrix: [matrix.json](matrix.json)
 
@@ -9,6 +9,16 @@ The [acceptance matrix](matrix.json) records 16 PASS, 0 BLOCKED, 0 NOT_RUN, and 
 For `v0.4.0` (published at `5dea0be`, CI `51462194845` at `85.03%` live coverage, Release Acceptance `51463483322`, 38 signed assets, TUF metadata version `3`), the control plane expanded NCB-2 from 26 to 28 operations (`cache.inspect` and `cache.purge`), renamed the headless CLI binary to `Numera-Browser-core-cli`, added a synced 33-tool stdio MCP server, added `apply_guarded_update` and WiX `MajorUpgrade`, removed the legacy notices file, and migrated `tests/browser-e2e/` to strict TypeScript checked by `Oxlint` (`@cloudflare/oxlint-config`) and `Oxfmt`.
 
 For `v0.5.0`, `numera-core-daemon` and `numera-core-engine-host` merge into hidden multi-call entrypoints (`__daemon` / `__engine-host`) inside `Numera-Browser-core-cli` (keeping separate OS process isolation), the Windows MSI splits into modular `CoreCliFeature` and `GuiFeature`, `Numera core Browser` becomes an English-only Orbita-style runtime console matching `Numera Browser` (embedded titlebar icon, no Windows console window, compact Sun/Moon theme toggle, zero duplicate Profile Manager), `core-network` adds RFC 1928 SOCKS5 `UDP ASSOCIATE` relay, and both engines gain additive clean-room parity fields and patches (`0012`-`0015` Chromium, `0009`-`0012` Firefox).
+
+### v0.7.0 dual-engine source build, UI overhaul, uninstaller, and live E2E evidence
+
+- `Firefox Linux 161.0` ([`51903006441`](https://github.com/KiaroSama/Numera-Core-Browser/actions/runs/51903006441), `ubuntu-latest`): SUCCESS (`firefox-dev-unsigned-linux_x86_64`, `82,926,540` bytes, `sha256:f8425fe23ed1e861a5d30819ce1c459b232d215d97339749fc120aac2eca8609`).
+- `Firefox Windows 161.0` ([`51914639088`](https://github.com/KiaroSama/Numera-Core-Browser/actions/runs/51914639088), GCP Spot `northamerica-northeast2-c / n2-standard-8`): SUCCESS (`firefox-dev-unsigned-windows_x86_64`, `122,269,411` bytes, `sha256:e34f06e9dcc6b750947ec03d4d29556e79d2fba78c06febc5a788abdc29e4d25`).
+- `Chromium Linux 158.0.8127.88` ([`52055029099`](https://github.com/KiaroSama/Numera-Core-Browser/actions/runs/52055029099), GCP Spot `europe-west1-c / n2-highmem-8`, `stage_index=2`): SUCCESS (`chromium-dev-unsigned-package-linux_x86_64-1`, `290,535,601` bytes, `sha256:19616a1f55d2d1be8c5030b554768dc3aa294399ba13152ec765a7af6ff597be`).
+- `Chromium Windows 159.0.8154.34` ([`52189890115`](https://github.com/KiaroSama/Numera-Core-Browser/actions/runs/52189890115), GCP Spot `northamerica-northeast2-c / n2-highmem-8`, `stage_index=8`): SUCCESS (`chromium-dev-unsigned-package-windows_x86_64-1`, `286,526,760` bytes, `sha256:cb04f8b72bd54e3f10a299529790575897330be42811f034760e9235d2f56160`).
+- Patch series expanded to 19 Chromium patches (`0001`-`0019`) and 19 Firefox patches (`0001`-`0019`). The Windows-only RLZ installer cleanup hunks added to Chromium patch `0018` in `3d9c893` apply only under Windows `chrome/installer/setup/` and gated `rlz_id`, leaving the compiled Linux `chrome` binary (`52055029099`) and E2E results unchanged.
+- `Browser E2E` ([`52073785215`](https://github.com/KiaroSama/Numera-Core-Browser/actions/runs/52073785215)): **11/11 PASS (0 skips, 0 failures)** against both compiled `v0.7.0` Linux engines (`source_compiled_numera`), covering `binary_identity` x2, `playwright_cdp`, `puppeteer_cdp`, `http_proxy_routing`, `selenium_webdriver` (ChromeDriver), `blink_cpp_patches`, `puppeteer_bidi`, `selenium_webdriver` (GeckoDriver), `gecko_cpp_patches`, and `ncb2_session_lifecycle`. Matched headless startup benchmarks: Numera Chromium `702.36 ms` (DOM `748.30 ms`, elapsed `944.63 ms`, RSS `305.04 MiB`) vs unmodified Chrome `5904.29 ms` (DOM `5935.30 ms`, elapsed `6412.81 ms`, RSS `208.48 MiB`); Numera Firefox `362.74 ms` (DOM `442.43 ms`, elapsed `708.45 ms`, RSS `273.89 MiB`) vs unmodified Firefox `4842.28 ms` (DOM `5008.51 ms`, elapsed `5677.74 ms`, RSS `240.71 MiB`).
+- Control plane and GUI updates: Rust toolchain synced to `1.101.0`, frameless 38 px Ink-Violet titlebar matching Dark/Light themes, 680 ms WGSL `wgpu` silver theme sweep, bundled `Plus Jakarta Sans` / `Inter` / `IBM Plex Mono` fonts with persisted font scaling (`85%`/`100%`/`115%`/`130%`), refreshed logo across icons and README, managed daemon auto-spawn with `doctor` parity, 5 OS emulation presets (Windows, macOS, Linux, Android, iPhone/iOS), clickable allowlisted links, `uninstall.exe` registered in Windows Control Panel with zero uninstaller shortcuts, and GCP Spot incremental data-disk builds with verified zero leftover controller resources.
 
 ### v0.6.1 GUI polish release (reusing verified v0.6.0 engines)
 
