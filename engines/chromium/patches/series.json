@@ -220,7 +220,7 @@
       "regression_fixture": "tests/fixtures/identity/desktop-windows-coherent.json",
       "rebase_condition": "Rebase on every Chromium milestone update in engines/chromium/lock.json.",
       "path": "engines/chromium/patches/0020-chromium-disable-gcm-background-client.patch",
-      "sha256": "f745c30816e1875be22cd66dd9beb4183728b1f7a0af935408b1794558597afc"
+      "sha256": "4339db2097b897ff1f275cf734f381dc6a671fdb9bc055038cbce72392d42e1e"
     },
     {
       "id": "chromium-disable-webrtc-log-uploader",
@@ -242,7 +242,7 @@
       "regression_fixture": "tests/fixtures/identity/desktop-windows-coherent.json",
       "rebase_condition": "Rebase on every Chromium milestone update in engines/chromium/lock.json.",
       "path": "engines/chromium/patches/0022-chromium-disable-avatar-and-mei-preload.patch",
-      "sha256": "dc8067d3ef75428a860954633d990511a3b2adfb23f07f20f8b3af5740324c27"
+      "sha256": "d0f6717fcc5db88dabdf2ae0770b307dd0551c1d43f11ded9c7cc18655146ec4"
     }
   ]
 }
