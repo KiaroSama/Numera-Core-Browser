@@ -2,34 +2,40 @@
   "version": 1,
   "exceptions": [
     {
-      "path": "assets/fonts/IBMPlexMono-Medium.ttf",
+      "path": "assets/fonts/JetBrainsMono-Medium.ttf",
       "encoding": "utf-16be",
-      "reason": "Binary static TrueType font (SIL OFL 1.1) from IBM/plex @ibm/plex-mono@2.5.0 embedded into Numera core Browser GUI.",
-      "verification": "Official release TTF binary verified against upstream release asset; must not be text-transcoded."
+      "reason": "Binary static TrueType font (SIL OFL 1.1) from JetBrains/JetBrainsMono v2.304 embedded into Numera core Browser GUI.",
+      "verification": "Official release TTF binary restored from v0.6.1; must not be text-transcoded."
     },
     {
-      "path": "assets/fonts/IBMPlexMono-Regular.ttf",
+      "path": "assets/fonts/JetBrainsMono-Regular.ttf",
       "encoding": "utf-16be",
-      "reason": "Binary static TrueType font (SIL OFL 1.1) from IBM/plex @ibm/plex-mono@2.5.0 embedded into Numera core Browser GUI.",
-      "verification": "Official release TTF binary verified against upstream release asset; must not be text-transcoded."
+      "reason": "Binary static TrueType font (SIL OFL 1.1) from JetBrains/JetBrainsMono v2.304 embedded into Numera core Browser GUI.",
+      "verification": "Official release TTF binary restored from v0.6.1; must not be text-transcoded."
     },
     {
-      "path": "assets/fonts/PlusJakartaSans-Bold.ttf",
+      "path": "assets/fonts/Roboto-Bold.ttf",
       "encoding": "utf-16be",
-      "reason": "Binary static TrueType font (SIL OFL 1.1) from tokotype/PlusJakartaSans 2.7.1 embedded into Numera core Browser GUI.",
-      "verification": "Official release TTF binary verified against upstream release asset; must not be text-transcoded."
+      "reason": "Binary static TrueType font (Apache-2.0) from googlefonts/roboto-2 embedded into Numera core Browser GUI to match GoLogin.",
+      "verification": "Official hinted TTF binary from googlefonts/roboto-2; must not be text-transcoded."
     },
     {
-      "path": "assets/fonts/PlusJakartaSans-Medium.ttf",
+      "path": "assets/fonts/Roboto-Light.ttf",
       "encoding": "utf-16be",
-      "reason": "Binary static TrueType font (SIL OFL 1.1) from tokotype/PlusJakartaSans 2.7.1 embedded into Numera core Browser GUI.",
-      "verification": "Official release TTF binary verified against upstream release asset; must not be text-transcoded."
+      "reason": "Binary static TrueType font (Apache-2.0) from googlefonts/roboto-2 embedded into Numera core Browser GUI to match GoLogin.",
+      "verification": "Official hinted TTF binary from googlefonts/roboto-2; must not be text-transcoded."
     },
     {
-      "path": "assets/fonts/PlusJakartaSans-SemiBold.ttf",
+      "path": "assets/fonts/Roboto-Medium.ttf",
       "encoding": "utf-16be",
-      "reason": "Binary static TrueType font (SIL OFL 1.1) from tokotype/PlusJakartaSans 2.7.1 embedded into Numera core Browser GUI.",
-      "verification": "Official release TTF binary verified against upstream release asset; must not be text-transcoded."
+      "reason": "Binary static TrueType font (Apache-2.0) from googlefonts/roboto-2 embedded into Numera core Browser GUI to match GoLogin.",
+      "verification": "Official hinted TTF binary from googlefonts/roboto-2; must not be text-transcoded."
+    },
+    {
+      "path": "assets/fonts/Roboto-Regular.ttf",
+      "encoding": "utf-16be",
+      "reason": "Binary static TrueType font (Apache-2.0) from googlefonts/roboto-2 embedded into Numera core Browser GUI to match GoLogin.",
+      "verification": "Official hinted TTF binary from googlefonts/roboto-2; must not be text-transcoded."
     }
   ]
 }

@@ -5,6 +5,7 @@ pub mod actions;
 mod actions_helpers;
 mod app_update;
 pub mod components;
+pub mod entrance_reveal;
 pub mod external_link;
 pub mod fonts;
 pub mod icons;
@@ -26,6 +27,7 @@ pub mod donate {
 
 pub use actions::{CoreClientActions, LauncherActions};
 pub use components::format_bytes;
+pub use entrance_reveal::{ENTRANCE_DURATION, EntranceRevealOverlay, EntranceRevealState};
 pub use icons::{WINDOW_ICON_PNG, decode_window_icon_rgba};
 pub use prefs::{
     DEFAULT_FONT_SCALE_PCT, FONT_SCALE_PRESETS, MAX_FONT_SCALE_PCT, MIN_FONT_SCALE_PCT,
@@ -65,7 +67,10 @@ pub enum LauncherMessage {
     IncreaseFontScale,
     DecreaseFontScale,
     ResetFontScale,
+    ToggleSidebar,
     WindowOpened(window::Id),
+    StartupMonitorReady(window::Id, Option<(u32, u32)>),
+    EntranceRevealTick(std::time::Instant),
     WindowResized(window::Id),
     DragWindow,
     MinimizeWindow,
@@ -115,6 +120,9 @@ pub struct LauncherApp {
     sweep_now: std::time::Instant,
     host_dark: bool,
     font_scale_pct: u16,
+    sidebar_collapsed: bool,
+    entrance_reveal: Option<EntranceRevealState>,
+    reveal_now: std::time::Instant,
     is_maximized: bool,
     profiles: Vec<ProfileRow>,
     selected_profile: Option<ProfileId>,
@@ -158,6 +166,9 @@ impl LauncherApp {
             sweep_now: std::time::Instant::now(),
             host_dark,
             font_scale_pct: DEFAULT_FONT_SCALE_PCT,
+            sidebar_collapsed: false,
+            entrance_reveal: None,
+            reveal_now: std::time::Instant::now(),
             is_maximized: true,
             profiles,
             selected_profile,
@@ -181,6 +192,7 @@ impl LauncherApp {
 
     pub fn apply_preferences(&mut self, prefs: &UiPreferences) {
         self.font_scale_pct = prefs.clamped_scale_pct();
+        self.sidebar_collapsed = prefs.sidebar_collapsed;
         if let Ok(palette) = load_palette(prefs.theme_mode, self.host_dark) {
             self.palette = palette;
             self.chrome_theme.mode = prefs.theme_mode;
@@ -200,6 +212,7 @@ impl LauncherApp {
         UiPreferences {
             theme_mode: self.chrome_theme.mode,
             font_scale_pct: self.font_scale_pct,
+            sidebar_collapsed: self.sidebar_collapsed,
             auto_stable,
         }
     }
@@ -254,6 +267,20 @@ impl LauncherApp {
     }
     pub fn font_scale(&self) -> f32 {
         f32::from(self.font_scale_pct) / 100.0
+    }
+    pub fn sidebar_collapsed(&self) -> bool {
+        self.sidebar_collapsed
+    }
+    pub fn start_entrance_reveal(&mut self) {
+        let now = std::time::Instant::now();
+        self.reveal_now = now;
+        self.entrance_reveal = Some(EntranceRevealState::start(now));
+    }
+    pub fn active_entrance_reveal(&self) -> Option<&EntranceRevealState> {
+        self.entrance_reveal.as_ref()
+    }
+    pub fn reveal_now(&self) -> std::time::Instant {
+        self.reveal_now
     }
     pub fn profiles(&self) -> &[ProfileRow] {
         &self.profiles
@@ -393,6 +420,8 @@ impl LauncherApp {
         ];
         if self.theme_sweep.is_some() {
             subs.push(window::frames().map(LauncherMessage::ThemeSweepTick));
+        } else if self.entrance_reveal.is_some() {
+            subs.push(window::frames().map(LauncherMessage::EntranceRevealTick));
         }
         if self.audit_mode {
             subs.push(
@@ -429,6 +458,12 @@ fn keypress(event: keyboard::Event) -> Option<LauncherMessage> {
             "=" | "+" => return Some(LauncherMessage::IncreaseFontScale),
             "-" | "_" => return Some(LauncherMessage::DecreaseFontScale),
             "0" => return Some(LauncherMessage::ResetFontScale),
+            "b" | "B" => return Some(LauncherMessage::ToggleSidebar),
+            "1" => return Some(LauncherMessage::SelectView(UiView::Runtime)),
+            "2" => return Some(LauncherMessage::SelectView(UiView::Updates)),
+            "3" => return Some(LauncherMessage::SelectView(UiView::Cache)),
+            "4" => return Some(LauncherMessage::SelectView(UiView::Diagnostics)),
+            "5" => return Some(LauncherMessage::SelectView(UiView::Donate)),
             _ => {}
         }
     }
@@ -494,6 +529,20 @@ mod tests {
         assert_eq!(app.font_scale_pct(), 115);
         let _ = app.apply_message(LauncherMessage::ResetFontScale);
         assert_eq!(app.font_scale_pct(), 100);
+        assert!(!app.sidebar_collapsed());
+        let _ = app.apply_message(LauncherMessage::ToggleSidebar);
+        assert!(app.sidebar_collapsed());
+        let _ = app.view();
+        let _ = app.apply_message(LauncherMessage::ToggleSidebar);
+        assert!(!app.sidebar_collapsed());
+        app.start_entrance_reveal();
+        assert!(app.active_entrance_reveal().is_some());
+        let _ = app.view();
+        let _ = app.subscription();
+        let reveal_done =
+            std::time::Instant::now() + ENTRANCE_DURATION + std::time::Duration::from_millis(5);
+        let _ = app.apply_message(LauncherMessage::EntranceRevealTick(reveal_done));
+        assert!(app.active_entrance_reveal().is_none());
         let _ = app.apply_message(LauncherMessage::SetChromeThemeMode(ChromeThemeMode::Dark));
         for view in UiView::ALL {
             let _ = app.apply_message(LauncherMessage::SelectView(view));
@@ -548,6 +597,12 @@ mod tests {
             ("=", LauncherMessage::IncreaseFontScale),
             ("-", LauncherMessage::DecreaseFontScale),
             ("0", LauncherMessage::ResetFontScale),
+            ("b", LauncherMessage::ToggleSidebar),
+            ("1", LauncherMessage::SelectView(UiView::Runtime)),
+            ("2", LauncherMessage::SelectView(UiView::Updates)),
+            ("3", LauncherMessage::SelectView(UiView::Cache)),
+            ("4", LauncherMessage::SelectView(UiView::Diagnostics)),
+            ("5", LauncherMessage::SelectView(UiView::Donate)),
         ] {
             let ev = keyboard::Event::KeyPressed {
                 key: Key::Character(ch.into()),

@@ -1,10 +1,10 @@
-//! Runtime Console with authentic Chromium/Firefox icons, OS/mobile simulation, and hover tooltips.
+//! Runtime Console with authentic Chromium/Firefox emblems and built-in OS/device simulation.
 
 use core_domain::EngineFamily;
 use core_updater::UpdateComponent;
 use iced::{
     Element, Length,
-    widget::{Column, container, row, space, tooltip},
+    widget::{Column, container, row, space},
 };
 
 use crate::{
@@ -12,7 +12,7 @@ use crate::{
     actions_helpers::find_installed_engine_binary,
     components::{
         badge_pill, card_frame, card_title, compact_chip, divider, hrow, mono_text, muted_text, sc,
-        styled_button, toggle_switch, ui_medium, with_tooltip,
+        styled_button, toggle_switch, ui_medium,
     },
     icons::{ENGINE_CHROMIUM_SVG, ENGINE_FIREFOX_SVG, full_color_icon},
     state::{FocusTarget, OsFamilyFilter},
@@ -85,28 +85,22 @@ impl LauncherApp {
             OsFamilyFilter::ALL
                 .into_iter()
                 .map(|os| {
-                    let chip = compact_chip(
+                    compact_chip(
                         palette,
                         os.label(),
                         LauncherMessage::SelectOsFamily(os),
                         sim.os_family == os,
                         false,
                         scale,
-                    );
-                    with_tooltip(
-                        palette,
-                        chip,
-                        format!("Use {} device presets", os.label()),
-                        tooltip::Position::Top,
                     )
                 })
                 .collect(),
         );
 
         let (honesty_label, honesty_tone) = match sim.os_family {
-            OsFamilyFilter::Windows | OsFamilyFilter::Linux => ("Native Desktop", BadgeTone::Ok),
-            OsFamilyFilter::Macos => ("OS Persona (Desktop Engine)", BadgeTone::Accent),
-            OsFamilyFilter::Android => ("Android Emulated", BadgeTone::Accent),
+            OsFamilyFilter::Windows | OsFamilyFilter::Linux => ("Native desktop", BadgeTone::Ok),
+            OsFamilyFilter::Macos => ("OS persona (desktop engine)", BadgeTone::Accent),
+            OsFamilyFilter::Android => ("Android emulated", BadgeTone::Accent),
             OsFamilyFilter::Ios => ("TestingOnly · Non-Safari", BadgeTone::Warn),
         };
 
@@ -116,19 +110,13 @@ impl LauncherApp {
                 .iter()
                 .map(|preset| {
                     let short = short_preset_label(preset.preset_id.as_str(), &preset.display_name);
-                    let chip = compact_chip(
+                    compact_chip(
                         palette,
-                        short.clone(),
+                        short,
                         LauncherMessage::SelectDevicePreset(preset.preset_id.to_string()),
                         preset.preset_id.as_str() == sim.preset_id,
                         false,
                         scale,
-                    );
-                    with_tooltip(
-                        palette,
-                        chip,
-                        format!("Select {short} viewport and platform"),
-                        tooltip::Position::Top,
                     )
                 })
                 .collect(),
@@ -158,7 +146,7 @@ impl LauncherApp {
 
         let mut controls = vec![preset_chips.into(), space().width(Length::Fill).into()];
         if sim.is_mobile() {
-            let orient = toggle_switch(
+            controls.push(toggle_switch(
                 palette,
                 if sim.portrait {
                     "Portrait"
@@ -169,12 +157,6 @@ impl LauncherApp {
                 LauncherMessage::ToggleDeviceOrientation,
                 false,
                 scale,
-            );
-            controls.push(with_tooltip(
-                palette,
-                orient,
-                "Switch between portrait and landscape viewport",
-                tooltip::Position::Left,
             ));
         }
 
@@ -184,7 +166,7 @@ impl LauncherApp {
                 self.metric_cell(palette, scale, "Viewport", &viewport_txt),
                 self.metric_cell(palette, scale, "Scale (DPR)", &dpr_txt),
                 self.metric_cell(palette, scale, "Platform", &platform_txt),
-                self.metric_cell(palette, scale, "Touch / Pointer", &touch_txt),
+                self.metric_cell(palette, scale, "Touch / pointer", &touch_txt),
             ],
         );
 
@@ -214,7 +196,7 @@ impl LauncherApp {
                 .push(hrow(
                     10.0,
                     vec![
-                        card_title("Device & OS Simulation", scale).into(),
+                        card_title("Device & OS simulation", scale).into(),
                         space().width(Length::Fill).into(),
                         badge_pill(palette, honesty_label, honesty_tone, scale),
                     ],
@@ -266,31 +248,21 @@ impl LauncherApp {
         let is_focused =
             self.focused_target() == FocusTarget::LaunchProfile && self.selected_engine() == engine;
 
-        let launch_btn = with_tooltip(
+        let launch_btn = styled_button(
             palette,
-            styled_button(
-                palette,
-                launch_label,
-                LauncherMessage::LaunchEngine(engine),
-                ButtonVariant::Primary,
-                is_focused,
-                scale,
-            ),
-            format!("Open {title} using the selected device preset"),
-            tooltip::Position::Top,
+            launch_label,
+            LauncherMessage::LaunchEngine(engine),
+            ButtonVariant::Primary,
+            is_focused,
+            scale,
         );
-        let updates_btn = with_tooltip(
+        let updates_btn = styled_button(
             palette,
-            styled_button(
-                palette,
-                "Check updates",
-                LauncherMessage::CheckComponentUpdate(component),
-                ButtonVariant::Secondary,
-                false,
-                scale,
-            ),
-            format!("Check {title} status and release channel"),
-            tooltip::Position::Top,
+            "Check updates",
+            LauncherMessage::CheckComponentUpdate(component),
+            ButtonVariant::Secondary,
+            false,
+            scale,
         );
 
         let card_body = Column::new()
@@ -333,18 +305,13 @@ impl LauncherApp {
         } else {
             "Standalone"
         };
-        let reconnect_btn = with_tooltip(
+        let reconnect_btn = styled_button(
             palette,
-            styled_button(
-                palette,
-                "Reconnect",
-                LauncherMessage::RefreshFromDaemon,
-                ButtonVariant::Secondary,
-                false,
-                scale,
-            ),
-            "Refresh local daemon connection and sessions (F5)",
-            tooltip::Position::Left,
+            "Reconnect",
+            LauncherMessage::RefreshFromDaemon,
+            ButtonVariant::Secondary,
+            false,
+            scale,
         );
         let body = Column::new()
             .spacing(12)
@@ -352,7 +319,7 @@ impl LauncherApp {
             .push(hrow(
                 10.0,
                 vec![
-                    card_title("Connection & Runtime Status", scale).into(),
+                    card_title("Connection & runtime status", scale).into(),
                     badge_pill(palette, daemon_label, daemon_tone, scale),
                     space().width(Length::Fill).into(),
                     reconnect_btn,
@@ -362,17 +329,17 @@ impl LauncherApp {
             .push(hrow(
                 10.0,
                 vec![
-                    self.metric_cell(palette, scale, "NCB-2 Daemon", daemon_label),
+                    self.metric_cell(palette, scale, "NCB-2 daemon", daemon_label),
                     self.metric_cell(
                         palette,
                         scale,
-                        "Active Sessions",
+                        "Active sessions",
                         &self.active_session_count().to_string(),
                     ),
                     self.metric_cell(
                         palette,
                         scale,
-                        "CLI / MCP Binary",
+                        "CLI / MCP binary",
                         "Numera-Browser-core-cli",
                     ),
                 ],

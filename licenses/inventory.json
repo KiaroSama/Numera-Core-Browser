@@ -387,57 +387,6 @@
       "revision": "0.18.1"
     },
     {
-      "id": "inter-font",
-      "kind": "font",
-      "disposition": "adopt",
-      "purpose": "Bundled Inter static UI typeface for crisp cross-platform GUI rendering.",
-      "license_expression": "OFL-1.1",
-      "license_paths": [
-        "licenses/OFL-1.1.txt"
-      ],
-      "notice_paths": [],
-      "ships_in": [
-        "Numera core Browser"
-      ],
-      "source_url": "https://github.com/rsms/inter/releases/tag/v4.1",
-      "revision": "4.1"
-    },
-    {
-      "id": "plus-jakarta-sans-font",
-      "kind": "font",
-      "disposition": "adopt",
-      "purpose": "Bundled Plus Jakarta Sans static display typeface (Medium, SemiBold, Bold) for headings.",
-      "license_expression": "OFL-1.1",
-      "license_paths": [
-        "licenses/OFL-1.1.txt"
-      ],
-      "notice_paths": [],
-      "ships_in": [
-        "assets/fonts/PlusJakartaSans-Medium.ttf",
-        "assets/fonts/PlusJakartaSans-SemiBold.ttf",
-        "assets/fonts/PlusJakartaSans-Bold.ttf"
-      ],
-      "source_url": "https://github.com/tokotype/PlusJakartaSans/releases/tag/2.7.1",
-      "revision": "2.7.1"
-    },
-    {
-      "id": "ibm-plex-mono-font",
-      "kind": "font",
-      "disposition": "adopt",
-      "purpose": "Bundled IBM Plex Mono static monospace typeface (Regular, Medium) for versions, metrics, and identifiers.",
-      "license_expression": "OFL-1.1",
-      "license_paths": [
-        "licenses/OFL-1.1.txt"
-      ],
-      "notice_paths": [],
-      "ships_in": [
-        "assets/fonts/IBMPlexMono-Regular.ttf",
-        "assets/fonts/IBMPlexMono-Medium.ttf"
-      ],
-      "source_url": "https://github.com/IBM/plex/releases/tag/%40ibm%2Fplex-mono%402.5.0",
-      "revision": "2.5.0"
-    },
-    {
       "id": "numera-brand-logo",
       "kind": "asset",
       "disposition": "adopt",
@@ -538,6 +487,40 @@
       "ships_in": [],
       "source_url": "https://github.com/ungoogled-software/ungoogled-chromium",
       "revision": "158.0.8127.88-1"
+    },
+    {
+      "id": "roboto-font",
+      "kind": "font",
+      "disposition": "adopt",
+      "purpose": "Bundled Roboto static UI typeface (Light, Regular, Medium, Bold) matching GoLogin 4.61.0 for crisp cross-platform GUI rendering.",
+      "license_expression": "Apache-2.0",
+      "license_paths": [],
+      "notice_paths": [],
+      "ships_in": [
+        "assets/fonts/Roboto-Light.ttf",
+        "assets/fonts/Roboto-Regular.ttf",
+        "assets/fonts/Roboto-Medium.ttf",
+        "assets/fonts/Roboto-Bold.ttf"
+      ],
+      "source_url": "https://github.com/googlefonts/roboto-2",
+      "revision": "2.138"
+    },
+    {
+      "id": "jetbrains-mono-font",
+      "kind": "font",
+      "disposition": "adopt",
+      "purpose": "Bundled JetBrains Mono static monospace typeface (Regular, Medium) for versions, metrics, and identifiers.",
+      "license_expression": "OFL-1.1",
+      "license_paths": [
+        "licenses/OFL-1.1.txt"
+      ],
+      "notice_paths": [],
+      "ships_in": [
+        "assets/fonts/JetBrainsMono-Regular.ttf",
+        "assets/fonts/JetBrainsMono-Medium.ttf"
+      ],
+      "source_url": "https://github.com/JetBrains/JetBrainsMono/releases/tag/v2.304",
+      "revision": "2.304"
     }
   ]
 }

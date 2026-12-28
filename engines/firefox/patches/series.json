@@ -153,6 +153,46 @@
       "upstream_version": "161.0",
       "license": "MPL-2.0",
       "rationale": "Prevent Linux setproctitle from exposing trailing environment strings in /proc/cmdline."
+    },
+    {
+      "id": "gecko-trr-proxy-dns-prefetch",
+      "path": "engines/firefox/patches/0020-gecko-trr-proxy-dns-prefetch.patch",
+      "sha256": "2128cd765407f0c724cfacfd0a8cbfd7e5776375d78b85725cb5c13ce9517da4",
+      "upstream_version": "161.0",
+      "license": "MPL-2.0",
+      "rationale": "Skip TRR DNS prefetch when a proxy resolves hostnames remotely."
+    },
+    {
+      "id": "gecko-private-mode-addons-policy",
+      "path": "engines/firefox/patches/0021-gecko-private-mode-addons-policy.patch",
+      "sha256": "694707f537ae5a934a909d390bfd12907f6ed356774dfc1136a6b05e16996cc3",
+      "upstream_version": "161.0",
+      "license": "MPL-2.0",
+      "rationale": "Allow extensions in isolated private contexts only when numera.extensions.private_allowed is enabled."
+    },
+    {
+      "id": "gecko-extension-newtab-policy",
+      "path": "engines/firefox/patches/0022-gecko-extension-newtab-policy.patch",
+      "sha256": "a14be9cd439f3dec76b3b20d89a6c60ac22918a302020f1522ccc85a7aea5f71",
+      "upstream_version": "161.0",
+      "license": "MPL-2.0",
+      "rationale": "Block unsolicited addon new-tab and options-page creation when numera.extensions.block_newtab is enabled."
+    },
+    {
+      "id": "gecko-system-ui-font-policy",
+      "path": "engines/firefox/patches/0023-gecko-system-ui-font-policy.patch",
+      "sha256": "314eaa00072b776bfe2ba620322a96fa60104929e327ed3ee04509e8dadb516f",
+      "upstream_version": "161.0",
+      "license": "MPL-2.0",
+      "rationale": "Honor worker-safe StaticPrefs::numera_identity_font_systemUi when resolving CSS system-ui font families."
+    },
+    {
+      "id": "gecko-headless-window-origin-coherence",
+      "path": "engines/firefox/patches/0024-gecko-headless-window-origin-coherence.patch",
+      "sha256": "6158885e7e18f81121d195948514c0401eced2c38bd0d001f0f1ff6398516010",
+      "upstream_version": "161.0",
+      "license": "MPL-2.0",
+      "rationale": "Keep non-negative top-left origin coherence in HeadlessWidget::WidgetToScreenOffset."
     }
   ]
 }

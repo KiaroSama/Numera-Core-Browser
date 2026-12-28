@@ -1,10 +1,10 @@
-//! Engines & Updates view synced with real disk-installed status and hover tooltips.
+//! Engines & Updates view synced with real disk-installed status (clean, tooltip-free labels).
 
 use core_domain::EngineFamily;
 use core_updater::UpdateComponent;
 use iced::{
     Element, Length,
-    widget::{Column, space, tooltip},
+    widget::{Column, space},
 };
 
 use crate::{
@@ -12,7 +12,7 @@ use crate::{
     actions_helpers::find_installed_engine_binary,
     components::{
         badge_pill, card_frame, card_title, divider, format_bytes, hrow, mono_badge, muted_text,
-        sc, styled_button, toggle_switch, ui_medium, with_tooltip,
+        sc, styled_button, toggle_switch, ui_medium,
     },
     icons::{SHIELD_ICON_SVG, tinted_icon},
     managed_daemon::find_sibling_cli,
@@ -26,18 +26,13 @@ impl LauncherApp {
         palette: &'a InkVioletPalette,
         scale: f32,
     ) -> Element<'a, LauncherMessage> {
-        let check_all = with_tooltip(
+        let check_all = styled_button(
             palette,
-            styled_button(
-                palette,
-                "Check all updates",
-                self.message_for(FocusTarget::CheckUpdates),
-                ButtonVariant::Primary,
-                self.focused_target() == FocusTarget::CheckUpdates,
-                scale,
-            ),
-            "Inspect installed versions and update status",
-            tooltip::Position::Bottom,
+            "Check all updates",
+            self.message_for(FocusTarget::CheckUpdates),
+            ButtonVariant::Primary,
+            self.focused_target() == FocusTarget::CheckUpdates,
+            scale,
         );
         let toolbar = hrow(
             10.0,
@@ -78,18 +73,13 @@ impl LauncherApp {
                 .as_deref()
                 .map_or_else(|| "Not checked".to_owned(), |v| format!("v{v}"));
 
-            let auto_toggle = with_tooltip(
+            let auto_toggle = toggle_switch(
                 palette,
-                toggle_switch(
-                    palette,
-                    "Auto-stable",
-                    row.auto_stable_enabled,
-                    LauncherMessage::ToggleAutoStable(row.component),
-                    false,
-                    scale,
-                ),
-                format!("Toggle automatic stable updates for {name}"),
-                tooltip::Position::Left,
+                "Auto-stable",
+                row.auto_stable_enabled,
+                LauncherMessage::ToggleAutoStable(row.component),
+                false,
+                scale,
             );
 
             let top = hrow(
@@ -112,31 +102,21 @@ impl LauncherApp {
                 ],
             );
 
-            let check_btn = with_tooltip(
+            let check_btn = styled_button(
                 palette,
-                styled_button(
-                    palette,
-                    "Check",
-                    LauncherMessage::CheckComponentUpdate(row.component),
-                    ButtonVariant::Secondary,
-                    false,
-                    scale,
-                ),
-                format!("Check {name} for a newer signed release"),
-                tooltip::Position::Top,
+                "Check",
+                LauncherMessage::CheckComponentUpdate(row.component),
+                ButtonVariant::Secondary,
+                false,
+                scale,
             );
-            let update_btn = with_tooltip(
+            let update_btn = styled_button(
                 palette,
-                styled_button(
-                    palette,
-                    "Update",
-                    LauncherMessage::ApplyComponentUpdate(row.component),
-                    ButtonVariant::Secondary,
-                    false,
-                    scale,
-                ),
-                format!("Install the latest verified {name} update"),
-                tooltip::Position::Top,
+                "Update",
+                LauncherMessage::ApplyComponentUpdate(row.component),
+                ButtonVariant::Secondary,
+                false,
+                scale,
             );
 
             let mut card_col = Column::new()
@@ -165,7 +145,7 @@ impl LauncherApp {
         let mut col = Column::new()
             .spacing(10)
             .width(Length::Fill)
-            .push(card_title("Modular Component Setup", scale))
+            .push(card_title("Modular component setup", scale))
             .push(muted_text(
                 palette,
                 "Matches components currently detected on disk. Sizes are estimates until verified from release metadata.",
@@ -191,18 +171,13 @@ impl LauncherApp {
             } else {
                 badge_pill(palette, "Not installed", BadgeTone::Neutral, scale)
             };
-            let sw = with_tooltip(
+            let sw = toggle_switch(
                 palette,
-                toggle_switch(
-                    palette,
-                    if selected { "On" } else { "Off" },
-                    selected,
-                    LauncherMessage::ToggleInstallComponent(component),
-                    false,
-                    scale,
-                ),
-                format!("Include {} in setup plan", component.label()),
-                tooltip::Position::Left,
+                if selected { "On" } else { "Off" },
+                selected,
+                LauncherMessage::ToggleInstallComponent(component),
+                false,
+                scale,
             );
             col = col.push(hrow(
                 10.0,

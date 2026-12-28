@@ -1,16 +1,13 @@
 //! Diagnostics view with appearance, live font-size presets, parity status, and redacted export.
 
 use core_domain::ChromeThemeMode;
-use iced::{
-    Element, Length,
-    widget::{Column, tooltip},
-};
+use iced::{Element, Length, widget::Column};
 
 use crate::{
     LauncherApp, LauncherMessage,
     components::{
         badge_pill, card_frame, card_title, compact_chip, hrow, mono_badge, muted_text,
-        styled_button, with_tooltip,
+        styled_button,
     },
     prefs::FONT_SCALE_PRESETS,
     state::{
@@ -46,7 +43,7 @@ impl LauncherApp {
             Column::new()
                 .spacing(10)
                 .width(Length::Fill)
-                .push(card_title("Build & Parity Status", scale))
+                .push(card_title("Build & parity status", scale))
                 .push(hrow(
                     8.0,
                     vec![
@@ -89,19 +86,13 @@ impl LauncherApp {
             ]
             .into_iter()
             .map(|mode| {
-                let chip = compact_chip(
+                compact_chip(
                     palette,
                     theme_mode_label(mode),
                     LauncherMessage::SetChromeThemeMode(mode),
                     self.chrome_theme().mode == mode,
                     false,
                     scale,
-                );
-                with_tooltip(
-                    palette,
-                    chip,
-                    format!("Use {} theme for the launcher", theme_mode_label(mode)),
-                    tooltip::Position::Top,
                 )
             })
             .collect(),
@@ -118,19 +109,13 @@ impl LauncherApp {
                         115 => "Large (115%)",
                         _ => "Extra large (130%)",
                     };
-                    let chip = compact_chip(
+                    compact_chip(
                         palette,
                         lbl,
                         LauncherMessage::SetFontScale(pct),
                         self.font_scale_pct() == pct,
                         false,
                         scale,
-                    );
-                    with_tooltip(
-                        palette,
-                        chip,
-                        format!("Set interface text size to {pct}%"),
-                        tooltip::Position::Top,
                     )
                 })
                 .collect(),
@@ -141,7 +126,7 @@ impl LauncherApp {
             Column::new()
                 .spacing(10)
                 .width(Length::Fill)
-                .push(card_title("Appearance & Text Size", scale))
+                .push(card_title("Appearance & text size", scale))
                 .push(theme_row)
                 .push(font_row)
                 .push(muted_text(
@@ -156,25 +141,20 @@ impl LauncherApp {
         } else {
             "Writes a sanitized JSON report to your local diagnostics folder with owner-only permissions."
         };
-        let export_btn = with_tooltip(
+        let export_btn = styled_button(
             palette,
-            styled_button(
-                palette,
-                "Export report",
-                LauncherMessage::ExportDiagnostics,
-                ButtonVariant::Primary,
-                self.focused_target() == FocusTarget::ExportDiagnostics,
-                scale,
-            ),
-            "Save a redacted JSON diagnostics file",
-            tooltip::Position::Top,
+            "Export report",
+            LauncherMessage::ExportDiagnostics,
+            ButtonVariant::Primary,
+            self.focused_target() == FocusTarget::ExportDiagnostics,
+            scale,
         );
         let export_card = card_frame(
             palette,
             Column::new()
                 .spacing(10)
                 .width(Length::Fill)
-                .push(card_title("Export Diagnostics", scale))
+                .push(card_title("Export diagnostics", scale))
                 .push(muted_text(palette, export_detail, scale))
                 .push(export_btn),
         );
@@ -184,7 +164,7 @@ impl LauncherApp {
             Column::new()
                 .spacing(6)
                 .width(Length::Fill)
-                .push(card_title("Keyboard Shortcuts", scale))
+                .push(card_title("Keyboard shortcuts", scale))
                 .push(muted_text(
                     palette,
                     "Tab / Shift+Tab: move focus ring",
@@ -195,6 +175,12 @@ impl LauncherApp {
                     "Enter / Space: activate focused control",
                     scale,
                 ))
+                .push(muted_text(
+                    palette,
+                    "Ctrl+B: collapse or expand sidebar",
+                    scale,
+                ))
+                .push(muted_text(palette, "Ctrl+1..5: jump between views", scale))
                 .push(muted_text(
                     palette,
                     "F5: reconnect and refresh daemon status",

@@ -2,7 +2,7 @@
 
 use std::{
     fs,
-    path::PathBuf,
+    path::{Component, Path, PathBuf},
     process::{Child, Command, Stdio},
     time::{Duration, Instant},
 };
@@ -121,12 +121,21 @@ fn build_daemon_command(
     cmd
 }
 
+fn is_safe_daemon_dir(base: &Path, child: &Path) -> bool {
+    let clean =
+        |p: &Path| p.is_absolute() && !p.components().any(|c| matches!(c, Component::ParentDir));
+    clean(base) && clean(child) && child.starts_with(base)
+}
+
 /// Attempt to spawn and connect a local managed `__daemon` without console popups.
 pub fn start_managed_daemon() -> Option<ManagedDaemon> {
     let cli = find_sibling_cli()?;
     let data = app_data_dir().join("daemon");
     let profiles = data.join("profiles");
     let db = data.join("daemon.db");
+    if !is_safe_daemon_dir(&data, &profiles) {
+        return None;
+    }
     fs::create_dir_all(&profiles).ok()?;
 
     let endpoint = unique_gui_endpoint();

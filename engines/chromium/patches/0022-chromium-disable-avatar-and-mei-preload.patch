@@ -1,0 +1,29 @@
+--- a/chrome/browser/profiles/profile_avatar_downloader.cc
++++ b/chrome/browser/profiles/profile_avatar_downloader.cc
+@@ -28,6 +28,6 @@
+     : icon_index_(icon_index), callback_(std::move(callback)) {
+   CHECK(!callback_.is_null(), base::NotFatalUntil::M162);
+-  GURL url(std::string(kHighResAvatarDownloadUrlPrefix) +
+-           profiles::GetDefaultAvatarIconFileNameAtIndex(icon_index));
++  // Numera: avoid unsolicited remote downloads of bundled avatar images.
++  GURL url(std::string("about:blank"));
+   net::NetworkTrafficAnnotationTag traffic_annotation =
+       net::DefineNetworkTrafficAnnotation("profile_avatar", R"(
+--- a/chrome/BUILD.gn
++++ b/chrome/BUILD.gn
+@@ -390,3 +390,2 @@
+     data_deps += [
+-      "//chrome/browser/resources/media/mei_preload:component",
+       "//chrome/browser/web_applications/isolated_web_apps/key_distribution/preload:component",
+@@ -1412,3 +1411,2 @@
+       ":widevine_cdm_library",
+-      "//chrome/browser/resources/media/mei_preload:component_bundle",
+       "//chrome/browser/web_applications/isolated_web_apps/key_distribution/preload:component_bundle",
+--- a/chrome/browser/resources/BUILD.gn
++++ b/chrome/browser/resources/BUILD.gn
+@@ -143,5 +143,4 @@
+     public_deps += [
+       "unexportable_keys_internals:resources",
+-      "//chrome/browser/resources/media/mei_preload:component",
+     ]
+   }

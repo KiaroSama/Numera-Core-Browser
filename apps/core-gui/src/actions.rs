@@ -288,6 +288,35 @@ impl LauncherActions for CoreClientActions {
             return self.launch_profile(&profile_id);
         }
         if let Some(bin) = find_installed_engine_binary(engine) {
+            let safe_names: &[&str] = match engine {
+                EngineFamily::Chromium => &[
+                    "chrome.exe",
+                    "chrome",
+                    "numera-chromium.exe",
+                    "numera-chromium",
+                ],
+                EngineFamily::Firefox => &[
+                    "firefox.exe",
+                    "firefox",
+                    "numera-firefox.exe",
+                    "numera-firefox",
+                ],
+            };
+            let is_safe_bin = bin.is_absolute()
+                && bin.is_file()
+                && !bin
+                    .components()
+                    .any(|c| matches!(c, std::path::Component::ParentDir))
+                && bin
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .is_some_and(|n| safe_names.iter().any(|a| n.eq_ignore_ascii_case(a)));
+            if !is_safe_bin {
+                return Err(error(
+                    ErrorCode::InvalidConfiguration,
+                    "Resolved browser binary path failed safety validation.",
+                ));
+            }
             let mut cmd = Command::new(&bin);
             crate::actions_helpers::apply_device_preset_args(&mut cmd, engine, device);
             cmd.spawn().map_err(|_| {
@@ -630,9 +659,8 @@ mod tests {
     #[test]
     fn local_fallback_actions_handle_cache_updates_and_diagnostics() -> Result<(), CoreError> {
         let mut actions = CoreClientActions::new(None, None).with_local_fallback(true);
-        let tmp = std::env::temp_dir().join(format!("numera-gui-actions-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&tmp);
-        std::fs::create_dir_all(&tmp).map_err(|_| unavailable("temp dir failed"))?;
+        let temp_dir = tempfile::tempdir().map_err(|_| unavailable("temp dir failed"))?;
+        let tmp = temp_dir.path().to_path_buf();
 
         let diag = actions.export_diagnostics(&tmp)?;
         assert!(diag.is_file());
@@ -657,7 +685,6 @@ mod tests {
             dry_run: false,
         })?;
         assert!(!purge_real.dry_run);
-        let _ = std::fs::remove_dir_all(&tmp);
         Ok(())
     }
 }

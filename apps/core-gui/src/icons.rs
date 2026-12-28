@@ -1,6 +1,6 @@
 //! Embedded brand icon, authentic multi-color Chromium/Firefox emblems, and monochrome UI SVGs.
 
-use std::io::Cursor;
+use std::{cell::RefCell, collections::HashMap, io::Cursor};
 
 use iced::{Color, ContentFit, widget::svg};
 use png::{ColorType, Decoder, Transformations};
@@ -32,6 +32,7 @@ pub const WIN_MINIMIZE_SVG: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg"
 pub const WIN_MAXIMIZE_SVG: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke="#ffffff" stroke-width="1.3"><rect x="3.5" y="3.5" width="9" height="9" rx="1"/></svg>"##;
 pub const WIN_RESTORE_SVG: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke="#ffffff" stroke-width="1.2"><rect x="3" y="5.5" width="7.5" height="7.5" rx="0.8"/><path d="M5.5 5.5V4a1 1 0 0 1 1-1H12a1 1 0 0 1 1 1v5.5a1 1 0 0 1-1 1h-1.5"/></svg>"##;
 pub const WIN_CLOSE_SVG: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke="#ffffff" stroke-width="1.35" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>"##;
+pub const PANEL_LEFT_SVG: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/></svg>"##;
 
 /// Decode a PNG image into straight 8-bit RGBA pixels `(rgba, width, height)`.
 pub fn decode_window_icon_rgba(bytes: &[u8]) -> Option<(Vec<u8>, u32, u32)> {
@@ -80,9 +81,24 @@ pub fn decode_window_icon_rgba(bytes: &[u8]) -> Option<(Vec<u8>, u32, u32)> {
     Some((rgba, info.width, info.height))
 }
 
+thread_local! {
+    static SVG_HANDLES: RefCell<HashMap<usize, svg::Handle>> = RefCell::new(HashMap::new());
+}
+
+fn cached_svg_handle(bytes: &'static [u8]) -> svg::Handle {
+    let key = bytes.as_ptr() as usize;
+    SVG_HANDLES.with(|cache| {
+        cache
+            .borrow_mut()
+            .entry(key)
+            .or_insert_with(|| svg::Handle::from_memory(bytes))
+            .clone()
+    })
+}
+
 /// Render a monochrome SVG icon tinted to the given color.
 pub fn tinted_icon<'a>(bytes: &'static [u8], size: f32, color: Color) -> svg::Svg<'a> {
-    svg(svg::Handle::from_memory(bytes))
+    svg(cached_svg_handle(bytes))
         .width(size)
         .height(size)
         .content_fit(ContentFit::Contain)
@@ -91,7 +107,7 @@ pub fn tinted_icon<'a>(bytes: &'static [u8], size: f32, color: Color) -> svg::Sv
 
 /// Render a full-color SVG emblem preserving native gradients and fills.
 pub fn full_color_icon<'a>(bytes: &'static [u8], size: f32) -> svg::Svg<'a> {
-    svg(svg::Handle::from_memory(bytes))
+    svg(cached_svg_handle(bytes))
         .width(size)
         .height(size)
         .content_fit(ContentFit::Contain)

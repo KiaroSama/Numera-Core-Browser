@@ -3,14 +3,14 @@
 use core_domain::{DonationWallet, support_info};
 use iced::{
     Element, Length,
-    widget::{Column, container, row, space, tooltip},
+    widget::{Column, container, row, space},
 };
 
 use crate::{
     LauncherApp, LauncherMessage,
     components::{
         badge_pill, card_frame, card_title, hrow, link_button, mono_text, muted_text, sc,
-        styled_button, ui_medium, with_tooltip,
+        styled_button, ui_medium,
     },
     theme::{BadgeTone, ButtonVariant, InkVioletPalette},
 };
@@ -59,7 +59,7 @@ impl LauncherApp {
                 .spacing(6)
                 .width(Length::Fill)
                 .push(card_title(
-                    format!("{} v{} Links", info.project, info.version),
+                    format!("{} v{} links", info.project, info.version),
                     scale,
                 ))
                 .push(muted_text(palette, info.thank_you, scale))
@@ -106,21 +106,16 @@ impl LauncherApp {
         } else {
             ButtonVariant::Secondary
         };
-        let copy_btn = with_tooltip(
+        let copy_btn = styled_button(
             palette,
-            styled_button(
-                palette,
-                copy_button_label(wallet, copied),
-                LauncherMessage::CopyWalletAddress {
-                    network: wallet.network.to_owned(),
-                    address: wallet.address.to_owned(),
-                },
-                variant,
-                false,
-                scale,
-            ),
-            format!("Copy {} address", wallet.network),
-            tooltip::Position::Top,
+            copy_button_label(wallet, copied),
+            LauncherMessage::CopyWalletAddress {
+                network: wallet.network.to_owned(),
+                address: wallet.address.to_owned(),
+            },
+            variant,
+            false,
+            scale,
         );
 
         container(card_frame(

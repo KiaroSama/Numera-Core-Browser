@@ -1,0 +1,32 @@
+--- a/browser/components/extensions/parent/ext-browser.js
++++ b/browser/components/extensions/parent/ext-browser.js
+@@ -66,7 +66,15 @@
+ });
+ /* eslint-enable mozilla/balanced-listeners */
+ 
++global.numeraAddonMayOpenTab = () =>
++  !Services.prefs.getBoolPref("numera.extensions.block_newtab", false);
++
+ global.openOptionsPage = extension => {
++  if (!numeraAddonMayOpenTab()) {
++    return Promise.reject({
++      message: "Addon tab creation disabled by profile policy.",
++    });
++  }
+   let window = windowTracker.topWindow;
+   if (!window) {
+     return Promise.reject({ message: "No browser window available" });
+--- a/browser/components/extensions/parent/ext-tabs.js
++++ b/browser/components/extensions/parent/ext-tabs.js
+@@ -688,6 +688,11 @@
+         }).api(),
+ 
+         create(createProperties) {
++          if (!numeraAddonMayOpenTab()) {
++            return Promise.reject({
++              message: "Addon tab creation disabled by profile policy.",
++            });
++          }
+           return new Promise(resolve => {
+             let window =
+               createProperties.windowId !== null

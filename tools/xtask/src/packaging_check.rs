@@ -29,6 +29,8 @@ pub fn verify_packaging_and_theme_contracts(root: &Path) -> Result<Vec<String>, 
             "GuiFeature",
             "Numera-Browser-core-cli.exe",
             "Numera core Browser.exe",
+            "NumeraCoreIcon.ico",
+            "ARPPRODUCTICON",
             "numera-core.ico",
             "uninstall.exe",
         ],
@@ -40,17 +42,16 @@ pub fn verify_packaging_and_theme_contracts(root: &Path) -> Result<Vec<String>, 
     )?;
     require_text(
         root,
-        "packaging/windows/package-windows.ps1",
+        "tools/xtask/src/release_package/windows.rs",
         &[
-            "[ValidateSet('x64', 'arm64')]",
-            "-arch $Arch",
-            "windows_x86_64",
-            "windows_aarch64",
+            "\"x64\" => \"windows_x86_64\"",
+            "\"arm64\" => \"windows_aarch64\"",
+            "numera-core.wxs",
         ],
     )?;
     forbid_text(
         root,
-        "packaging/windows/package-windows.ps1",
+        "tools/xtask/src/release_package/windows.rs",
         &["numera-core-daemon.exe", "numera-core-engine-host.exe"],
     )?;
     let desktop_path = "packaging/linux/numera-core.desktop";
@@ -62,19 +63,28 @@ pub fn verify_packaging_and_theme_contracts(root: &Path) -> Result<Vec<String>, 
     }
     require_text(
         root,
-        "packaging/linux/package-linux.sh",
+        "tools/xtask/src/release_package/linux.rs",
         &[
-            "--arch)",
-            "x86_64) deb_arch=amd64",
-            "aarch64) deb_arch=arm64",
-            "Numera-Browser-core-cli-linux-${arch}.tar.gz",
+            "\"x86_64\" => \"amd64\"",
+            "\"aarch64\" => \"arm64\"",
+            "Numera-Browser-core-cli-linux-{arch}.tar.gz",
         ],
     )?;
     forbid_text(
         root,
-        "packaging/linux/package-linux.sh",
+        "tools/xtask/src/release_package/linux.rs",
         &["numera-core-daemon", "numera-core-engine-host"],
     )?;
+    for removed in [
+        "packaging/windows/package-windows.ps1",
+        "packaging/linux/package-linux.sh",
+    ] {
+        if root.join(removed).exists() {
+            return Err(format!(
+                "Legacy packaging script must stay removed: {removed}"
+            ));
+        }
+    }
     require_text(root, "docs/media-and-extensions.md", &[])?;
 
     let theme_path = "contracts/ncb-2/theme-tokens-v1.json";

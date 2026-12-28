@@ -210,6 +210,30 @@
       "rebase_condition": "Rebase on every Chromium milestone update in engines/chromium/lock.json.",
       "path": "engines/chromium/patches/0019-chromium-disable-autofill-crowd-pings.patch",
       "sha256": "7ceb8e445a320712ff66bf8f6e8f30eadc35a464184d694046341d8c830405dd"
+    },
+    {
+      "id": "chromium-disable-gcm-background-client",
+      "path": "engines/chromium/patches/0020-chromium-disable-gcm-background-client.patch",
+      "sha256": "f745c30816e1875be22cd66dd9beb4183728b1f7a0af935408b1794558597afc",
+      "upstream_version": "159.0.8154.34",
+      "license": "BSD-3-Clause",
+      "rationale": "Disable background Google Cloud Messaging check-ins and MCS connections."
+    },
+    {
+      "id": "chromium-disable-webrtc-log-uploader",
+      "path": "engines/chromium/patches/0021-chromium-disable-webrtc-log-uploader.patch",
+      "sha256": "d0679c3bde7d78bf90919592eb97e1384b44ce1d72a4808a42963ae3c0416137",
+      "upstream_version": "159.0.8154.34",
+      "license": "BSD-3-Clause",
+      "rationale": "Disable WebRTC diagnostic text log uploads and default kWebRtcTextLogCollectionAllowed to false."
+    },
+    {
+      "id": "chromium-disable-avatar-and-mei-preload",
+      "path": "engines/chromium/patches/0022-chromium-disable-avatar-and-mei-preload.patch",
+      "sha256": "dc8067d3ef75428a860954633d990511a3b2adfb23f07f20f8b3af5740324c27",
+      "upstream_version": "159.0.8154.34",
+      "license": "BSD-3-Clause",
+      "rationale": "Stop unsolicited remote downloads of bundled profile avatars and remove MEI preload data dependencies."
     }
   ]
 }

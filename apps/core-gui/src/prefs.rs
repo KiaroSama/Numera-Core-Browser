@@ -1,4 +1,4 @@
-//! Persisted desktop launcher preferences (`ui-prefs.json`): theme mode, font scale, auto-stable.
+//! Persisted desktop launcher preferences (`ui-prefs.json`): theme mode, font scale, sidebar, auto-stable.
 
 use std::{
     collections::BTreeMap,
@@ -19,6 +19,7 @@ pub const FONT_SCALE_PRESETS: [u16; 4] = [85, 100, 115, 130];
 pub struct UiPreferences {
     pub theme_mode: ChromeThemeMode,
     pub font_scale_pct: u16,
+    pub sidebar_collapsed: bool,
     pub auto_stable: BTreeMap<String, bool>,
 }
 
@@ -27,6 +28,7 @@ impl Default for UiPreferences {
         Self {
             theme_mode: ChromeThemeMode::System,
             font_scale_pct: DEFAULT_FONT_SCALE_PCT,
+            sidebar_collapsed: false,
             auto_stable: BTreeMap::new(),
         }
     }
@@ -63,7 +65,13 @@ pub fn app_data_dir() -> PathBuf {
             .or_else(|| absolute_env("HOME").map(|home| home.join(".local/share")))
             .map(|path| path.join("numera-core-browser"))
     };
-    base.unwrap_or_else(|| std::env::temp_dir().join("numera-core-browser"))
+    base.filter(|p| {
+        p.is_absolute()
+            && !p
+                .components()
+                .any(|c| matches!(c, std::path::Component::ParentDir))
+    })
+    .unwrap_or_else(|| std::env::temp_dir().join("numera-core-browser"))
 }
 
 pub fn prefs_path() -> PathBuf {
@@ -123,12 +131,14 @@ mod tests {
         assert_eq!(prefs.clamped_scale_pct(), MIN_FONT_SCALE_PCT);
         prefs.set_font_scale_pct(115);
         prefs.theme_mode = ChromeThemeMode::Light;
+        prefs.sidebar_collapsed = true;
         prefs.auto_stable.insert("firefox".into(), false);
         save_prefs_to(&path, &prefs)?;
 
         let loaded = load_prefs_from(&path);
         assert_eq!(loaded.font_scale_pct, 115);
         assert_eq!(loaded.theme_mode, ChromeThemeMode::Light);
+        assert!(loaded.sidebar_collapsed);
         assert_eq!(loaded.auto_stable.get("firefox"), Some(&false));
         assert!((loaded.scale_factor() - 1.15).abs() < 0.001);
 

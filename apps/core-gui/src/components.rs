@@ -76,7 +76,8 @@ pub fn muted_text<'a>(
         .color(palette.colors.text_secondary)
 }
 
-/// Hover-only tooltip styled to the active Ink-Violet palette.
+/// Delayed hover-only tooltip (550 ms) styled to the active palette.
+/// Use strictly on icon-only, symbolic, or collapsed controls — never on already-labeled controls.
 pub fn with_tooltip<'a>(
     palette: &InkVioletPalette,
     content: impl Into<Element<'a, LauncherMessage>>,
@@ -91,6 +92,7 @@ pub fn with_tooltip<'a>(
             .style(move |_| style),
         position,
     )
+    .delay(std::time::Duration::from_millis(550))
     .gap(6)
     .into()
 }
@@ -156,7 +158,7 @@ pub fn compact_chip<'a>(
         .into()
 }
 
-/// Accessible pill toggle switch (40x22 track + circular knob + label).
+/// Accessible pill toggle switch (40x22 track + circular knob: ON = RIGHT, OFF = LEFT).
 pub fn toggle_switch<'a>(
     palette: &InkVioletPalette,
     label: impl Into<String>,
@@ -171,11 +173,19 @@ pub fn toggle_switch<'a>(
         .width(16)
         .height(16)
         .style(move |_| knob_style);
-    let track = container(row![knob].width(Length::Fill).align_y(Alignment::Center))
+    // Explicit spacer ensures the thumb sits flush RIGHT when ON and flush LEFT when OFF.
+    let track_row = if on {
+        row![space().width(Length::Fill), knob]
+    } else {
+        row![knob, space().width(Length::Fill)]
+    }
+    .width(Length::Fill)
+    .height(Length::Fill)
+    .align_y(Alignment::Center);
+    let track = container(track_row)
         .width(40)
         .height(22)
         .padding(3)
-        .align_x(if on { Alignment::End } else { Alignment::Start })
         .align_y(Alignment::Center)
         .style(move |_| track_style);
 
@@ -246,16 +256,11 @@ pub fn link_button<'a>(
     ]
     .spacing(8)
     .align_y(Alignment::Center);
-    let btn = button(content)
+    button(content)
         .on_press(LauncherMessage::OpenExternalUrl(url.to_owned()))
         .padding([6, 8])
-        .style(link_button_style(palette));
-    with_tooltip(
-        palette,
-        btn,
-        format!("Open {label} in your browser"),
-        tooltip::Position::Right,
-    )
+        .style(link_button_style(palette))
+        .into()
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -267,6 +272,7 @@ pub fn nav_button<'a>(
     message: LauncherMessage,
     active: bool,
     focused: bool,
+    collapsed: bool,
     scale: f32,
 ) -> Element<'a, LauncherMessage> {
     let variant = if active {
@@ -281,7 +287,7 @@ pub fn nav_button<'a>(
     };
     let accent_color = palette.colors.accent;
     let bar = container(space())
-        .width(2)
+        .width(3)
         .height(18)
         .style(move |_| container::Style {
             background: active.then_some(accent_color.into()),
@@ -291,24 +297,47 @@ pub fn nav_button<'a>(
             },
             ..container::Style::default()
         });
-    let content = row![
-        bar,
-        tinted_icon(icon_svg, sc(17.0, scale), icon_color),
-        text(label.into())
-            .font(FONT_UI_MEDIUM)
-            .size(sc(13.0, scale))
-            .line_height(1.0)
-            .width(Length::Fill),
-    ]
-    .spacing(9)
-    .align_y(Alignment::Center);
-    let btn = button(content)
+    let inner: Element<'a, LauncherMessage> = if collapsed {
+        container(tinted_icon(icon_svg, 18.0, icon_color))
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .align_x(Alignment::Center)
+            .align_y(Alignment::Center)
+            .into()
+    } else {
+        container(
+            row![
+                bar,
+                tinted_icon(icon_svg, sc(17.0, scale), icon_color),
+                text(label.into())
+                    .font(FONT_UI_MEDIUM)
+                    .size(sc(13.5, scale))
+                    .line_height(1.0)
+                    .wrapping(iced::widget::text::Wrapping::None)
+                    .align_y(iced::alignment::Vertical::Center)
+                    .width(Length::Fill),
+            ]
+            .spacing(10)
+            .height(Length::Fill)
+            .align_y(Alignment::Center),
+        )
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .align_y(Alignment::Center)
+        .into()
+    };
+    let btn = button(inner)
         .on_press(message)
-        .padding([0, 10])
+        .padding(if collapsed { [0, 0] } else { [0, 10] })
         .width(Length::Fill)
         .height(sc(38.0, scale))
         .style(button_style(palette, variant, focused));
-    with_tooltip(palette, btn, tip, tooltip::Position::Right)
+    // Only show hover tooltip when sidebar is collapsed to icon-only rail.
+    if collapsed {
+        with_tooltip(palette, btn, tip, tooltip::Position::Right)
+    } else {
+        btn.into()
+    }
 }
 
 pub fn badge_pill<'a>(
@@ -406,4 +435,57 @@ pub fn hrow<'a>(
     items: Vec<Element<'a, LauncherMessage>>,
 ) -> Row<'a, LauncherMessage> {
     row(items).spacing(spacing).align_y(Alignment::Center)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::theme::load_palette;
+    use core_domain::ChromeThemeMode;
+
+    #[test]
+    fn toggle_switch_and_nav_button_construct_both_states() {
+        let Ok(palette) = load_palette(ChromeThemeMode::Dark, true) else {
+            return;
+        };
+        let _ = toggle_switch(
+            &palette,
+            "On",
+            true,
+            LauncherMessage::ToggleSidebar,
+            false,
+            1.0,
+        );
+        let _ = toggle_switch(
+            &palette,
+            "Off",
+            false,
+            LauncherMessage::ToggleSidebar,
+            true,
+            1.0,
+        );
+        let _ = nav_button(
+            &palette,
+            crate::icons::NAV_RUNTIME_SVG,
+            "Runtime",
+            "Runtime",
+            LauncherMessage::ToggleSidebar,
+            true,
+            false,
+            false,
+            1.0,
+        );
+        let _ = nav_button(
+            &palette,
+            crate::icons::NAV_RUNTIME_SVG,
+            "Runtime",
+            "Runtime",
+            LauncherMessage::ToggleSidebar,
+            false,
+            true,
+            true,
+            1.0,
+        );
+        let _ = link_button(&palette, "Docs", "https://github.com/KiaroSama", 1.0);
+    }
 }

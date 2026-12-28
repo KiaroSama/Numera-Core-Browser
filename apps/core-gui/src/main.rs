@@ -141,11 +141,14 @@ fn main() {
         (state, iced::system::theme().map(host_theme_message))
     };
 
+    // Start hidden and pre-maximize before reveal so Windows never flashes a small centered box.
     let window_settings = window::Settings {
         icon: load_window_icon(),
         size: Size::new(1280.0, 840.0),
         min_size: Some(Size::new(960.0, 660.0)),
+        position: window::Position::Specific(iced::Point::ORIGIN),
         maximized: true,
+        visible: false,
         decorations: false,
         ..Default::default()
     };
@@ -172,8 +175,24 @@ fn update(state: &mut GuiRuntime, message: LauncherMessage) -> Task<LauncherMess
     match message {
         LauncherMessage::WindowOpened(id) => {
             state.window_id = Some(id);
+            window::monitor_size(id).map(move |size| {
+                let dims = size.map(|s| (s.width.max(1.0) as u32, s.height.max(1.0) as u32));
+                LauncherMessage::StartupMonitorReady(id, dims)
+            })
+        }
+        LauncherMessage::StartupMonitorReady(id, mon_size) => {
+            state.window_id = Some(id);
             state.app.set_maximized(true);
-            window::maximize(id, true)
+            state.app.start_entrance_reveal();
+            let target_size = mon_size.map_or_else(
+                || Size::new(1280.0, 840.0),
+                |(w, h)| Size::new(w as f32, h as f32),
+            );
+            // Chain sequentially while hidden so WS_MAXIMIZE is applied before the window becomes visible.
+            window::move_to(id, iced::Point::ORIGIN)
+                .chain(window::resize(id, target_size))
+                .chain(window::maximize(id, true))
+                .chain(window::set_mode(id, window::Mode::Windowed))
         }
         LauncherMessage::WindowResized(id) => {
             state.window_id = Some(id);
@@ -264,6 +283,7 @@ fn update(state: &mut GuiRuntime, message: LauncherMessage) -> Task<LauncherMess
                     | LauncherMessage::IncreaseFontScale
                     | LauncherMessage::DecreaseFontScale
                     | LauncherMessage::ResetFontScale
+                    | LauncherMessage::ToggleSidebar
                     | LauncherMessage::ToggleAutoStable(_)
             );
             if matches!(&other, LauncherMessage::ExportDiagnostics) {
@@ -326,9 +346,9 @@ mod tests {
         let app = LauncherApp::new(Vec::new(), true);
         assert!(app.is_ok());
         if let Ok(app) = app {
-            let tmp_dir =
-                std::env::temp_dir().join(format!("numera-gui-main-test-{}", std::process::id()));
-            let _ = std::fs::remove_dir_all(&tmp_dir);
+            let tmp_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                .join("../../build-work/gui-main-test");
+            let _ = std::fs::create_dir_all(&tmp_dir);
             let mut rt = GuiRuntime {
                 app,
                 actions: CoreClientActions::new(None, None).with_local_fallback(true),
@@ -370,6 +390,7 @@ mod tests {
             let _ = update(&mut rt, LauncherMessage::DecreaseFontScale);
             let _ = update(&mut rt, LauncherMessage::ResetFontScale);
             let _ = update(&mut rt, LauncherMessage::SetFontScale(115));
+            let _ = update(&mut rt, LauncherMessage::ToggleSidebar);
             let _ = update(
                 &mut rt,
                 LauncherMessage::ToggleAutoStable(core_updater::UpdateComponent::Firefox),

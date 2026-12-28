@@ -1,8 +1,8 @@
 # Numera Core Browser Architecture
 
-Last updated: 2026-12-26 UTC
+Last updated: 2026-12-28 UTC
 
-This document maps the active v0.7.0 architecture of Numera Core Browser. The authoritative greenfield plan is `Numera-Core-Browser-Greenfield-Roadmap-2026-11-28.md` (maintained locally alongside project comments).
+This document maps the active v0.8.0 architecture of Numera Core Browser. The authoritative greenfield plan is `Numera-Core-Browser-Greenfield-Roadmap-2026-11-28.md` (maintained locally alongside project comments).
 
 ## Control-Plane Design (Multi-Call Consolidation)
 
@@ -18,7 +18,7 @@ The control plane is pure Rust (`rust-toolchain.toml` pins Rust `1.101.0`). `cor
 
 Every non-visual capability must exist across all three user and agent surfaces at the same time:
 
-1. **Desktop Runtime Console (`Numera core Browser`):** English-only Ink-Violet `iced 0.14.0` runtime console (`apps/core-gui/`) using `wgpu` with a frameless 38 px custom titlebar (no Windows DWM theme desync), bundled static SIL OFL 1.1 fonts (`Plus Jakarta Sans`, `Inter`, `IBM Plex Mono`), live persisted font scaling (`85%` to `130%`), an exact WGSL port of the 680 ms Glimm silver horizontal theme sweep (Dark to Light right-to-left, Light to Dark left-to-right), auto-starting managed local `__daemon` with standalone fallback, clickable allowlisted links, hover tooltips, pill toggle switches, authentic Chromium and Firefox icons, a live status and `v0.7.0` footer, maximized default launch, suppressed Windows console window, and five views (`Runtime` with built-in OS/device simulation, `Engines & Updates`, `Storage & Cache`, `Diagnostics`, and `Support & Donate`). Profile management lives in `Numera Browser`.
+1. **Desktop Runtime Console (`Numera core Browser`):** English-only Ink-Violet `iced 0.14.0` runtime console (`apps/core-gui/`) using `wgpu` with a GoLogin-aligned 48 px custom titlebar, collapsible sidebar (`246 px` / `60 px`, `Ctrl+B`), inset rounded content panel, bundled `Roboto` (`Light`/`Regular`/`Medium`/`Bold`) + `JetBrains Mono` fonts, live persisted font scaling (`85%` to `130%`), hidden pre-maximize startup with a calm 340 ms entrance reveal animation, an exact WGSL port of the 680 ms Glimm silver horizontal theme sweep (Dark to Light right-to-left, Light to Dark left-to-right), auto-starting managed local `__daemon` with standalone fallback, clickable allowlisted links, selective 550 ms delayed hover tooltips on icon-only controls, pill toggle switches (thumb right when ON), authentic Chromium and Firefox icons, a live status and `v0.8.0` footer, suppressed Windows console window, and five views (`Runtime` with built-in OS/device simulation, `Engines & Updates`, `Storage & Cache`, `Diagnostics`, and `Support & Donate`). Profile management lives in `Numera Browser`.
 2. **Headless Multi-Call CLI (`Numera-Browser-core-cli`):** Standalone binary (`crates/core-cli/`) exposing all 28 NCB-2 operations plus offline `doctor`, `device {list|inspect}`, `media-inventory`, `donate`, `install {plan|repair|uninstall}`, `cache {inspect|purge}`, and hidden `__daemon` / `__engine-host` entrypoints with deterministic exit codes and `--json` stdout.
 3. **Stdio MCP Server (`Numera-Browser-core-cli mcp`):** Newline-delimited JSON-RPC 2.0 server supporting MCP `2026-07-28` (`server/discover`) and `2025-11-25` (`initialize`). It publishes 35 sorted tools backed by the same command and daemon handlers used by the CLI and GUI. Logs go strictly to stderr.
 
@@ -35,7 +35,8 @@ v0.4.0 extends NCB-2 from 26 to 28 operations by adding:
 
 - **Windows:** Per-user WiX v4 MSI (`MajorUpgrade Schedule="afterInstallInitialize"`) with modular `CoreCliFeature` (CLI/MCP/daemon/worker + standalone `uninstall.exe` registered in Control Panel with zero Start Menu/Desktop uninstaller shortcuts, usable headless via `ADDLOCAL=CoreCliFeature`) and `GuiFeature` (`Numera core Browser.exe` + launch shortcut), plus a portable `.zip` (`Numera core Browser.exe`, `Numera-Browser-core-cli.exe`, `uninstall.exe`) and a standalone `Numera-Browser-core-cli-<ver>-windows-<arch>.exe`.
 - **Linux:** `.deb`, AppImage, and `Numera-Browser-core-cli-linux-<arch>.tar.gz` for `x86_64` and `aarch64` (consolidated to `Numera core Browser` and `Numera-Browser-core-cli`).
-- **Release trust:** GitHub Actions protected `numera-signing` environment applies Authenticode + DigiCert RFC 3161 timestamps, detached CMS `.sig` files, SLSA build provenance, and monotonic Ed25519 TUF `v1.0.37` metadata (`v0.7.0` increments metadata version monotonically past `6`).
-- **Cloud Spot builds:** Heavy engine builds support disposable Google Cloud Spot runners via `scripts/gcp-spot-runner.ps1` and `tools/xtask/src/gcp_runner.rs` (4-layer 5-hour self-destruct TTL; see [gcp-spot-runner.md](gcp-spot-runner.md)).
+- **Release trust:** GitHub Actions protected `numera-signing` environment applies Authenticode + DigiCert RFC 3161 timestamps, detached CMS `.sig` files, SLSA build provenance, and monotonic Ed25519 TUF `v1.0.37` metadata (`v0.8.0` increments metadata version monotonically past `7`).
+- **Pure-Rust packaging:** `tools/xtask/src/release_package/` builds Windows portable ZIP, WiX v4 MSI (`ARPPRODUCTICON=NumeraCoreIcon.ico`), standalone CLI, and Linux `.tar.gz`/`.deb`/AppImage manifests with zero PowerShell or Shell scripts committed to the repository.
+- **Cloud Spot builds:** Heavy engine builds follow the pure-Rust policy model in `tools/xtask/src/gcp_runner.rs` (4-layer 5-hour self-destruct TTL; see [gcp-spot-runner.md](gcp-spot-runner.md)). Local operator scripts stay outside Git.
 - **E2E harness:** `tests/browser-e2e/` is strict TypeScript (`src/{daemon-client,fixture-server,probes,run-e2e}.ts`, all `<500L`) checked by `Oxlint` (`@cloudflare/oxlint-config`), `Oxfmt`, and `tsc`.
 - **Browser engines:** Source-built patched Chromium (`158` Linux / `159` Windows) and Firefox (`161.0` Linux and Windows) run with strictly separated profile directories. See [dual-engine-parity.md](dual-engine-parity.md) for patch coverage and excluded anti-detection features.

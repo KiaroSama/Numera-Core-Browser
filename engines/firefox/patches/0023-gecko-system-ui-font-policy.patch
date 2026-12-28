@@ -1,0 +1,32 @@
+--- a/gfx/thebes/gfxPlatformFontList.cpp
++++ b/gfx/thebes/gfxPlatformFontList.cpp
+@@ -21,6 +21,7 @@
+ #include "mozilla/StaticPrefs_gfx.h"
+ #include "mozilla/StaticPrefs_layout.h"
+ #include "mozilla/StaticPrefs_mathml.h"
++#include "mozilla/StaticPrefs_numera.h"
+ #include "mozilla/TextUtils.h"
+ #include "mozilla/TimeStamp.h"
+ #include "mozilla/dom/BlobImpl.h"
+@@ -2283,8 +2284,19 @@
+   MOZ_ASSERT(langGroup, "null lang group for pref lang");
+ 
+   if (aGenericType == StyleGenericFontFamily::SystemUi) {
+-    GetSystemUIFontFamilies(aFontVisibilityProvider, langGroup,
+-                            genericFamilies);
++    nsAutoCString overrideFamily;
++    {
++      const auto prefLock = StaticPrefs::numera_identity_font_systemUi();
++      if (!prefLock->IsEmpty()) {
++        overrideFamily.Assign(*prefLock);
++      }
++    }
++    if (!overrideFamily.IsEmpty()) {
++      genericFamilies.AppendElement(overrideFamily);
++    } else {
++      GetSystemUIFontFamilies(aFontVisibilityProvider, langGroup,
++                              genericFamilies);
++    }
+   }
+ 
+   GetFontFamiliesFromGenericFamilies(aFontVisibilityProvider, aGenericType,

@@ -1,0 +1,15 @@
+--- a/widget/headless/HeadlessWidget.cpp
++++ b/widget/headless/HeadlessWidget.cpp
+@@ -230,7 +230,11 @@
+   if (mWindowType == WindowType::Popup) {
+     return mBounds.TopLeft();
+   }
+-  return GetTopLevelWidget()->GetBounds().TopLeft();
++  LayoutDeviceIntPoint offset = GetTopLevelWidget()->GetBounds().TopLeft();
++  // Numera: keep non-negative top-left origin coherence in headless WM frames.
++  if (offset.x < 0) offset.x = 0;
++  if (offset.y < 0) offset.y = 0;
++  return offset;
+ }
+ 
+ WindowRenderer* HeadlessWidget::GetWindowRenderer() {

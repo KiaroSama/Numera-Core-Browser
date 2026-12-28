@@ -113,8 +113,31 @@ impl LauncherApp {
                 self.font_scale_pct = crate::prefs::DEFAULT_FONT_SCALE_PCT;
                 self.last_status = "Text size reset to 100%.".into();
             }
-            WindowOpened(_) | WindowResized(_) | DragWindow | MinimizeWindow | ToggleMaximize
-            | CloseWindow | AuditTick => {}
+            ToggleSidebar => {
+                self.sidebar_collapsed = !self.sidebar_collapsed;
+                self.last_status = if self.sidebar_collapsed {
+                    "Sidebar collapsed.".into()
+                } else {
+                    "Sidebar expanded.".into()
+                };
+            }
+            EntranceRevealTick(now) => {
+                self.reveal_now = now;
+                if self
+                    .entrance_reveal
+                    .is_some_and(|reveal| reveal.is_complete(now))
+                {
+                    self.entrance_reveal = None;
+                }
+            }
+            WindowOpened(_)
+            | StartupMonitorReady(_, _)
+            | WindowResized(_)
+            | DragWindow
+            | MinimizeWindow
+            | ToggleMaximize
+            | CloseWindow
+            | AuditTick => {}
             WindowMaximizedChanged(maxed) => {
                 self.is_maximized = maxed;
             }

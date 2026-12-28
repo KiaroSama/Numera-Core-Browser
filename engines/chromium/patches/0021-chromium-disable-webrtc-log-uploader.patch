@@ -1,0 +1,23 @@
+--- a/chrome/browser/media/webrtc/webrtc_log_uploader.cc
++++ b/chrome/browser/media/webrtc/webrtc_log_uploader.cc
+@@ -226,6 +226,9 @@
+         base::NotFatalUntil::M161);
+   CHECK(!compressed_log.empty(), base::NotFatalUntil::M161);
+   CHECK(meta_data.get(), base::NotFatalUntil::M161);
++  // Numera: never upload WebRTC diagnostic logs to remote endpoints.
++  NotifyUploadDoneAndLogStats(net::HTTP_OK, net::OK, "", std::move(upload_done_data));
++  return;
+ 
+   std::unique_ptr<std::string> post_data(new std::string());
+   SetupMultipart(post_data.get(), site, compressed_log,
+--- a/chrome/browser/ui/browser_ui_prefs.cc
++++ b/chrome/browser/ui/browser_ui_prefs.cc
+@@ -164,7 +164,7 @@
+   registry->RegisterStringPref(prefs::kWebRTCUDPPortRange, std::string());
+   registry->RegisterBooleanPref(prefs::kWebRtcEventLogCollectionAllowed, false);
+   registry->RegisterListPref(prefs::kWebRtcLocalIpsAllowedUrls);
+-  registry->RegisterBooleanPref(prefs::kWebRtcTextLogCollectionAllowed, true);
++  registry->RegisterBooleanPref(prefs::kWebRtcTextLogCollectionAllowed, false);
+   registry->RegisterListPref(
+       prefs::kWebRTCDiagnosticLogCollectionAllowedForOrigins,
+       base::ListValue());

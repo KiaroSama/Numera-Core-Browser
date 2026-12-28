@@ -3,6 +3,7 @@
 mod acceptance;
 mod benchmark;
 mod build;
+mod cli;
 mod conformance;
 mod contracts;
 mod device_catalog;
@@ -12,14 +13,14 @@ mod gcp_runner;
 mod identity_inventory;
 mod packaging_check;
 mod release_channels;
+mod release_package;
 mod tuf_release;
 
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
-use clap::{Parser, Subcommand, ValueEnum};
-use core_domain::HostPlatform;
+use clap::Parser;
 use jiff::Timestamp;
 use serde::Serialize;
 
@@ -30,134 +31,7 @@ use crate::build::package::{
 use crate::build::preflight::inspect_builder;
 use crate::build::source::{acquire_sources, verify_tarball_digests};
 use crate::build::{BuildTarget, compute_input_key, load_and_validate_chromium_manifests};
-
-#[derive(Debug, Clone, Copy, ValueEnum)]
-enum TargetArg {
-    #[value(name = "windows_x86_64")]
-    WindowsX8664,
-    #[value(name = "linux_x86_64")]
-    LinuxX8664,
-}
-
-impl From<TargetArg> for BuildTarget {
-    fn from(value: TargetArg) -> Self {
-        match value {
-            TargetArg::WindowsX8664 => HostPlatform::WindowsX8664,
-            TargetArg::LinuxX8664 => HostPlatform::LinuxX8664,
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, ValueEnum)]
-enum BuildModeArg {
-    #[value(name = "acquire-and-verify")]
-    AcquireAndVerify,
-    #[value(name = "stage-build")]
-    StageBuild,
-}
-
-#[derive(Debug, Parser)]
-#[command(
-    name = "xtask",
-    about = "Numera Core Browser workspace verification and build orchestration tasks"
-)]
-struct Cli {
-    /// Override repository root directory (defaults to workspace manifest parent).
-    #[arg(long)]
-    repo_root: Option<PathBuf>,
-
-    #[command(subcommand)]
-    command: TaskCommand,
-}
-
-#[derive(Debug, Subcommand)]
-enum TaskCommand {
-    /// Verify NCB-2 schemas, golden fixtures, theme tokens, engine manifests, and license inventory.
-    ContractsCheck {
-        /// Regenerate `contracts/ncb-2/schemas/*.json` from `core-contracts` before verifying.
-        #[arg(long)]
-        update_schemas: bool,
-    },
-    /// Verify the checked-in NCB-2 conformance bundle.
-    ConformanceBundle {
-        /// Regenerate the bundle from the current contract files.
-        #[arg(long)]
-        write: bool,
-    },
-    /// Measure host OS, CPU, RAM, disk, and toolchain readiness for a target engine build.
-    EnginePreflight {
-        #[arg(long, value_enum)]
-        target: TargetArg,
-        #[arg(long)]
-        work_dir: Option<PathBuf>,
-        #[arg(long)]
-        output: Option<PathBuf>,
-        #[arg(long)]
-        free_disk_before_cleanup_mib: Option<u64>,
-    },
-    /// Execute bounded Chromium source acquisition, verification, checkpointing, or stage build.
-    EngineBuild {
-        #[arg(long, value_enum)]
-        target: TargetArg,
-        #[arg(long, value_enum, default_value = "acquire-and-verify")]
-        mode: BuildModeArg,
-        #[arg(long, default_value_t = 1)]
-        stage_index: u32,
-        #[arg(long)]
-        cold_bootstrap: bool,
-        #[arg(long)]
-        work_dir: PathBuf,
-        #[arg(long)]
-        output: PathBuf,
-        #[arg(long)]
-        archive_path: Option<PathBuf>,
-    },
-    /// Run native relocated Chromium smoke acceptance against an extracted package directory.
-    NativeSmoke {
-        #[arg(long)]
-        package_dir: PathBuf,
-    },
-    /// Validate docs/acceptance/matrix.json and docs/acceptance/report.md honesty and sync.
-    AcceptanceCheck {
-        #[arg(long)]
-        output: Option<PathBuf>,
-    },
-    /// Validate benchmark workloads and optionally measure the control plane or browser engines.
-    Benchmark {
-        #[arg(long)]
-        measure_control_plane: bool,
-        #[arg(long)]
-        output: Option<PathBuf>,
-        #[arg(long)]
-        engine: Option<String>,
-        #[arg(long)]
-        engine_binary: Option<PathBuf>,
-        #[arg(long)]
-        unmodified_binary: Option<PathBuf>,
-    },
-    /// Sign release packages using the protected TUF role keys.
-    TufRelease {
-        #[arg(long)]
-        version: String,
-        #[arg(long, default_value_t = 1)]
-        metadata_version: u64,
-        #[arg(long)]
-        publish_dir: PathBuf,
-        #[arg(long)]
-        root_metadata: PathBuf,
-        #[arg(long)]
-        output_dir: PathBuf,
-    },
-    /// Verify signed TUF metadata against a trusted root and optionally check package bytes.
-    TufVerify {
-        #[arg(long)]
-        root_metadata: PathBuf,
-        #[arg(long)]
-        metadata_dir: PathBuf,
-        #[arg(long)]
-        artifacts_dir: Option<PathBuf>,
-    },
-}
+use crate::cli::{BuildModeArg, Cli, TaskCommand};
 
 #[derive(Debug, Serialize)]
 struct StageExecutionReport {
@@ -711,6 +585,20 @@ fn main() -> ExitCode {
             tuf_release::verify_tuf_release(&root_metadata, &metadata_dir, artifacts_dir.as_deref())
                 .and_then(|summary| emit_json(&summary, None))
         }
+        TaskCommand::PackageWindows {
+            bin_dir,
+            output_dir,
+            version,
+            arch,
+        } => release_package::package_windows(&repo_root, &bin_dir, &output_dir, &version, &arch)
+            .map(|msg| println!("{msg}")),
+        TaskCommand::PackageLinux {
+            bin_dir,
+            out_dir,
+            version,
+            arch,
+        } => release_package::package_linux(&repo_root, &bin_dir, &out_dir, &version, &arch)
+            .map(|msg| println!("{msg}")),
     };
 
     match outcome {

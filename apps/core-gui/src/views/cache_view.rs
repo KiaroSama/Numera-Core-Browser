@@ -1,16 +1,16 @@
-//! Storage & Cache view for lease-guarded inspection and safe cleanup with hover tooltips.
+//! Storage & Cache view for lease-guarded inspection and safe cleanup.
 
 use core_contracts::CacheCategory;
 use iced::{
     Element, Length,
-    widget::{Column, space, tooltip},
+    widget::{Column, space},
 };
 
 use crate::{
     LauncherApp, LauncherMessage,
     components::{
         badge_pill, card_frame, card_title, empty_state_card, format_bytes, hrow, mono_badge,
-        muted_text, sc, styled_button, ui_medium, with_tooltip,
+        muted_text, sc, styled_button, ui_medium,
     },
     state::{FocusTarget, cache_category_label},
     theme::{BadgeTone, ButtonVariant, InkVioletPalette},
@@ -47,50 +47,35 @@ impl LauncherApp {
             ),
         );
 
-        let scan_btn = with_tooltip(
+        let scan_btn = styled_button(
             palette,
-            styled_button(
-                palette,
-                "Scan cache",
-                LauncherMessage::InspectCache,
-                ButtonVariant::Primary,
-                self.focused_target() == FocusTarget::InspectCache,
-                scale,
-            ),
-            "Calculate reclaimable disposable files",
-            tooltip::Position::Bottom,
+            "Scan cache",
+            LauncherMessage::InspectCache,
+            ButtonVariant::Primary,
+            self.focused_target() == FocusTarget::InspectCache,
+            scale,
         );
-        let dry_btn = with_tooltip(
+        let dry_btn = styled_button(
             palette,
-            styled_button(
-                palette,
-                "Preview cleanup",
-                LauncherMessage::PurgeCache {
-                    categories: None,
-                    dry_run: true,
-                },
-                ButtonVariant::Secondary,
-                false,
-                scale,
-            ),
-            "Show what would be removed without deleting files",
-            tooltip::Position::Bottom,
+            "Preview cleanup",
+            LauncherMessage::PurgeCache {
+                categories: None,
+                dry_run: true,
+            },
+            ButtonVariant::Secondary,
+            false,
+            scale,
         );
-        let clean_btn = with_tooltip(
+        let clean_btn = styled_button(
             palette,
-            styled_button(
-                palette,
-                "Clean cache",
-                LauncherMessage::PurgeCache {
-                    categories: None,
-                    dry_run: false,
-                },
-                ButtonVariant::Danger,
-                false,
-                scale,
-            ),
-            "Remove unleased temp files, stale downloads, and old logs",
-            tooltip::Position::Bottom,
+            "Clean cache",
+            LauncherMessage::PurgeCache {
+                categories: None,
+                dry_run: false,
+            },
+            ButtonVariant::Danger,
+            false,
+            scale,
         );
 
         let mut list = Column::new()

@@ -1,0 +1,15 @@
+--- a/netwerk/protocol/http/TRRServiceChannel.cpp
++++ b/netwerk/protocol/http/TRRServiceChannel.cpp
+@@ -719,7 +719,11 @@
+ }
+ 
+ void TRRServiceChannel::MaybeStartDNSPrefetch() {
+-  if (mConnectionInfo->UsingHttpProxy() ||
++  // Numera: skip DNS prefetch when a proxy resolves hostnames remotely.
++  nsProxyInfo* proxyInfo = mConnectionInfo->ProxyInfo();
++  if ((proxyInfo && !proxyInfo->IsDirect() &&
++       GetProxyDNSStrategyHelper(proxyInfo->Type(), proxyInfo->Flags()) ==
++           nsIHttpChannelInternal::PROXY_DNS_STRATEGY_PROXY) ||
+       (mLoadFlags & (nsICachingChannel::LOAD_NO_NETWORK_IO |
+                      nsICachingChannel::LOAD_ONLY_FROM_CACHE))) {
+     return;

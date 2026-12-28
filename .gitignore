@@ -70,6 +70,7 @@ desktop.ini
 # Project-specific
 /build-work/
 /.signing/
+/scripts/gcp-spot-runner.ps1
 /tests/browser-e2e/dist/
 /tests/browser-e2e/node_modules/
 

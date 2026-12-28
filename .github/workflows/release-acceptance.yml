@@ -5,7 +5,7 @@ name: Release Acceptance
     inputs:
       version:
         type: string
-        default: "0.7.0"
+        default: "0.8.0"
       metadata_version:
         type: string
         default: ""
@@ -77,7 +77,7 @@ jobs:
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          pwsh -NoProfile -File packaging/windows/package-windows.ps1 -BinDir target/release -OutputDir dist/windows-${{ matrix.arch }} -Version $env:VERSION -Arch ${{ matrix.arch }}
+          cargo run --locked -p xtask -- package-windows --bin-dir target/release --output-dir dist/windows-${{ matrix.arch }} --version $env:VERSION --arch ${{ matrix.arch }}
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if (-not (Test-Path -LiteralPath "dist/windows-${{ matrix.arch }}/numera-core-$env:VERSION-windows-${{ matrix.arch }}.msi" -PathType Leaf)) { throw 'Windows packaging did not produce an MSI.' }
           if (-not (Test-Path -LiteralPath "dist/windows-${{ matrix.arch }}/numera-core-$env:VERSION-windows-${{ matrix.arch }}-portable.zip" -PathType Leaf)) { throw 'Windows packaging did not produce a portable ZIP.' }
@@ -148,7 +148,7 @@ jobs:
             printf 'Expected a numeric major.minor.patch version.\n' >&2
             exit 1
           fi
-          bash packaging/linux/package-linux.sh --bin-dir target/release --out-dir dist/linux-${{ matrix.arch }} --version "$VERSION" --arch "${{ matrix.arch }}"
+          cargo run --locked -p xtask -- package-linux --bin-dir target/release --out-dir dist/linux-${{ matrix.arch }} --version "$VERSION" --arch "${{ matrix.arch }}"
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: dist/linux-${{ matrix.arch }}/*
@@ -378,7 +378,8 @@ jobs:
                 }
               }
               $windows = Join-Path $scratch "windows-$arch"
-              & packaging/windows/package-windows.ps1 -BinDir $bin -OutputDir $windows -Version $env:VERSION -Arch $arch
+              & target/release/xtask.exe package-windows --bin-dir $bin --output-dir $windows --version $env:VERSION --arch $arch
+              if ($LASTEXITCODE -ne 0) { throw "Pure-Rust Windows packager failed for $arch." }
               if (-not (Test-Path -LiteralPath "$windows/$base.msi" -PathType Leaf)) { throw "Signed installer inputs did not produce the $arch MSI." }
               Sign-Authenticode "$windows/$base.msi"
               Copy-Item -LiteralPath "$windows/$portable", "$windows/$base.msi", "$windows/$cliStandalone" -Destination publish
