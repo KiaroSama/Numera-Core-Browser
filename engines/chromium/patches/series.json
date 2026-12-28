@@ -213,27 +213,36 @@
     },
     {
       "id": "chromium-disable-gcm-background-client",
-      "path": "engines/chromium/patches/0020-chromium-disable-gcm-background-client.patch",
-      "sha256": "f745c30816e1875be22cd66dd9beb4183728b1f7a0af935408b1794558597afc",
-      "upstream_version": "159.0.8154.34",
+      "rationale": "Disable background Google Cloud Messaging check-ins and MCS connections.",
+      "upstream_version": "158.0.8127.88,159.0.8154.34",
       "license": "BSD-3-Clause",
-      "rationale": "Disable background Google Cloud Messaging check-ins and MCS connections."
+      "affected_surface": "components/gcm_driver/gcm_driver_desktop.cc,components/gcm_driver/gcm_client_impl.cc",
+      "regression_fixture": "tests/fixtures/identity/desktop-windows-coherent.json",
+      "rebase_condition": "Rebase on every Chromium milestone update in engines/chromium/lock.json.",
+      "path": "engines/chromium/patches/0020-chromium-disable-gcm-background-client.patch",
+      "sha256": "f745c30816e1875be22cd66dd9beb4183728b1f7a0af935408b1794558597afc"
     },
     {
       "id": "chromium-disable-webrtc-log-uploader",
-      "path": "engines/chromium/patches/0021-chromium-disable-webrtc-log-uploader.patch",
-      "sha256": "d0679c3bde7d78bf90919592eb97e1384b44ce1d72a4808a42963ae3c0416137",
-      "upstream_version": "159.0.8154.34",
+      "rationale": "Disable WebRTC diagnostic text log uploads and default kWebRtcTextLogCollectionAllowed to false.",
+      "upstream_version": "158.0.8127.88,159.0.8154.34",
       "license": "BSD-3-Clause",
-      "rationale": "Disable WebRTC diagnostic text log uploads and default kWebRtcTextLogCollectionAllowed to false."
+      "affected_surface": "chrome/browser/media/webrtc/webrtc_log_uploader.cc,chrome/browser/ui/browser_ui_prefs.cc",
+      "regression_fixture": "tests/fixtures/identity/desktop-windows-coherent.json",
+      "rebase_condition": "Rebase on every Chromium milestone update in engines/chromium/lock.json.",
+      "path": "engines/chromium/patches/0021-chromium-disable-webrtc-log-uploader.patch",
+      "sha256": "d0679c3bde7d78bf90919592eb97e1384b44ce1d72a4808a42963ae3c0416137"
     },
     {
       "id": "chromium-disable-avatar-and-mei-preload",
-      "path": "engines/chromium/patches/0022-chromium-disable-avatar-and-mei-preload.patch",
-      "sha256": "dc8067d3ef75428a860954633d990511a3b2adfb23f07f20f8b3af5740324c27",
-      "upstream_version": "159.0.8154.34",
+      "rationale": "Stop unsolicited remote downloads of bundled profile avatars and remove MEI preload data dependencies.",
+      "upstream_version": "158.0.8127.88,159.0.8154.34",
       "license": "BSD-3-Clause",
-      "rationale": "Stop unsolicited remote downloads of bundled profile avatars and remove MEI preload data dependencies."
+      "affected_surface": "chrome/browser/profiles/profile_avatar_downloader.cc,chrome/BUILD.gn,chrome/browser/resources/BUILD.gn",
+      "regression_fixture": "tests/fixtures/identity/desktop-windows-coherent.json",
+      "rebase_condition": "Rebase on every Chromium milestone update in engines/chromium/lock.json.",
+      "path": "engines/chromium/patches/0022-chromium-disable-avatar-and-mei-preload.patch",
+      "sha256": "dc8067d3ef75428a860954633d990511a3b2adfb23f07f20f8b3af5740324c27"
     }
   ]
 }

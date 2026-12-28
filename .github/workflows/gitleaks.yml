@@ -49,15 +49,16 @@ jobs:
           tar -xzf "$work/$archive" -C "$work" gitleaks
           cat <<'EOF' > "$work/.gitleaksignore"
           # Verified historical public SHA-256 checksum false positives (legacy + NCB-2 conformance bundle, zero secrets)
-          7237e7ef222c8d6e072c99b937fed280c9cb64f2:contracts/v1/manifest.json:generic-api-key:9
-          7237e7ef222c8d6e072c99b937fed280c9cb64f2:contracts/v1/manifest.json:generic-api-key:15
-          0ea1a277d507eda77407b675e781cd94f0020424:docs/evidence/chromium-object-probe-45003337977.json:generic-api-key:43
-          190b8f58e5db597b304a68a106beb404e70f7c12:contracts/ncb-2/conformance/bundle.json:generic-api-key:11
-          190b8f58e5db597b304a68a106beb404e70f7c12:contracts/ncb-2/conformance/bundle.json:generic-api-key:12
-          190b8f58e5db597b304a68a106beb404e70f7c12:contracts/ncb-2/conformance/bundle.json:generic-api-key:20
-          190b8f58e5db597b304a68a106beb404e70f7c12:contracts/ncb-2/conformance/bundle.json:generic-api-key:36
-          60c0b9c9841d36313d50a994818a72599a57e2d6:contracts/ncb-2/conformance/bundle.json:generic-api-key:36
-          fb3cdd09f497bf6a7644d99f31756fb35edb6336:contracts/ncb-2/conformance/bundle.json:generic-api-key:36
+          # SHAs updated after history rewrite removing scripts/gcp-spot-runner.ps1 and normalizing author headers.
+          68dbbba92c6d6f56eadbec5d01939a7399bfeb98:contracts/v1/manifest.json:generic-api-key:9
+          68dbbba92c6d6f56eadbec5d01939a7399bfeb98:contracts/v1/manifest.json:generic-api-key:15
+          ce3c958dea2e26fd75aca0720f67863df8e481ca:docs/evidence/chromium-object-probe-45003337977.json:generic-api-key:43
+          21f2781b2bfd1dbf545708a3e2659d227261d986:contracts/ncb-2/conformance/bundle.json:generic-api-key:11
+          21f2781b2bfd1dbf545708a3e2659d227261d986:contracts/ncb-2/conformance/bundle.json:generic-api-key:12
+          21f2781b2bfd1dbf545708a3e2659d227261d986:contracts/ncb-2/conformance/bundle.json:generic-api-key:20
+          21f2781b2bfd1dbf545708a3e2659d227261d986:contracts/ncb-2/conformance/bundle.json:generic-api-key:36
+          b79ac232c805f6835e1d5fdb088e049fc53ec529:contracts/ncb-2/conformance/bundle.json:generic-api-key:36
+          93806887525373ec4666eacca5d48e5c7219b3d7:contracts/ncb-2/conformance/bundle.json:generic-api-key:36
           EOF
           scan_status=0
           "$work/gitleaks" git --gitleaks-ignore-path "$work/.gitleaksignore" \
