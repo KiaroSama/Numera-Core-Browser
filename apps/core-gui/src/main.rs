@@ -452,6 +452,18 @@ mod tests {
                 ),
             );
             let id = window::Id::unique();
+            let _ = update(&mut rt, LauncherMessage::WindowOpened(id));
+            let _ = update(
+                &mut rt,
+                LauncherMessage::StartupMonitorReady(id, Some((1280, 720))),
+            );
+            let _ = update(&mut rt, LauncherMessage::WindowResized(id));
+            let _ = update(&mut rt, LauncherMessage::DragWindow);
+            let _ = update(&mut rt, LauncherMessage::MinimizeWindow);
+            let _ = update(&mut rt, LauncherMessage::ToggleMaximize);
+            let _ = update(&mut rt, LauncherMessage::CloseRequested(id));
+            let _ = update(&mut rt, LauncherMessage::CloseWindow);
+            let _ = update(&mut rt, LauncherMessage::ManagedDaemonReady(None));
             let _ = update(
                 &mut rt,
                 LauncherMessage::CloseSnapshotReady(
@@ -462,6 +474,7 @@ mod tests {
                 ),
             );
             assert!(rt.app.is_closing());
+            let _ = update(&mut rt, LauncherMessage::CloseRequested(id));
             let _ = view(&rt);
             let _ = update(
                 &mut rt,
@@ -469,6 +482,17 @@ mod tests {
                     std::time::Instant::now() + core_gui::CLOSE_MOTION_DURATION,
                 ),
             );
+            assert!(!rt.app.is_closing());
+            let _ = update(
+                &mut rt,
+                LauncherMessage::CopyWalletAddress {
+                    network: "BTC".to_owned(),
+                    address: "bc1qtest".to_owned(),
+                },
+            );
+            let _ = update(&mut rt, LauncherMessage::ExportDiagnostics);
+            rt.prefs_file = None;
+            save_if_enabled(rt.prefs_file.as_ref(), &rt.app);
             for _ in 0..12 {
                 let _ = update(&mut rt, LauncherMessage::AuditTick);
             }
@@ -477,6 +501,10 @@ mod tests {
             let _ = update(&mut rt, LauncherMessage::ResetFontScale);
             let _ = update(&mut rt, LauncherMessage::SetFontScale(115));
             let _ = update(&mut rt, LauncherMessage::ToggleSidebar);
+            let _ = update(
+                &mut rt,
+                LauncherMessage::ToggleAutoStable(core_updater::UpdateComponent::Firefox),
+            );
             let _ = std::fs::remove_dir_all(&tmp_dir);
         }
     }

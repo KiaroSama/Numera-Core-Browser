@@ -221,7 +221,7 @@
     {
       "id": "gecko-window-position-wm-placement",
       "path": "engines/firefox/patches/0028-gecko-window-position-wm-placement.patch",
-      "sha256": "e8df3e3a199b561e800b988834e70825ffbef47483de209126c085b5cc9c7e11",
+      "sha256": "6d9a706c231d0dd20bb0564e72c82d3fdd0a868ebea4ce19b751068e886bb342",
       "upstream_version": "161.0",
       "license": "MPL-2.0",
       "rationale": "Avoid leaking persisted XUL top-level window coordinates across Linux sessions by deferring initial placement to the window manager."
