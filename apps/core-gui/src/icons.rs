@@ -26,8 +26,6 @@ pub const REFRESH_ICON_SVG: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg"
 pub const SHIELD_ICON_SVG: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 3 6v6c0 5 9 9 9 9s9-4 9-9V6l-9-3Zm-5 9 3 3 7-7"/></svg>"##;
 pub const EXTERNAL_LINK_SVG: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14 5h5v5M10 14 19 5M19 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h4"/></svg>"##;
 
-// Non-degenerate filled <rect> prevents usvg/tiny-skia from dropping a 0-height stroke path.
-pub const WIN_MINIMIZE_SVG: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect x="2.5" y="7.25" width="11" height="1.5" rx="0.75" fill="#ffffff"/></svg>"##;
 pub const WIN_MAXIMIZE_SVG: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke="#ffffff" stroke-width="1.4"><rect x="3.5" y="3.5" width="9" height="9" rx="1"/></svg>"##;
 pub const WIN_RESTORE_SVG: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke="#ffffff" stroke-width="1.3"><rect x="3" y="5.5" width="7.5" height="7.5" rx="0.8"/><path d="M5.5 5.5V4a1 1 0 0 1 1-1H12a1 1 0 0 1 1 1v5.5a1 1 0 0 1-1 1h-1.5"/></svg>"##;
 pub const WIN_CLOSE_SVG: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke="#ffffff" stroke-width="1.45" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>"##;
@@ -132,12 +130,10 @@ mod tests {
     fn multi_color_and_window_control_icons_construct() {
         let _ = full_color_icon(ENGINE_CHROMIUM_SVG, 28.0);
         let _ = full_color_icon(ENGINE_FIREFOX_SVG, 28.0);
-        let _ = tinted_icon(WIN_MINIMIZE_SVG, 14.0, Color::WHITE);
         let _ = tinted_icon(WIN_MAXIMIZE_SVG, 14.0, Color::WHITE);
         let _ = tinted_icon(WIN_RESTORE_SVG, 14.0, Color::WHITE);
         let _ = tinted_icon(WIN_CLOSE_SVG, 14.0, Color::WHITE);
         let _ = tinted_icon(EXTERNAL_LINK_SVG, 14.0, Color::WHITE);
-        assert!(std::str::from_utf8(WIN_MINIMIZE_SVG).is_ok_and(|s| s.contains("<rect")));
     }
 
     #[test]

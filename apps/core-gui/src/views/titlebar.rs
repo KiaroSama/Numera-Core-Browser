@@ -1,7 +1,7 @@
 //! GoLogin 48 px custom frameless titlebar: left sidebar toggle, centered breadcrumb, right quick controls & flush Win buttons.
 
 use iced::{
-    Alignment, Element, Length,
+    Alignment, Background, Border, Color, Element, Length,
     widget::{button, container, mouse_area, row, space, text, tooltip},
 };
 
@@ -11,7 +11,7 @@ use crate::{
     fonts::{FONT_MONO_MEDIUM, FONT_UI, FONT_UI_MEDIUM},
     icons::{
         MOON_ICON_SVG, PANEL_LEFT_SVG, REFRESH_ICON_SVG, SUN_ICON_SVG, WIN_CLOSE_SVG,
-        WIN_MAXIMIZE_SVG, WIN_MINIMIZE_SVG, WIN_RESTORE_SVG, tinted_icon,
+        WIN_MAXIMIZE_SVG, WIN_RESTORE_SVG, tinted_icon,
     },
     theme::{InkVioletPalette, ResolvedChromeMode, titlebar_control_style, titlebar_style},
 };
@@ -118,9 +118,22 @@ impl LauncherApp {
             }),
         );
 
+        let min_fg = win_ctrl_fg(palette, false);
+        let min_glyph: Element<'_, LauncherMessage> = container(space())
+            .width(10.0)
+            .height(1.5)
+            .style(move |_| container::Style {
+                background: Some(Background::Color(min_fg)),
+                border: Border {
+                    radius: 0.75.into(),
+                    ..Border::default()
+                },
+                ..container::Style::default()
+            })
+            .into();
         let min_btn = win_ctrl_btn(
             palette,
-            WIN_MINIMIZE_SVG,
+            min_glyph,
             "Minimize",
             false,
             LauncherMessage::MinimizeWindow,
@@ -137,14 +150,14 @@ impl LauncherApp {
         };
         let max_btn = win_ctrl_btn(
             palette,
-            max_icon,
+            tinted_icon(max_icon, 13.0, win_ctrl_fg(palette, false)).into(),
             max_tip,
             false,
             LauncherMessage::ToggleMaximize,
         );
         let close_btn = win_ctrl_btn(
             palette,
-            WIN_CLOSE_SVG,
+            tinted_icon(WIN_CLOSE_SVG, 13.0, win_ctrl_fg(palette, true)).into(),
             "Close",
             true,
             LauncherMessage::CloseWindow,
@@ -243,20 +256,23 @@ fn titlebar_text_btn<'a>(
     with_tooltip(palette, btn, tip, tooltip::Position::Bottom)
 }
 
+fn win_ctrl_fg(palette: &InkVioletPalette, is_close: bool) -> Color {
+    if is_close {
+        palette.colors.text_primary
+    } else {
+        crate::theme::with_alpha(palette.colors.text_primary, 0.88)
+    }
+}
+
 fn win_ctrl_btn<'a>(
     palette: &'a InkVioletPalette,
-    icon_svg: &'static [u8],
+    glyph: Element<'a, LauncherMessage>,
     tip: &'static str,
     is_close: bool,
     message: LauncherMessage,
 ) -> Element<'a, LauncherMessage> {
-    let fg = if is_close {
-        palette.colors.text_primary
-    } else {
-        crate::theme::with_alpha(palette.colors.text_primary, 0.88)
-    };
     let btn = button(
-        container(tinted_icon(icon_svg, 13.0, fg))
+        container(glyph)
             .width(Length::Fill)
             .height(Length::Fill)
             .align_x(Alignment::Center)
@@ -268,4 +284,24 @@ fn win_ctrl_btn<'a>(
     .padding(0)
     .style(titlebar_control_style(palette, is_close));
     with_tooltip(palette, btn, tip, tooltip::Position::Bottom)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn titlebar_builds_in_dark_and_light_modes() -> Result<(), core_contracts::CoreError> {
+        let app = LauncherApp::new(vec![], true)?;
+        for mode in [
+            core_domain::ChromeThemeMode::Dark,
+            core_domain::ChromeThemeMode::Light,
+        ] {
+            let palette = crate::theme::load_palette(mode, false)?;
+            let _ = app.titlebar_view(&palette, 1.0);
+            assert_eq!(win_ctrl_fg(&palette, true), palette.colors.text_primary);
+            assert!((win_ctrl_fg(&palette, false).a - 0.88).abs() < 1e-4);
+        }
+        Ok(())
+    }
 }
