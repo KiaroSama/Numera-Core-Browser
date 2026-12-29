@@ -30,6 +30,18 @@ struct WindowsPackageManifest {
     artifacts: Vec<WindowsArtifactEntry>,
 }
 
+/// Strip Windows extended-length verbatim path prefixes (`\\?\` / `\\?\UNC\`) that .NET/WiX URIs reject.
+fn plain_path_arg(path: &Path) -> String {
+    let raw = path.display().to_string();
+    if let Some(unc) = raw.strip_prefix(r"\\?\UNC\") {
+        format!(r"\\{unc}")
+    } else if let Some(stripped) = raw.strip_prefix(r"\\?\") {
+        stripped.to_owned()
+    } else {
+        raw
+    }
+}
+
 /// Package Windows binaries into portable ZIP, WiX v4 MSI, standalone CLI, checksums, and manifest.
 pub fn package_windows(
     repo_root: &Path,
@@ -104,30 +116,27 @@ pub fn package_windows(
     fs::copy(bin.join(UNINSTALL_NAME), &uninst_staged)
         .map_err(|err| format!("copy uninstaller: {err}"))?;
 
+    // Portable ZIP contains only the two runtime executables; uninstall.exe ships inside the MSI.
     let zip_path = work.join(&zip_name);
     write_zip_archive(
         &zip_path,
-        &[
-            (&gui_staged, GUI_STAGED_NAME),
-            (&cli_staged, CLI_NAME),
-            (&uninst_staged, UNINSTALL_NAME),
-        ],
+        &[(&gui_staged, GUI_STAGED_NAME), (&cli_staged, CLI_NAME)],
     )?;
 
     let msi_path = work.join(&msi_name);
     let status = std::process::Command::new("wix")
         .arg("build")
-        .arg(&wxs_path)
+        .arg(plain_path_arg(&wxs_path))
         .arg("-arch")
         .arg(arch)
         .arg("-d")
-        .arg(format!("StageDir={}", msi_stage.display()))
+        .arg(format!("StageDir={}", plain_path_arg(&msi_stage)))
         .arg("-d")
-        .arg(format!("BrandingDir={}", branding_dir.display()))
+        .arg(format!("BrandingDir={}", plain_path_arg(&branding_dir)))
         .arg("-d")
         .arg(format!("PackageVersion={version}"))
         .arg("-o")
-        .arg(&msi_path)
+        .arg(plain_path_arg(&msi_path))
         .status()
         .map_err(|err| format!("Cannot run wix (is WiX v4 installed?): {err}"))?;
     if !status.success() || !msi_path.is_file() {
@@ -182,6 +191,22 @@ pub fn package_windows(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn plain_path_arg_strips_windows_verbatim_prefixes() {
+        assert_eq!(
+            plain_path_arg(Path::new(r"\\?\D:\a\repo\numera.msi")),
+            r"D:\a\repo\numera.msi"
+        );
+        assert_eq!(
+            plain_path_arg(Path::new(r"\\?\UNC\server\share\numera.msi")),
+            r"\\server\share\numera.msi"
+        );
+        assert_eq!(
+            plain_path_arg(Path::new("/tmp/numera.msi")),
+            "/tmp/numera.msi"
+        );
+    }
 
     #[test]
     fn package_windows_rejects_bad_args_and_same_dir() {
