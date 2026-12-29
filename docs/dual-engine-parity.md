@@ -69,16 +69,17 @@ Numera Core Browser keeps all profile identity derivation, validation, and polic
 | Ungoogled-Chromium | Incognito/profile storage quota (`incognito-storage-quota`) | `storage_quota_mib` (`16..=1_048_576`) | Chromium `0005`/`0012`, Firefox `0004`/`0010` |
 | GoLogin / Orbita | Cohesive OS profile fonts (incl. Windows dialogs + Arabic/Persian), deterministic Canvas/Audio/WebGL, SOCKS5 UDP relay | `cohesive_os_fonts()`, Waves 1-4 + `udp_relay.rs` | Chromium & Firefox |
 
-## Compiled Binary Verification (v0.7.0)
+## Compiled Binary Verification (v0.8.0)
 
-- **All 4 patched `v0.7.0` engine binaries compiled and packaged:**
-  - Firefox 161.0 Linux (`ubuntu-latest`): run `51903006441` (`82,926,540` bytes, `sha256:f8425fe23ed1e861a5d30819ce1c459b232d215d97339749fc120aac2eca8609`)
-  - Firefox 161.0 Windows (GCP Spot `northamerica-northeast2-c / n2-standard-8`): run `51914639088` (`122,269,411` bytes, `sha256:e34f06e9dcc6b750947ec03d4d29556e79d2fba78c06febc5a788abdc29e4d25`)
-  - Chromium 158.0.8127.88 Linux (GCP Spot `europe-west1-c / n2-highmem-8`, `stage_index=2`): run `52055029099` (`290,535,601` bytes, `sha256:19616a1f55d2d1be8c5030b554768dc3aa294399ba13152ec765a7af6ff597be`)
-  - Chromium 159.0.8154.34 Windows (GCP Spot `northamerica-northeast2-c / n2-highmem-8`, `stage_index=8`): run `52189890115` (`286,526,760` bytes, `sha256:cb04f8b72bd54e3f10a299529790575897330be42811f034760e9235d2f56160`)
-- Patch series includes 19 Chromium patches (`0001`-`0019`) and 19 Firefox patches (`0001`-`0019`). Windows-only RLZ cleanup hunks added to Chromium patch `0018` in `3d9c893` only affect Windows installer and gated `rlz_id` targets; Linux Chromium binary `52055029099` and E2E run `52073785215` are unchanged.
-- **Live dual-engine E2E (`52073785215`):** **11/11 PASS (0 skips, 0 failures)** against both compiled `v0.7.0` Linux packages (`source_compiled_numera`). Headless startup: Numera Chromium `702.36 ms` vs unmodified Chrome `5904.29 ms`; Numera Firefox `362.74 ms` vs unmodified Firefox `4842.28 ms`.
+- **All 4 patched `v0.8.0` engine binaries compiled and packaged:**
+  - Firefox 161.0 Linux (`ubuntu-latest`): run `52252031271` (`82,876,854` bytes, `sha256:9a5c3752194df6a73966e6a415da7f7251d150257142dd7e08bd4b53bb540cce`)
+  - Firefox 161.0 Windows (GCP Spot `europe-west1-c / n2-standard-8`): run `52336614387` (`122,090,830` bytes, `sha256:1cecc2f9214e90376951faaa89656b53ea9604e8ffe4a9708366cd709f9b187e`)
+  - Chromium 158.0.8127.88 Linux (GCP Spot `us-south1-c / n2-highmem-8`, `stage_index=2`): run `52320341795` (`290,484,207` bytes, `sha256:5a1f33d79eaed3755c753566e6ec839ef39088bed3136f97c810cf3af0fec52e`)
+  - Chromium 159.0.8154.34 Windows (GCP Spot `northamerica-northeast2-c / n2-highmem-8`, `stage_index=8`): run `52447544382` (`286,471,257` bytes, `sha256:326b9ea2dc7bcd73d589641523212628ddaa041cd885f84e490104c047090a13`)
+- Patch series includes 22 Chromium patches (`0001`-`0022`) and 24 Firefox patches (`0001`-`0024`). All 46 patches apply cleanly and compiled across Linux and Windows.
+- **Live dual-engine E2E (`52336387093`):** **11/11 PASS (0 skips, 0 failures)** against both compiled `v0.8.0` Linux packages (`source_compiled_numera`). Headless startup: Numera Chromium `694.35 ms` vs unmodified Chrome `8876.42 ms`; Numera Firefox `422.19 ms` vs unmodified Firefox `13733.88 ms`.
 
+Prior `v0.7.0` compiled baseline: Firefox Linux `51903006441`, Firefox Windows `51914639088`, Chromium Linux `52055029099`, Chromium Windows `52189890115`, E2E `52073785215`.
 Prior `v0.6.0` compiled baseline: Firefox Linux `51663995500`, Firefox Windows `51663999936`, Chromium Linux `51672824822`, Chromium Windows `51664009100`, E2E `51684076937`.
 Prior `v0.5.0` compiled baseline: Firefox Linux `51578157109`, Firefox Windows `51578164082`, Chromium Linux `51611680323`, Chromium Windows `51611685283`, E2E `51623292486`.
 

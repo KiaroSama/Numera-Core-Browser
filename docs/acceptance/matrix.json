@@ -206,34 +206,34 @@
     {
       "requirement_id": "G11.native-chromium-binary-acceptance",
       "phase": "G11",
-      "commit_sha": "a258a7b",
-      "package_digest": "sha256:19616a1f55d2d1be8c5030b554768dc3aa294399ba13152ec765a7af6ff597be",
+      "commit_sha": "b1048dd",
+      "package_digest": "sha256:5a1f33d79eaed3755c753566e6ec839ef39088bed3136f97c810cf3af0fec52e",
       "host": "windows_and_linux_x86_64",
       "engine": "chromium",
       "device_mode": "all",
       "transport": "cdp",
       "outcome": "PASS",
       "evidence": [
-        "v0.7.0 Chromium Source Build Linux stage-build passed on GCP Spot (52055029099, europe-west1-c / n2-highmem-8), packaging patched Chromium 158.0.8127.88 into chromium-dev-unsigned-package-linux_x86_64-1 (290,535,601 bytes, sha256:19616a1f55d2d1be8c5030b554768dc3aa294399ba13152ec765a7af6ff597be).",
-        "v0.7.0 Chromium Source Build Windows stage-build passed on GCP Spot (52189890115, northamerica-northeast2-c / n2-highmem-8), packaging patched Chromium 159.0.8154.34 into chromium-dev-unsigned-package-windows_x86_64-1 (286,526,760 bytes, sha256:cb04f8b72bd54e3f10a299529790575897330be42811f034760e9235d2f56160).",
-        "Browser E2E run 52073785215 passed 11/11 against both compiled v0.7.0 Linux engines (0 skips, 0 failures), including live blink_cpp_patches verification, Playwright CDP, Puppeteer CDP, Selenium ChromeDriver, HTTP proxy routing, and live NCB-2 session lifecycle. All 19 Chromium patches (0001-0019) apply at zero fuzz on both 158.0.8127.88 and 159.0.8154.34; Windows-only RLZ cleanup hunks added to 0018 in 3d9c893 left Linux output unchanged."
+        "v0.8.0 Chromium Source Build Linux stage-build passed on GCP Spot (52320341795, us-south1-c / n2-highmem-8), packaging patched Chromium 158.0.8127.88 into chromium-dev-unsigned-package-linux_x86_64-1 (290,484,207 bytes, sha256:5a1f33d79eaed3755c753566e6ec839ef39088bed3136f97c810cf3af0fec52e).",
+        "v0.8.0 Chromium Source Build Windows stage-build passed on GCP Spot (52447544382, northamerica-northeast2-c / n2-highmem-8), packaging patched Chromium 159.0.8154.34 into chromium-dev-unsigned-package-windows_x86_64-1 (286,471,257 bytes, sha256:326b9ea2dc7bcd73d589641523212628ddaa041cd885f84e490104c047090a13).",
+        "Browser E2E run 52336387093 passed 11/11 against both compiled v0.8.0 Linux engines (0 skips, 0 failures), including live blink_cpp_patches verification, Playwright CDP, Puppeteer CDP, Selenium ChromeDriver, HTTP proxy routing, and live NCB-2 session lifecycle. All 22 Chromium patches (0001-0022) apply cleanly and compile on both 158.0.8127.88 and 159.0.8154.34."
       ],
       "blocker_reason": null
     },
     {
       "requirement_id": "G11.native-firefox-binary-acceptance",
       "phase": "G11",
-      "commit_sha": "a258a7b",
-      "package_digest": "sha256:f8425fe23ed1e861a5d30819ce1c459b232d215d97339749fc120aac2eca8609",
+      "commit_sha": "b1048dd",
+      "package_digest": "sha256:9a5c3752194df6a73966e6a415da7f7251d150257142dd7e08bd4b53bb540cce",
       "host": "windows_and_linux_x86_64",
       "engine": "firefox",
       "device_mode": "all",
       "transport": "webdriver_bidi",
       "outcome": "PASS",
       "evidence": [
-        "v0.7.0 Firefox Source Build Linux full_build passed on ubuntu-latest (51903006441), packaging patched Firefox 161.0 into firefox-dev-unsigned-linux_x86_64 (82,926,540 bytes, sha256:f8425fe23ed1e861a5d30819ce1c459b232d215d97339749fc120aac2eca8609).",
-        "v0.7.0 Firefox Source Build Windows full_build passed on GCP Spot (51914639088, northamerica-northeast2-c / n2-standard-8), packaging patched Firefox 161.0 into firefox-dev-unsigned-windows_x86_64 (122,269,411 bytes, sha256:e34f06e9dcc6b750947ec03d4d29556e79d2fba78c06febc5a788abdc29e4d25).",
-        "Browser E2E run 52073785215 passed Puppeteer WebDriver BiDi, Selenium GeckoDriver, and live gecko_cpp_patches verification against compiled Linux Firefox 161.0. All 19 Firefox patches (0001-0019) apply cleanly on FIREFOX_161_0_RELEASE."
+        "v0.8.0 Firefox Source Build Linux full_build passed on ubuntu-latest (52252031271), packaging patched Firefox 161.0 into firefox-dev-unsigned-linux_x86_64 (82,876,854 bytes, sha256:9a5c3752194df6a73966e6a415da7f7251d150257142dd7e08bd4b53bb540cce).",
+        "v0.8.0 Firefox Source Build Windows full_build passed on GCP Spot (52336614387, europe-west1-c / n2-standard-8), packaging patched Firefox 161.0 into firefox-dev-unsigned-windows_x86_64 (122,090,830 bytes, sha256:1cecc2f9214e90376951faaa89656b53ea9604e8ffe4a9708366cd709f9b187e).",
+        "Browser E2E run 52336387093 passed Puppeteer WebDriver BiDi, Selenium GeckoDriver, and live gecko_cpp_patches verification (including screenX=0, screenY=0 origin coherence and blobNativeEol=crlf) against compiled Linux Firefox 161.0. All 24 Firefox patches (0001-0024) apply and compile cleanly on FIREFOX_161_0_RELEASE."
       ],
       "blocker_reason": null
     },
