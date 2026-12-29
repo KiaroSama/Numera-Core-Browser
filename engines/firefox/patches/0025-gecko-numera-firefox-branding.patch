@@ -9,7 +9,7 @@
  MOZ_MACBUNDLE_ID=nightlyunofficial
 --- a/browser/branding/unofficial/locales/en-US/brand.ftl
 +++ b/browser/branding/unofficial/locales/en-US/brand.ftl
-@@ -14,13 +14,13 @@
+@@ -16,12 +16,12 @@
  ## For further details, consult:
  ## https://mozilla-l10n.github.io/styleguides/mozilla_general/#brands-copyright-and-trademark
  

@@ -197,7 +197,7 @@
     {
       "id": "gecko-numera-firefox-branding",
       "path": "engines/firefox/patches/0025-gecko-numera-firefox-branding.patch",
-      "sha256": "6446226c424cba9350182949fb615e7122f1bb663fdf7529bfe170e885d55ce5",
+      "sha256": "f80db5f3d7214e59424422e77f6621264dc83c82e0dd31548c9911f00a941526",
       "upstream_version": "161.0",
       "license": "MPL-2.0",
       "rationale": "Rebrand unofficial Firefox display name and window title strings to Numera Firefox / Numera while keeping MOZ_APP_NAME=firefox and MPL-2.0 notices intact (module.ver updated byte-preserving Latin-1 in workflow)."
