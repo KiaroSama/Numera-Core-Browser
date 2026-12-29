@@ -273,10 +273,8 @@ fn validate_config(
     {
         return Err("Invalid disk, memory, or checkpoint stage threshold.".into());
     }
-    if config.branding.product_name != "Numera Chromium Core"
-        || config.branding.claims_identity_features
-    {
-        return Err("Branding must use Numera Chromium Core without identity claims.".into());
+    if config.branding.product_name != "Numera Chrome" || config.branding.claims_identity_features {
+        return Err("Branding must use Numera Chrome without identity claims.".into());
     }
     let args = &config.gn_args;
     let off = Some(&GnArgValue::Bool(false));

@@ -405,6 +405,40 @@
       "sha256": "5d4e8a4d8129d480c7c82e1fb952f02fe829aa014374c9a1fbdaf08af851fe28"
     },
     {
+      "id": "numera-chrome-emblem",
+      "kind": "asset",
+      "disposition": "adopt",
+      "purpose": "Approved Numera Chrome emblem SVG (v0.8.1) for GUI cards and browser executable icons.",
+      "license_expression": "LicenseRef-Noncommercial-Network-ShareAlike-1.0",
+      "license_paths": [
+        "LICENSE"
+      ],
+      "notice_paths": [],
+      "ships_in": [
+        "core-gui",
+        "packaging"
+      ],
+      "source_url": "https://github.com/KiaroSama/Numera-Core-Browser/blob/main/assets/branding/numera-chrome.svg",
+      "sha256": "d959564241a49cfa0ffa6c9420841cbeed6406bb2bb6c492ac06c931a009c6b5"
+    },
+    {
+      "id": "numera-firefox-emblem",
+      "kind": "asset",
+      "disposition": "adopt",
+      "purpose": "Approved Numera Firefox emblem SVG (v0.8.1) for GUI cards and browser executable icons.",
+      "license_expression": "LicenseRef-Noncommercial-Network-ShareAlike-1.0",
+      "license_paths": [
+        "LICENSE"
+      ],
+      "notice_paths": [],
+      "ships_in": [
+        "core-gui",
+        "packaging"
+      ],
+      "source_url": "https://github.com/KiaroSama/Numera-Core-Browser/blob/main/assets/branding/numera-firefox.svg",
+      "sha256": "3d484aae01ba7eb20e39bfca944fd04208c2aa8b2eb1e86f7607bfc0beefc894"
+    },
+    {
       "id": "camoufox",
       "kind": "reference_only",
       "disposition": "reference_only",

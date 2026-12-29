@@ -19,6 +19,7 @@ pub mod theme_styles;
 pub mod theme_sweep;
 pub mod updates;
 pub mod views;
+pub mod window_motion;
 
 /// Re-export module for Support & Donate helpers.
 pub mod donate {
@@ -50,6 +51,7 @@ pub use updates::{ComponentUpdateRow, UpdatePanelState};
 pub use views::donate_view::{
     copy_button_label, render_support_link, render_wallet_line, wallet_copied_status,
 };
+pub use window_motion::{CLOSE_MOTION_DURATION, OPEN_MOTION_DURATION, WindowMotionState};
 
 use core_contracts::{CacheCategory, CoreError};
 use core_domain::{ChromeTheme, ChromeThemeMode, EngineFamily, ProfileId};
@@ -71,6 +73,10 @@ pub enum LauncherMessage {
     WindowOpened(window::Id),
     StartupMonitorReady(window::Id, Option<(u32, u32)>),
     EntranceRevealTick(std::time::Instant),
+    WindowMotionTick(std::time::Instant),
+    ManagedDaemonReady(Option<(String, String)>),
+    CloseRequested(window::Id),
+    CloseSnapshotReady(window::Id, u32, u32, std::sync::Arc<[u8]>),
     WindowResized(window::Id),
     DragWindow,
     MinimizeWindow,
@@ -119,10 +125,13 @@ pub struct LauncherApp {
     sweep_seq: u64,
     sweep_now: std::time::Instant,
     host_dark: bool,
+    initial_theme_synced: bool,
     font_scale_pct: u16,
     sidebar_collapsed: bool,
     entrance_reveal: Option<EntranceRevealState>,
     reveal_now: std::time::Instant,
+    window_motion: Option<WindowMotionState>,
+    motion_now: std::time::Instant,
     is_maximized: bool,
     profiles: Vec<ProfileRow>,
     selected_profile: Option<ProfileId>,
@@ -165,10 +174,13 @@ impl LauncherApp {
             sweep_seq: 0,
             sweep_now: std::time::Instant::now(),
             host_dark,
+            initial_theme_synced: false,
             font_scale_pct: DEFAULT_FONT_SCALE_PCT,
             sidebar_collapsed: false,
             entrance_reveal: None,
             reveal_now: std::time::Instant::now(),
+            window_motion: None,
+            motion_now: std::time::Instant::now(),
             is_maximized: true,
             profiles,
             selected_profile,
@@ -184,7 +196,8 @@ impl LauncherApp {
             cache_panel: CachePanelState::default(),
             show_donate: false,
             copied_wallet_network: None,
-            last_status: "Standby. Choose a device preset and launch Chromium or Firefox.".into(),
+            last_status:
+                "Standby. Choose a device preset and launch Numera Chrome or Numera Firefox.".into(),
             audit_mode: false,
             audit_step: 0,
         })
@@ -275,12 +288,52 @@ impl LauncherApp {
         let now = std::time::Instant::now();
         self.reveal_now = now;
         self.entrance_reveal = Some(EntranceRevealState::start(now));
+        self.motion_now = now;
+        self.window_motion = Some(WindowMotionState::start_open(now));
     }
     pub fn active_entrance_reveal(&self) -> Option<&EntranceRevealState> {
         self.entrance_reveal.as_ref()
     }
     pub fn reveal_now(&self) -> std::time::Instant {
         self.reveal_now
+    }
+    pub fn start_close_motion(&mut self, window_id: window::Id, frame: Option<CapturedFrame>) {
+        let now = std::time::Instant::now();
+        self.motion_now = now;
+        self.window_motion = Some(WindowMotionState::start_close(now, window_id, frame));
+    }
+    pub fn active_window_motion(&self) -> Option<&WindowMotionState> {
+        self.window_motion.as_ref()
+    }
+    pub fn motion_now(&self) -> std::time::Instant {
+        self.motion_now
+    }
+    pub fn is_closing(&self) -> bool {
+        self.window_motion
+            .as_ref()
+            .is_some_and(WindowMotionState::is_closing)
+    }
+    pub fn needs_transparent_canvas(&self) -> bool {
+        self.is_closing()
+    }
+    pub fn advance_window_motion(&mut self, now: std::time::Instant) -> Option<window::Id> {
+        self.motion_now = now;
+        let finished_closing_id = self.window_motion.as_ref().and_then(|motion| {
+            if motion.is_complete(now) {
+                motion.closing_window_id()
+            } else {
+                None
+            }
+        });
+        if self
+            .window_motion
+            .as_ref()
+            .is_some_and(|motion| motion.is_complete(now))
+        {
+            self.window_motion = None;
+            self.entrance_reveal = None;
+        }
+        finished_closing_id
     }
     pub fn profiles(&self) -> &[ProfileRow] {
         &self.profiles
@@ -416,9 +469,12 @@ impl LauncherApp {
             iced::keyboard::listen().filter_map(keypress),
             iced::system::theme_changes().map(host_theme_message),
             window::open_events().map(LauncherMessage::WindowOpened),
+            window::close_requests().map(LauncherMessage::CloseRequested),
             window::resize_events().map(|(id, _)| LauncherMessage::WindowResized(id)),
         ];
-        if self.theme_sweep.is_some() {
+        if self.window_motion.is_some() {
+            subs.push(window::frames().map(LauncherMessage::WindowMotionTick));
+        } else if self.theme_sweep.is_some() {
             subs.push(window::frames().map(LauncherMessage::ThemeSweepTick));
         } else if self.entrance_reveal.is_some() {
             subs.push(window::frames().map(LauncherMessage::EntranceRevealTick));
@@ -550,6 +606,28 @@ mod tests {
         }
         let _ = app.apply_message(LauncherMessage::SetChromeThemeMode(ChromeThemeMode::Light));
         assert!(app.active_sweep().is_some());
+        let id = window::Id::unique();
+        assert!(!app.needs_transparent_canvas());
+        app.start_close_motion(id, None);
+        assert!(app.needs_transparent_canvas());
+        let _ = app.view();
+        let _ = app.subscription();
+        let done =
+            std::time::Instant::now() + CLOSE_MOTION_DURATION + std::time::Duration::from_millis(5);
+        assert_eq!(app.advance_window_motion(done), Some(id));
+        assert!(!app.is_closing());
+
+        let mut sys_app = LauncherApp::new(Vec::new(), true)?;
+        let _ = sys_app.apply_message(LauncherMessage::SetHostSystemDark(false));
+        assert!(sys_app.active_sweep().is_none());
+        let _ = sys_app.apply_message(LauncherMessage::SetHostSystemDark(true));
+        assert!(sys_app.active_sweep().is_some());
+        for view in UiView::ALL {
+            let _ = sys_app.apply_message(LauncherMessage::SelectView(view));
+            let _ = sys_app.view();
+        }
+        assert_eq!(engine_label(EngineFamily::Chromium), "Numera Chrome");
+        assert_eq!(engine_label(EngineFamily::Firefox), "Numera Firefox");
         let _ = app.view();
         let done = std::time::Instant::now() + SWEEP_DURATION + std::time::Duration::from_millis(5);
         let _ = app.apply_message(LauncherMessage::ThemeSweepTick(done));

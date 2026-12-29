@@ -1,0 +1,13 @@
+--- a/netwerk/base/nsProtocolProxyService.cpp
++++ b/netwerk/base/nsProtocolProxyService.cpp
+@@ -344,6 +344,10 @@
+       mStatus = status;
+       mPACString = pacString;
+       mPACURL = newPACURL;
++      // Treat a failing or empty PAC answer as unavailable so proxy filters still run.
++      if (NS_FAILED(status) || (pacString.IsEmpty() && newPACURL.IsEmpty())) {
++        mStatus = NS_ERROR_NOT_AVAILABLE;
++      }
+     }
+ 
+     // In the cancelation case, we may still have another PLEvent in

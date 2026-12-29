@@ -16,15 +16,43 @@ use iced::{
 use crate::{
     LauncherApp, LauncherMessage,
     components::{divider, heading_text, hrow, muted_text, sc},
-    entrance_reveal::EntranceRevealOverlay,
     state::UiView,
     sweep_shader::GlimmSweepProgram,
     theme::{InkVioletPalette, page_style, rail_style, scrollbar_style},
     theme_sweep::SilverBandOverlay,
+    window_motion::{close_fallback_overlay, open_veil_overlay},
 };
 
 impl LauncherApp {
     pub fn view(&self) -> Element<'_, LauncherMessage> {
+        if let Some(motion) = self.active_window_motion()
+            && motion.is_closing()
+        {
+            let now = self.motion_now();
+            let t = motion.eased_progress(now);
+            let alpha = (1.0 - t).clamp(0.0, 1.0);
+            let scale = 1.0 - 0.015 * t;
+            let y_offset = 0.012 * t;
+            return match motion {
+                crate::window_motion::WindowMotionState::Closing {
+                    frame: Some(frame), ..
+                } => shader(GlimmSweepProgram::close_fade(
+                    frame.clone(),
+                    alpha,
+                    scale,
+                    y_offset,
+                ))
+                .width(Length::Fill)
+                .height(Length::Fill)
+                .into(),
+                _ => stack![
+                    self.render_shell(self.palette()),
+                    close_fallback_overlay(motion, now, self.palette())
+                ]
+                .into(),
+            };
+        }
+
         let base_view = self.render_shell(self.palette());
         if let Some(sweep) = self.active_sweep() {
             let overlay: Element<'_, LauncherMessage> = if let Some(frame) = self.sweep_frame() {
@@ -34,6 +62,7 @@ impl LauncherApp {
                     progress: sweep.eased_progress(self.sweep_now),
                     seconds: sweep.elapsed_seconds(self.sweep_now),
                     cut: sweep.cut_fraction(self.sweep_now),
+                    close_fade: false,
                 })
                 .width(Length::Fill)
                 .height(Length::Fill)
@@ -43,10 +72,12 @@ impl LauncherApp {
             };
             return stack![base_view, overlay].into();
         }
-        if let Some(reveal) = self.active_entrance_reveal() {
-            let overlay =
-                EntranceRevealOverlay::new(reveal, self.reveal_now(), self.palette()).element();
-            return stack![base_view, overlay].into();
+        if let Some(motion) = self.active_window_motion() {
+            return stack![
+                base_view,
+                open_veil_overlay(motion, self.motion_now(), self.palette())
+            ]
+            .into();
         }
         base_view
     }
@@ -55,7 +86,7 @@ impl LauncherApp {
         let active = self.active_view();
         let scale = self.font_scale();
         let subtitle = match active {
-            UiView::Runtime => "Choose a device preset and launch Chromium or Firefox.",
+            UiView::Runtime => "Choose a device preset and launch Numera Chrome or Numera Firefox.",
             UiView::Updates => "Check updates and manage installed components independently.",
             UiView::Cache => "Inspect and clean disposable files without touching profiles.",
             UiView::Diagnostics => "Appearance, text size, parity status, and redacted export.",

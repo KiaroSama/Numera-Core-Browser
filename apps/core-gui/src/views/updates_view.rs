@@ -1,23 +1,25 @@
-//! Engines & Updates view synced with real disk-installed status (clean, tooltip-free labels).
+//! Engines & Updates view synced with real disk-installed status and crisp card hierarchy.
 
 use core_domain::EngineFamily;
 use core_updater::UpdateComponent;
 use iced::{
-    Element, Length,
-    widget::{Column, space},
+    Alignment, Element, Length,
+    widget::{Column, container, space},
 };
 
 use crate::{
     LauncherApp, LauncherMessage,
     actions_helpers::find_installed_engine_binary,
     components::{
-        badge_pill, card_frame, card_title, divider, format_bytes, hrow, mono_badge, muted_text,
-        sc, styled_button, toggle_switch, ui_medium,
+        badge_pill, card_frame, card_title, divider, format_bytes, hrow, icon_badge_pill,
+        mono_badge, muted_text, sc, styled_button, toggle_switch, ui_medium,
     },
-    icons::{SHIELD_ICON_SVG, tinted_icon},
+    icons::{
+        BRAND_LOGO_SVG, ENGINE_CHROMIUM_SVG, ENGINE_FIREFOX_SVG, SHIELD_ICON_SVG, full_color_icon,
+    },
     managed_daemon::find_sibling_cli,
     state::{FocusTarget, InstallComponent},
-    theme::{BadgeTone, ButtonVariant, InkVioletPalette},
+    theme::{BadgeTone, ButtonVariant, InkVioletPalette, raised_style},
 };
 
 impl LauncherApp {
@@ -38,14 +40,14 @@ impl LauncherApp {
             10.0,
             vec![
                 check_all,
-                hrow(
-                    6.0,
-                    vec![
-                        tinted_icon(SHIELD_ICON_SVG, 16.0, palette.colors.state_ok).into(),
-                        badge_pill(palette, "TUF v1.0.37", BadgeTone::Ok, scale),
-                    ],
-                )
-                .into(),
+                icon_badge_pill(
+                    palette,
+                    SHIELD_ICON_SVG,
+                    palette.colors.state_ok,
+                    "TUF v1.0.37",
+                    BadgeTone::Ok,
+                    scale,
+                ),
                 badge_pill(palette, "Rollback kept", BadgeTone::Neutral, scale),
             ],
         );
@@ -54,6 +56,15 @@ impl LauncherApp {
 
         for row in &self.update_panel().components {
             let name = component_name(row.component);
+            let icon_svg = component_icon(row.component);
+            let tile_style = raised_style(palette);
+            let icon_tile = container(full_color_icon(icon_svg, 26.0))
+                .width(40)
+                .height(40)
+                .align_x(Alignment::Center)
+                .align_y(Alignment::Center)
+                .style(move |_| tile_style);
+
             let (installed, installed_tone) = if !row.installed_version.is_empty() {
                 (format!("v{}", row.installed_version), BadgeTone::Ok)
             } else {
@@ -83,20 +94,29 @@ impl LauncherApp {
             );
 
             let top = hrow(
-                8.0,
+                10.0,
                 vec![
-                    card_title(name, scale).into(),
-                    mono_badge(palette, installed, installed_tone, scale),
-                    mono_badge(
-                        palette,
-                        available,
-                        if row.available_version.is_some() {
-                            BadgeTone::Accent
-                        } else {
-                            BadgeTone::Neutral
-                        },
-                        scale,
-                    ),
+                    icon_tile.into(),
+                    Column::new()
+                        .spacing(4)
+                        .push(card_title(name, scale))
+                        .push(hrow(
+                            6.0,
+                            vec![
+                                mono_badge(palette, installed, installed_tone, scale),
+                                mono_badge(
+                                    palette,
+                                    available,
+                                    if row.available_version.is_some() {
+                                        BadgeTone::Accent
+                                    } else {
+                                        BadgeTone::Neutral
+                                    },
+                                    scale,
+                                ),
+                            ],
+                        ))
+                        .into(),
                     space().width(Length::Fill).into(),
                     auto_toggle,
                 ],
@@ -119,14 +139,27 @@ impl LauncherApp {
                 scale,
             );
 
-            let mut card_col = Column::new()
-                .spacing(10)
+            let status_copy = if row.status_message.is_empty() {
+                component_hint(row.component)
+            } else {
+                row.status_message.as_str()
+            };
+
+            let card_col = Column::new()
+                .spacing(12)
                 .width(Length::Fill)
                 .push(top)
-                .push(hrow(8.0, vec![check_btn, update_btn]));
-            if !row.status_message.is_empty() {
-                card_col = card_col.push(muted_text(palette, &row.status_message, scale));
-            }
+                .push(divider(palette))
+                .push(hrow(
+                    8.0,
+                    vec![
+                        muted_text(palette, status_copy, scale)
+                            .width(Length::Fill)
+                            .into(),
+                        check_btn,
+                        update_btn,
+                    ],
+                ));
             list = list.push(card_frame(palette, card_col));
         }
 
@@ -150,8 +183,7 @@ impl LauncherApp {
                 palette,
                 "Matches components currently detected on disk. Sizes are estimates until verified from release metadata.",
                 scale,
-            ))
-            .push(divider(palette));
+            ));
 
         for component in InstallComponent::ALL {
             let selected = setup.is_selected(component);
@@ -179,7 +211,7 @@ impl LauncherApp {
                 false,
                 scale,
             );
-            col = col.push(hrow(
+            col = col.push(divider(palette)).push(hrow(
                 10.0,
                 vec![
                     Column::new()
@@ -213,7 +245,23 @@ impl LauncherApp {
 const fn component_name(component: UpdateComponent) -> &'static str {
     match component {
         UpdateComponent::Core => "Core Runtime",
-        UpdateComponent::Chromium => "Chromium",
-        UpdateComponent::Firefox => "Firefox",
+        UpdateComponent::Chromium => "Numera Chrome",
+        UpdateComponent::Firefox => "Numera Firefox",
+    }
+}
+
+const fn component_icon(component: UpdateComponent) -> &'static [u8] {
+    match component {
+        UpdateComponent::Core => BRAND_LOGO_SVG,
+        UpdateComponent::Chromium => ENGINE_CHROMIUM_SVG,
+        UpdateComponent::Firefox => ENGINE_FIREFOX_SVG,
+    }
+}
+
+const fn component_hint(component: UpdateComponent) -> &'static str {
+    match component {
+        UpdateComponent::Core => "Signed launcher, daemon, CLI, and MCP runtime.",
+        UpdateComponent::Chromium => "Patched Blink engine verified via signed TUF metadata.",
+        UpdateComponent::Firefox => "Patched Gecko engine verified via signed TUF metadata.",
     }
 }

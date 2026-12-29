@@ -243,6 +243,61 @@
       "rebase_condition": "Rebase on every Chromium milestone update in engines/chromium/lock.json.",
       "path": "engines/chromium/patches/0022-chromium-disable-avatar-and-mei-preload.patch",
       "sha256": "d0f6717fcc5db88dabdf2ae0770b307dd0551c1d43f11ded9c7cc18655146ec4"
+    },
+    {
+      "id": "chromium-numera-chrome-branding",
+      "path": "engines/chromium/patches/0023-chromium-numera-chrome-branding.patch",
+      "sha256": "69508c0b1875e1e1688f0bb2164cab33059a4475b6d1bbd29624f3c3ad976fa2",
+      "upstream_version": "158.0.8127.88",
+      "license": "BSD-3-Clause",
+      "rationale": "Rebrand Chromium product name, installer label, Task Manager title, and browser window title suffix to Numera Chrome while keeping executable filename and User-Agent/Sec-CH-UA intact.",
+      "affected_surface": "chrome/app/theme/chromium/BRANDING,chrome/app/chromium_strings.grd",
+      "regression_fixture": "tests/fixtures/identity/desktop-windows-baseline.json",
+      "rebase_condition": "When upstream Chromium changes the patched branding or privacy target lines."
+    },
+    {
+      "id": "chromium-disable-intranet-redirect-detector",
+      "path": "engines/chromium/patches/0024-chromium-disable-intranet-redirect-detector.patch",
+      "sha256": "74c3e7bc00fc7076b77776882a081acc8e167e910bb4563143a2e9d96c9358d2",
+      "upstream_version": "158.0.8127.88",
+      "license": "BSD-3-Clause",
+      "rationale": "Disable startup random DNS lookups triggered by IntranetRedirectDetector.",
+      "affected_surface": "chrome/browser/intranet_redirect_detector.cc",
+      "regression_fixture": "tests/fixtures/identity/desktop-windows-baseline.json",
+      "rebase_condition": "When upstream Chromium changes the patched branding or privacy target lines."
+    },
+    {
+      "id": "chromium-disable-fedcm-by-default",
+      "path": "engines/chromium/patches/0025-chromium-disable-fedcm-by-default.patch",
+      "sha256": "3c0661b43e78d421a1d6ec8be319724668daae0a014ae64ec820dd7aed42394d",
+      "upstream_version": "158.0.8127.88",
+      "license": "BSD-3-Clause",
+      "rationale": "Disable FedCM (Federated Credential Management) by default to reduce cross-site identity prompts.",
+      "affected_surface": "content/public/common/content_features.cc",
+      "regression_fixture": "tests/fixtures/identity/desktop-windows-baseline.json",
+      "rebase_condition": "When upstream Chromium changes the patched branding or privacy target lines."
+    },
+    {
+      "id": "chromium-remove-pac-size-limit",
+      "path": "engines/chromium/patches/0026-chromium-remove-pac-size-limit.patch",
+      "sha256": "b57b0d8b8061919889cb0d9dc520c282c50abcad5f59d32068a487f7d1725bef",
+      "upstream_version": "158.0.8127.88",
+      "license": "BSD-3-Clause",
+      "rationale": "Allow large proxy PAC files without hitting the 1 MiB hardcoded ERR_FILE_TOO_BIG cap.",
+      "affected_surface": "net/proxy_resolution/pac_file_fetcher_impl.cc",
+      "regression_fixture": "tests/fixtures/identity/desktop-windows-baseline.json",
+      "rebase_condition": "When upstream Chromium changes the patched branding or privacy target lines."
+    },
+    {
+      "id": "chromium-disable-crashpad-upload",
+      "path": "engines/chromium/patches/0027-chromium-disable-crashpad-upload.patch",
+      "sha256": "b0b0ebe4dddf24d4b3c750935f4cd19a88531bb391bc7ff38d5c031fe2822734",
+      "upstream_version": "158.0.8127.88",
+      "license": "BSD-3-Clause",
+      "rationale": "Ensure Crashpad never uploads crash reports and skip non-Linux Crashpad initialization while preserving Linux WASM signal handling.",
+      "affected_surface": "components/crash/core/app/crash_reporter_client.cc,components/crash/core/app/crashpad.cc",
+      "regression_fixture": "tests/fixtures/identity/desktop-windows-baseline.json",
+      "rebase_condition": "When upstream Chromium changes the patched branding or privacy target lines."
     }
   ]
 }

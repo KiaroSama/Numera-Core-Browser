@@ -65,17 +65,22 @@ impl LauncherApp {
             SetHostSystemDark(dark) => {
                 let next_palette = load_palette(self.chrome_theme.mode, dark)?;
                 let mode_changed = next_palette.resolved_mode != self.palette.resolved_mode;
-                let now = std::time::Instant::now();
-                if mode_changed {
+                if self.initial_theme_synced && mode_changed {
+                    let now = std::time::Instant::now();
                     let from_dark = self.palette.resolved_mode == ResolvedChromeMode::Dark;
                     self.previous_palette = Some(self.palette.clone());
                     self.theme_sweep =
                         Some(crate::theme_sweep::ThemeSweepState::start(from_dark, now));
                     self.sweep_now = now;
                 }
+                self.initial_theme_synced = true;
                 self.palette = next_palette;
                 self.host_dark = dark;
             }
+            WindowMotionTick(now) => {
+                let _ = self.advance_window_motion(now);
+            }
+            ManagedDaemonReady(_) | CloseRequested(_) | CloseSnapshotReady(_, _, _, _) => {}
             ThemeSweepTick(now) => {
                 self.sweep_now = now;
                 if self.theme_sweep.is_some_and(|sweep| sweep.is_complete(now)) {

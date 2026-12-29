@@ -253,7 +253,7 @@ fn win_ctrl_btn<'a>(
     let fg = if is_close {
         palette.colors.text_primary
     } else {
-        palette.colors.text_secondary
+        crate::theme::with_alpha(palette.colors.text_primary, 0.88)
     };
     let btn = button(
         container(tinted_icon(icon_svg, 13.0, fg))

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-labelledby="title">
+<title id="title">Chrome on Lavender</title>
+<rect id="background" width="1024" height="1024" rx="224" fill="#B7BCFF"/>
+<g id="chrome" transform="translate(512 512) scale(3.0234375) translate(-128 -128)">
+<circle r="128" cx="128" cy="128" fill="#2548b5"/>
+<path d="M128 64H238.85125168A128 128 0 0 1 128 256L183.42562584 160L128 128Z" fill="#6f42fb"/>
+<path d="M17.14874832 64A128 128 0 0 1 238.85125168 64H128V128L72.57437416 160Z" fill="#004bfd"/>
+<circle cx="128" cy="128" r="64" fill="#B7BCFF"/>
+<circle cx="128" cy="128" r="52" fill="#010e46"/>
+</g>
+</svg>

@@ -148,7 +148,7 @@ pub fn load_palette(mode: ChromeThemeMode, host_dark: bool) -> Result<InkVioletP
     let state_error = color_hex("state-error")?;
 
     let (primary_fg_hex, primary_bg_hex) = match resolved_mode {
-        ResolvedChromeMode::Dark => ("#141720", accent.as_str()),
+        ResolvedChromeMode::Dark => ("#ffffff", accent_strong.as_str()),
         ResolvedChromeMode::Light => ("#ffffff", accent_strong.as_str()),
     };
     let colors = ResolvedColors {
@@ -215,18 +215,12 @@ pub fn with_alpha(color: Color, alpha: f32) -> Color {
     Color { a: alpha, ..color }
 }
 
-pub fn primary_button_fg_hex(palette: &InkVioletPalette) -> &'static str {
-    match palette.resolved_mode {
-        ResolvedChromeMode::Dark => "#141720",
-        ResolvedChromeMode::Light => "#ffffff",
-    }
+pub fn primary_button_fg_hex(_palette: &InkVioletPalette) -> &'static str {
+    "#ffffff"
 }
 
 pub fn primary_button_bg_hex(palette: &InkVioletPalette) -> &str {
-    match palette.resolved_mode {
-        ResolvedChromeMode::Dark => &palette.accent,
-        ResolvedChromeMode::Light => &palette.accent_strong,
-    }
+    &palette.accent_strong
 }
 
 pub fn contrast_ratio(fg_hex: &str, bg_hex: &str) -> Result<f64, CoreError> {

@@ -193,6 +193,38 @@
       "upstream_version": "161.0",
       "license": "MPL-2.0",
       "rationale": "Keep non-negative top-left origin coherence in HeadlessWidget::WidgetToScreenOffset."
+    },
+    {
+      "id": "gecko-numera-firefox-branding",
+      "path": "engines/firefox/patches/0025-gecko-numera-firefox-branding.patch",
+      "sha256": "6446226c424cba9350182949fb615e7122f1bb663fdf7529bfe170e885d55ce5",
+      "upstream_version": "161.0",
+      "license": "MPL-2.0",
+      "rationale": "Rebrand unofficial Firefox display name and window title strings to Numera Firefox / Numera while keeping MOZ_APP_NAME=firefox and MPL-2.0 notices intact (module.ver updated byte-preserving Latin-1 in workflow)."
+    },
+    {
+      "id": "gecko-proxy-filter-after-pac-failure",
+      "path": "engines/firefox/patches/0026-gecko-proxy-filter-after-pac-failure.patch",
+      "sha256": "25021bc98208efec554af9c91ec59c3f074d2723f63c1cbfa52e2030175c225b",
+      "upstream_version": "161.0",
+      "license": "MPL-2.0",
+      "rationale": "Treat failed or empty PAC resolution as NS_ERROR_NOT_AVAILABLE so configured proxy filters still run instead of silently going direct."
+    },
+    {
+      "id": "gecko-offscreen-webgl2-pref",
+      "path": "engines/firefox/patches/0027-gecko-offscreen-webgl2-pref.patch",
+      "sha256": "1a6ea8741538e981325ac1c63bdd5ba9f55f4549ec464d647e5197170ad34a39",
+      "upstream_version": "161.0",
+      "license": "MPL-2.0",
+      "rationale": "Enforce webgl.enable-webgl2 on OffscreenCanvas so WebGL2 cannot bypass the preference inside pages or workers."
+    },
+    {
+      "id": "gecko-window-position-wm-placement",
+      "path": "engines/firefox/patches/0028-gecko-window-position-wm-placement.patch",
+      "sha256": "e8df3e3a199b561e800b988834e70825ffbef47483de209126c085b5cc9c7e11",
+      "upstream_version": "161.0",
+      "license": "MPL-2.0",
+      "rationale": "Avoid leaking persisted XUL top-level window coordinates across Linux sessions by deferring initial placement to the window manager."
     }
   ]
 }

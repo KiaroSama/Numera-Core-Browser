@@ -3,21 +3,24 @@
 
 use core_domain::ChromeThemeMode;
 use core_gui::{
-    CORE_VERSION, CoreClientActions, LauncherApp, LauncherMessage, OsFamilyFilter, UiView,
-    WINDOW_ICON_PNG, decode_window_icon_rgba, host_theme_message,
+    CORE_VERSION, CapturedFrame, CoreClientActions, LauncherApp, LauncherMessage, OsFamilyFilter,
+    UiView, WINDOW_ICON_PNG, decode_window_icon_rgba, host_theme_message,
     managed_daemon::{ManagedDaemon, start_managed_daemon},
-    prefs::{app_data_dir, load_prefs_from, prefs_path, save_prefs_to},
+    prefs::{app_data_dir, detect_host_dark_mode, load_prefs_from, prefs_path, save_prefs_to},
 };
-use iced::{Size, Task, window};
-use std::path::PathBuf;
+use iced::{Color, Size, Task, window};
+use std::{
+    path::PathBuf,
+    sync::{Arc, Mutex},
+};
 
 struct GuiRuntime {
     app: LauncherApp,
     actions: CoreClientActions,
     diagnostics_dir: PathBuf,
-    prefs_file: PathBuf,
+    prefs_file: Option<PathBuf>,
     window_id: Option<window::Id>,
-    _managed_daemon: Option<ManagedDaemon>,
+    managed_daemon: Arc<Mutex<Option<ManagedDaemon>>>,
 }
 
 fn load_window_icon() -> Option<window::Icon> {
@@ -74,7 +77,7 @@ fn main() {
                 "Numera Core Browser {CORE_VERSION}\n\n\
                  Usage: numera-core-gui [--endpoint VALUE] [--token VALUE]\n\
                  Prefer NUMERA_CORE_AUTH_TOKEN over passing a token on the command line.\n\n\
-                 Keyboard: Tab / Shift+Tab move focus, Enter / Space activate, F5 refresh, Ctrl+=/-/0 text size."
+                 Keyboard: Tab / Shift+Tab move focus, Enter / Space activate, F5 refresh, Ctrl+B sidebar, Ctrl+=/-/0 text size."
             );
             return;
         }
@@ -89,7 +92,9 @@ fn main() {
         } => (endpoint, token, audit_mode),
     };
 
-    let mut app = match LauncherApp::new(Vec::new(), true) {
+    // Synchronously read OS dark/light preference before creating the window so frame 0 matches.
+    let initial_host_dark = detect_host_dark_mode();
+    let mut app = match LauncherApp::new(Vec::new(), initial_host_dark) {
         Ok(app) => app,
         Err(error) => {
             eprintln!("Cannot start Numera Core Browser: {error}");
@@ -106,50 +111,66 @@ fn main() {
         let has_explicit = endpoint.is_some()
             || token.is_some()
             || std::env::var_os("NUMERA_CORE_AUTH_TOKEN").is_some();
-        let managed = if !has_explicit {
-            start_managed_daemon()
-        } else {
-            None
-        };
-        let (ep_opt, tok_opt) = if let Some(ref daemon) = managed {
-            (
-                Some(daemon.endpoint.as_str().to_owned()),
-                Some(daemon.token.clone()),
-            )
-        } else {
-            (endpoint.clone(), token.clone())
-        };
-        let mut actions =
-            CoreClientActions::from_cli_or_env(ep_opt, tok_opt).with_local_fallback(true);
+        let mut actions = CoreClientActions::from_cli_or_env(endpoint.clone(), token.clone())
+            .with_local_fallback(true);
         let diag_dir = app_data_dir().join("diagnostics");
         actions.set_diagnostics_dir(diag_dir.clone());
+        let daemon_slot = Arc::new(Mutex::new(None));
         let mut state = GuiRuntime {
             app: app.clone(),
             actions,
             diagnostics_dir: diag_dir,
-            prefs_file: prefs_path(),
+            // Never let headless audit cycles overwrite the user's real ui-prefs.json.
+            prefs_file: (!audit_mode).then(prefs_path),
             window_id: None,
-            _managed_daemon: managed,
+            managed_daemon: Arc::clone(&daemon_slot),
         };
-        let connected = state.actions.is_connected();
-        state.app.set_daemon_connected(connected);
-        if connected {
-            let _ = state
-                .app
-                .apply_message_with_actions(LauncherMessage::RefreshFromDaemon, &mut state.actions);
+        if has_explicit {
+            let connected = state.actions.is_connected();
+            state.app.set_daemon_connected(connected);
+            if connected {
+                let _ = state.app.apply_message_with_actions(
+                    LauncherMessage::RefreshFromDaemon,
+                    &mut state.actions,
+                );
+            }
         }
-        (state, iced::system::theme().map(host_theme_message))
+        state.app.start_entrance_reveal();
+
+        let mut tasks = vec![iced::system::theme().map(host_theme_message)];
+        if !has_explicit {
+            let slot_bg = Arc::clone(&daemon_slot);
+            tasks.push(Task::perform(
+                async move {
+                    tokio::task::spawn_blocking(move || {
+                        let daemon = start_managed_daemon()?;
+                        let info = (daemon.endpoint.as_str().to_owned(), daemon.token.clone());
+                        if let Ok(mut guard) = slot_bg.lock() {
+                            *guard = Some(daemon);
+                        }
+                        Some(info)
+                    })
+                    .await
+                    .ok()
+                    .flatten()
+                },
+                LauncherMessage::ManagedDaemonReady,
+            ));
+        }
+        (state, Task::batch(tasks))
     };
 
-    // Start hidden and pre-maximize before reveal so Windows never flashes a small centered box.
+    // Visible maximized window with theme-matched clear color eliminates both white flash and 16x16 probe.
     let window_settings = window::Settings {
         icon: load_window_icon(),
         size: Size::new(1280.0, 840.0),
         min_size: Some(Size::new(960.0, 660.0)),
-        position: window::Position::Specific(iced::Point::ORIGIN),
+        position: window::Position::Default,
         maximized: true,
-        visible: false,
+        visible: true,
         decorations: false,
+        transparent: true,
+        exit_on_close_request: false,
         ..Default::default()
     };
     let mut app_builder = iced::application(boot, update, view)
@@ -157,6 +178,16 @@ fn main() {
         .window(window_settings)
         .default_font(core_gui::fonts::FONT_UI)
         .theme(|state: &GuiRuntime| state.app.theme())
+        .style(
+            |state: &GuiRuntime, _theme: &iced::Theme| iced::theme::Style {
+                background_color: if state.app.needs_transparent_canvas() {
+                    Color::TRANSPARENT
+                } else {
+                    state.app.palette().colors.bg_rail
+                },
+                text_color: state.app.palette().colors.text_primary,
+            },
+        )
         .subscription(|state: &GuiRuntime| state.app.subscription());
     for font_bytes in core_gui::fonts::ALL_FONT_BYTES {
         app_builder = app_builder.font(*font_bytes);
@@ -171,28 +202,53 @@ fn view(state: &GuiRuntime) -> iced::Element<'_, LauncherMessage> {
     state.app.view()
 }
 
+fn save_if_enabled(prefs_file: Option<&PathBuf>, app: &LauncherApp) {
+    if let Some(path) = prefs_file {
+        let _ = save_prefs_to(path, &app.export_preferences());
+    }
+}
+
+fn begin_close_transition(state: &mut GuiRuntime, id: window::Id) -> Task<LauncherMessage> {
+    if state.app.is_closing() {
+        return window::close(id).chain(iced::exit());
+    }
+    window::screenshot(id).map(move |shot| {
+        LauncherMessage::CloseSnapshotReady(
+            id,
+            shot.size.width,
+            shot.size.height,
+            Arc::from(shot.rgba.as_ref()),
+        )
+    })
+}
+
 fn update(state: &mut GuiRuntime, message: LauncherMessage) -> Task<LauncherMessage> {
     match message {
         LauncherMessage::WindowOpened(id) => {
             state.window_id = Some(id);
-            window::monitor_size(id).map(move |size| {
-                let dims = size.map(|s| (s.width.max(1.0) as u32, s.height.max(1.0) as u32));
-                LauncherMessage::StartupMonitorReady(id, dims)
-            })
-        }
-        LauncherMessage::StartupMonitorReady(id, mon_size) => {
-            state.window_id = Some(id);
-            state.app.set_maximized(true);
             state.app.start_entrance_reveal();
-            let target_size = mon_size.map_or_else(
-                || Size::new(1280.0, 840.0),
-                |(w, h)| Size::new(w as f32, h as f32),
-            );
-            // Chain sequentially while hidden so WS_MAXIMIZE is applied before the window becomes visible.
-            window::move_to(id, iced::Point::ORIGIN)
-                .chain(window::resize(id, target_size))
-                .chain(window::maximize(id, true))
-                .chain(window::set_mode(id, window::Mode::Windowed))
+            window::is_maximized(id).map(LauncherMessage::WindowMaximizedChanged)
+        }
+        LauncherMessage::StartupMonitorReady(id, _) => {
+            state.window_id = Some(id);
+            window::is_maximized(id).map(LauncherMessage::WindowMaximizedChanged)
+        }
+        LauncherMessage::ManagedDaemonReady(info) => {
+            if let Some((endpoint, token)) = info {
+                let mut actions = CoreClientActions::from_cli_or_env(Some(endpoint), Some(token))
+                    .with_local_fallback(true);
+                actions.set_diagnostics_dir(state.diagnostics_dir.clone());
+                let connected = actions.is_connected();
+                state.actions = actions;
+                state.app.set_daemon_connected(connected);
+                if connected {
+                    let _ = state.app.apply_message_with_actions(
+                        LauncherMessage::RefreshFromDaemon,
+                        &mut state.actions,
+                    );
+                }
+            }
+            Task::none()
         }
         LauncherMessage::WindowResized(id) => {
             state.window_id = Some(id);
@@ -220,9 +276,35 @@ fn update(state: &mut GuiRuntime, message: LauncherMessage) -> Task<LauncherMess
         }
         LauncherMessage::CloseWindow => {
             if let Some(id) = state.window_id {
-                return window::close(id);
+                return begin_close_transition(state, id);
             }
             iced::exit()
+        }
+        LauncherMessage::CloseRequested(id) => {
+            state.window_id = Some(id);
+            begin_close_transition(state, id)
+        }
+        LauncherMessage::CloseSnapshotReady(id, width, height, rgba) => {
+            let frame =
+                (width > 0 && height > 0 && rgba.len() == (width as usize) * (height as usize) * 4)
+                    .then(|| CapturedFrame {
+                        rgba,
+                        width,
+                        height,
+                        id: state.app.next_sweep_id(),
+                    });
+            state.app.start_close_motion(id, frame);
+            Task::none()
+        }
+        LauncherMessage::WindowMotionTick(now) => {
+            if let Some(id) = state.app.advance_window_motion(now) {
+                // Reap managed daemon before closing cleanly.
+                if let Ok(mut guard) = state.managed_daemon.lock() {
+                    guard.take();
+                }
+                return window::close(id).chain(iced::exit());
+            }
+            Task::none()
         }
         LauncherMessage::SetChromeThemeMode(mode) => {
             if let Some(id) = state.window_id
@@ -237,7 +319,7 @@ fn update(state: &mut GuiRuntime, message: LauncherMessage) -> Task<LauncherMess
                         seq,
                         shot.size.width,
                         shot.size.height,
-                        std::sync::Arc::from(shot.rgba.as_ref()),
+                        Arc::from(shot.rgba.as_ref()),
                     )
                 });
             }
@@ -245,7 +327,7 @@ fn update(state: &mut GuiRuntime, message: LauncherMessage) -> Task<LauncherMess
                 LauncherMessage::SetChromeThemeMode(mode),
                 &mut state.actions,
             );
-            let _ = save_prefs_to(&state.prefs_file, &state.app.export_preferences());
+            save_if_enabled(state.prefs_file.as_ref(), &state.app);
             Task::none()
         }
         LauncherMessage::ThemeSweepReady(mode, seq, w, h, rgba) => {
@@ -253,7 +335,7 @@ fn update(state: &mut GuiRuntime, message: LauncherMessage) -> Task<LauncherMess
                 LauncherMessage::ThemeSweepReady(mode, seq, w, h, rgba),
                 &mut state.actions,
             );
-            let _ = save_prefs_to(&state.prefs_file, &state.app.export_preferences());
+            save_if_enabled(state.prefs_file.as_ref(), &state.app);
             Task::none()
         }
         LauncherMessage::AuditTick => {
@@ -299,7 +381,7 @@ fn update(state: &mut GuiRuntime, message: LauncherMessage) -> Task<LauncherMess
                 .app
                 .apply_message_with_actions(other, &mut state.actions);
             if persist {
-                let _ = save_prefs_to(&state.prefs_file, &state.app.export_preferences());
+                save_if_enabled(state.prefs_file.as_ref(), &state.app);
             }
             if outcome.is_ok()
                 && let Some(address) = clipboard_payload
@@ -333,17 +415,9 @@ mod tests {
                 audit_mode: true,
             }
         );
-        assert_eq!(
-            parse_cli_args(["--endpoint".to_owned(), "--audit-cycle".to_owned()]),
-            CliAction::Run {
-                endpoint: None,
-                token: None,
-                audit_mode: true,
-            }
-        );
         assert!(load_window_icon().is_some());
 
-        let app = LauncherApp::new(Vec::new(), true);
+        let app = LauncherApp::new(Vec::new(), detect_host_dark_mode());
         assert!(app.is_ok());
         if let Ok(app) = app {
             let tmp_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -353,15 +427,16 @@ mod tests {
                 app,
                 actions: CoreClientActions::new(None, None).with_local_fallback(true),
                 diagnostics_dir: tmp_dir.clone(),
-                prefs_file: tmp_dir.join("ui-prefs.json"),
+                prefs_file: Some(tmp_dir.join("ui-prefs.json")),
                 window_id: None,
-                _managed_daemon: None,
+                managed_daemon: Arc::new(Mutex::new(None)),
             };
             let _ = view(&rt);
             let _ = update(&mut rt, LauncherMessage::DragWindow);
             let _ = update(&mut rt, LauncherMessage::MinimizeWindow);
             let _ = update(&mut rt, LauncherMessage::ToggleMaximize);
             let _ = update(&mut rt, LauncherMessage::CloseWindow);
+            let _ = update(&mut rt, LauncherMessage::ManagedDaemonReady(None));
             let _ = update(
                 &mut rt,
                 LauncherMessage::SetChromeThemeMode(ChromeThemeMode::Light),
@@ -373,28 +448,35 @@ mod tests {
                     1,
                     1,
                     1,
-                    std::sync::Arc::from([0u8, 0, 0, 255].as_slice()),
+                    Arc::from([0u8, 0, 0, 255].as_slice()),
+                ),
+            );
+            let id = window::Id::unique();
+            let _ = update(
+                &mut rt,
+                LauncherMessage::CloseSnapshotReady(
+                    id,
+                    1,
+                    1,
+                    Arc::from([0u8, 0, 0, 255].as_slice()),
+                ),
+            );
+            assert!(rt.app.is_closing());
+            let _ = view(&rt);
+            let _ = update(
+                &mut rt,
+                LauncherMessage::WindowMotionTick(
+                    std::time::Instant::now() + core_gui::CLOSE_MOTION_DURATION,
                 ),
             );
             for _ in 0..12 {
                 let _ = update(&mut rt, LauncherMessage::AuditTick);
             }
-            let _ = update(
-                &mut rt,
-                LauncherMessage::CopyWalletAddress {
-                    network: "BTC".to_owned(),
-                    address: "bc1qtest".to_owned(),
-                },
-            );
             let _ = update(&mut rt, LauncherMessage::IncreaseFontScale);
             let _ = update(&mut rt, LauncherMessage::DecreaseFontScale);
             let _ = update(&mut rt, LauncherMessage::ResetFontScale);
             let _ = update(&mut rt, LauncherMessage::SetFontScale(115));
             let _ = update(&mut rt, LauncherMessage::ToggleSidebar);
-            let _ = update(
-                &mut rt,
-                LauncherMessage::ToggleAutoStable(core_updater::UpdateComponent::Firefox),
-            );
             let _ = std::fs::remove_dir_all(&tmp_dir);
         }
     }

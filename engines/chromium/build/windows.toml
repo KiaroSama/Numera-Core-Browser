@@ -5,7 +5,7 @@ min_ram_gib = 15
 checkpoint_stages = 8
 
 [branding]
-product_name = "Numera Chromium Core"
+product_name = "Numera Chrome"
 claims_identity_features = false
 
 # Build native Chromium chrome and keep upstream sandbox defaults.

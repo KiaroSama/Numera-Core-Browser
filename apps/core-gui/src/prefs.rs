@@ -51,6 +51,38 @@ impl UiPreferences {
     }
 }
 
+/// Synchronously detect whether the host OS prefers a dark application theme.
+/// Reads `HKCU\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize\AppsUseLightTheme`
+/// on Windows so frame 0 matches the system theme without waiting for an async callback.
+#[must_use]
+pub fn detect_host_dark_mode() -> bool {
+    #[cfg(windows)]
+    {
+        use winreg::{RegKey, enums::HKEY_CURRENT_USER};
+        let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+        if let Ok(key) =
+            hkcu.open_subkey(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize")
+            && let Ok(apps_use_light) = key.get_value::<u32, _>("AppsUseLightTheme")
+        {
+            return apps_use_light == 0;
+        }
+        true
+    }
+    #[cfg(not(windows))]
+    {
+        if let Ok(gtk_theme) = std::env::var("GTK_THEME") {
+            let lower = gtk_theme.to_ascii_lowercase();
+            if lower.contains("light") {
+                return false;
+            }
+            if lower.contains("dark") {
+                return true;
+            }
+        }
+        true
+    }
+}
+
 /// Resolve the per-user app data directory for Numera Core Browser.
 pub fn app_data_dir() -> PathBuf {
     fn absolute_env(name: &str) -> Option<PathBuf> {
@@ -155,6 +187,7 @@ mod tests {
         assert_eq!(load_prefs_from(&path), UiPreferences::default());
         assert!(app_data_dir().is_absolute());
         assert!(prefs_path().ends_with("ui-prefs.json"));
+        let _ = detect_host_dark_mode();
         let _ = fs::remove_dir_all(&dir);
         Ok(())
     }

@@ -197,6 +197,94 @@ pub fn apply_patch_series(
     Ok(series.entries.len())
 }
 
+/// Overlay approved Numera Chrome PNG/ICO/SVG branding assets onto an extracted Chromium tree.
+pub fn stage_chromium_branding_icons(repo_root: &Path, source_dir: &Path) -> Result<usize, String> {
+    let branding_dir = repo_root.join("engines/chromium/branding");
+    let mappings: &[(&str, &str)] = &[
+        ("chromium.ico", "chrome/app/theme/chromium/win/chromium.ico"),
+        ("Logo.png", "chrome/app/theme/chromium/win/tiles/Logo.png"),
+        (
+            "SmallLogo.png",
+            "chrome/app/theme/chromium/win/tiles/SmallLogo.png",
+        ),
+        (
+            "product_logo.svg",
+            "chrome/app/theme/chromium/product_logo.svg",
+        ),
+        (
+            "product_logo_16.png",
+            "chrome/app/theme/chromium/product_logo_16.png",
+        ),
+        (
+            "product_logo_16.png",
+            "chrome/app/theme/default_100_percent/chromium/product_logo_16.png",
+        ),
+        (
+            "product_logo_32.png",
+            "chrome/app/theme/default_100_percent/chromium/product_logo_32.png",
+        ),
+        (
+            "product_logo_24.png",
+            "chrome/app/theme/chromium/product_logo_24.png",
+        ),
+        (
+            "product_logo_24.png",
+            "chrome/app/theme/chromium/linux/product_logo_24.png",
+        ),
+        (
+            "product_logo_48.png",
+            "chrome/app/theme/chromium/product_logo_48.png",
+        ),
+        (
+            "product_logo_48.png",
+            "chrome/app/theme/chromium/linux/product_logo_48.png",
+        ),
+        (
+            "product_logo_64.png",
+            "chrome/app/theme/chromium/product_logo_64.png",
+        ),
+        (
+            "product_logo_64.png",
+            "chrome/app/theme/chromium/linux/product_logo_64.png",
+        ),
+        (
+            "product_logo_128.png",
+            "chrome/app/theme/chromium/product_logo_128.png",
+        ),
+        (
+            "product_logo_128.png",
+            "chrome/app/theme/chromium/linux/product_logo_128.png",
+        ),
+        (
+            "product_logo_256.png",
+            "chrome/app/theme/chromium/product_logo_256.png",
+        ),
+        (
+            "product_logo_256.png",
+            "chrome/app/theme/chromium/linux/product_logo_256.png",
+        ),
+    ];
+    let mut copied = 0usize;
+    for (src_name, dest_rel) in mappings {
+        let src = branding_dir.join(src_name);
+        if !src.is_file() {
+            return Err(format!(
+                "Missing Numera Chrome branding asset: {}",
+                src.display()
+            ));
+        }
+        let dest = source_dir.join(dest_rel);
+        if let Some(parent) = dest.parent()
+            && parent.is_dir()
+        {
+            fs::copy(&src, &dest)
+                .map_err(|error| format!("Cannot copy branding icon {dest_rel}: {error}"))?;
+            copied += 1;
+        }
+    }
+    Ok(copied)
+}
+
 pub fn verify_tarball_digests(
     path: &Path,
     expected_sha256: &str,

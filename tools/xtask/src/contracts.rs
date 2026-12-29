@@ -291,17 +291,25 @@ fn verify_license_inventory(repo_root: &Path) -> Result<usize, String> {
                 ));
             }
             if entry.kind == "asset" {
-                let logo_path = repo_root.join("assets").join("branding").join("logo.svg");
-                if logo_path.is_file() {
-                    let actual =
-                        hex::encode(Sha256::digest(fs::read(&logo_path).map_err(|e| {
-                            format!("failed to read {}: {e}", logo_path.display())
-                        })?));
-                    if actual != digest {
-                        return Err(format!(
-                            "license inventory {} sha256 mismatch for assets/branding/logo.svg: expected {digest}, actual {actual}",
-                            entry.id
-                        ));
+                let asset_rel = match entry.id.as_str() {
+                    "numera-brand-logo" => Some("assets/branding/logo.svg"),
+                    "numera-chrome-emblem" => Some("assets/branding/numera-chrome.svg"),
+                    "numera-firefox-emblem" => Some("assets/branding/numera-firefox.svg"),
+                    _ => None,
+                };
+                if let Some(rel_path) = asset_rel {
+                    let asset_path = repo_root.join(rel_path);
+                    if asset_path.is_file() {
+                        let actual =
+                            hex::encode(Sha256::digest(fs::read(&asset_path).map_err(|e| {
+                                format!("failed to read {}: {e}", asset_path.display())
+                            })?));
+                        if actual != digest {
+                            return Err(format!(
+                                "license inventory {} sha256 mismatch for {rel_path}: expected {digest}, actual {actual}",
+                                entry.id
+                            ));
+                        }
                     }
                 }
             }

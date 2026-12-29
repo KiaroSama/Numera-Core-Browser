@@ -1,0 +1,22 @@
+--- a/xpfe/appshell/AppWindow.cpp
++++ b/xpfe/appshell/AppWindow.cpp
+@@ -2410,8 +2410,16 @@
+   // on the resolution of the screen we're on. But positioning needs to
+   // know the size so that it can constrain to screen bounds.... as an
+   // initial guess here, we'll use the specified size (if any).
+-  bool positionSet =
+-      !mIgnoreXULPosition && LoadPositionFromXUL(specWidth, specHeight);
++  bool positionSet = !mIgnoreXULPosition;
++
++#if defined(XP_UNIX) && !defined(XP_MACOSX)
++  if (!parentWindow) {
++    positionSet = false;
++  }
++#endif
++
++  if (positionSet) {
++    positionSet = LoadPositionFromXUL(specWidth, specHeight);
++  }
+ 
+   if (gotSize) {
+     SetSpecifiedSize(CSSIntSize(specWidth, specHeight));

@@ -110,7 +110,7 @@ pub fn styled_button<'a>(
         text(label.into())
             .font(FONT_UI_MEDIUM)
             .size(sc(13.0, scale))
-            .line_height(1.0)
+            .line_height(1.15)
             .wrapping(iced::widget::text::Wrapping::None)
             .align_y(iced::alignment::Vertical::Center),
     )
@@ -119,7 +119,7 @@ pub fn styled_button<'a>(
     .align_y(Alignment::Center);
     button(centered)
         .on_press(message)
-        .padding([0, 14])
+        .padding([0, 16])
         .height(sc(36.0, scale))
         .style(button_style(palette, variant, focused))
         .into()
@@ -351,10 +351,42 @@ pub fn badge_pill<'a>(
         text(label.into())
             .font(FONT_UI_MEDIUM)
             .size(sc(11.5, scale))
-            .line_height(1.0)
+            .line_height(1.15)
+            .wrapping(iced::widget::text::Wrapping::None)
             .align_y(iced::alignment::Vertical::Center),
     )
-    .padding([5, 10])
+    .height(sc(24.0, scale))
+    .padding([0, 10])
+    .align_y(Alignment::Center)
+    .style(move |_| style)
+    .into()
+}
+
+pub fn icon_badge_pill<'a>(
+    palette: &InkVioletPalette,
+    icon_svg: &'static [u8],
+    icon_color: Color,
+    label: impl Into<String>,
+    tone: BadgeTone,
+    scale: f32,
+) -> Element<'a, LauncherMessage> {
+    let style = badge_style(palette, tone);
+    container(
+        row![
+            tinted_icon(icon_svg, sc(13.0, scale), icon_color),
+            text(label.into())
+                .font(FONT_UI_MEDIUM)
+                .size(sc(11.5, scale))
+                .line_height(1.15)
+                .wrapping(iced::widget::text::Wrapping::None)
+                .align_y(iced::alignment::Vertical::Center),
+        ]
+        .spacing(6)
+        .height(Length::Fill)
+        .align_y(Alignment::Center),
+    )
+    .height(sc(24.0, scale))
+    .padding([0, 10])
     .align_y(Alignment::Center)
     .style(move |_| style)
     .into()
@@ -371,11 +403,13 @@ pub fn mono_badge<'a>(
         text(label.into())
             .font(FONT_MONO_MEDIUM)
             .size(sc(11.0, scale))
-            .line_height(1.0)
+            .line_height(1.15)
+            .wrapping(iced::widget::text::Wrapping::None)
             .color(palette.colors.text_primary)
             .align_y(iced::alignment::Vertical::Center),
     )
-    .padding([5, 10])
+    .height(sc(24.0, scale))
+    .padding([0, 10])
     .align_y(Alignment::Center)
     .style(move |_| style)
     .into()
@@ -487,5 +521,15 @@ mod tests {
             1.0,
         );
         let _ = link_button(&palette, "Docs", "https://github.com/KiaroSama", 1.0);
+        let _ = badge_pill(&palette, "Ready", BadgeTone::Ok, 1.0);
+        let _ = mono_badge(&palette, "v0.8.1", BadgeTone::Accent, 1.0);
+        let _ = icon_badge_pill(
+            &palette,
+            crate::icons::SHIELD_ICON_SVG,
+            palette.colors.state_ok,
+            "TUF v1.0.37",
+            BadgeTone::Ok,
+            1.0,
+        );
     }
 }

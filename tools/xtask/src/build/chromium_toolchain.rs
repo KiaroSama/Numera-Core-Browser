@@ -260,30 +260,73 @@ pub fn pinned_artifacts(target: BuildTarget) -> &'static [PinnedChromiumArtifact
     }
 }
 
+fn validate_tool_override(
+    env_name: &str,
+    allowed_names: &[&str],
+    default: &str,
+) -> Result<OsString, String> {
+    let Some(raw) = std::env::var_os(env_name).filter(|v| !v.is_empty()) else {
+        return Ok(OsString::from(default));
+    };
+    let path = Path::new(&raw);
+    if !path.is_absolute()
+        || path
+            .components()
+            .any(|c| matches!(c, std::path::Component::ParentDir))
+    {
+        return Err(format!("{env_name} must be an absolute path without '..'."));
+    }
+    let name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .map(str::to_ascii_lowercase)
+        .ok_or_else(|| format!("{env_name} must name an allowlisted executable."))?;
+    if !allowed_names.contains(&name.as_str()) {
+        return Err(format!("{env_name} filename '{name}' is not allowlisted."));
+    }
+    let meta =
+        fs::symlink_metadata(path).map_err(|err| format!("Cannot inspect {env_name}: {err}"))?;
+    if !meta.is_file() || meta.file_type().is_symlink() {
+        return Err(format!(
+            "{env_name} must point to a regular non-symlink file."
+        ));
+    }
+    let canonical = path
+        .canonicalize()
+        .map_err(|err| format!("Cannot canonicalize {env_name}: {err}"))?;
+    Ok(canonical.into_os_string())
+}
+
 /// Resolve the `gn` executable path from `NUMERA_CHROMIUM_GN` or platform default.
-pub fn resolve_gn_program() -> OsString {
-    std::env::var_os("NUMERA_CHROMIUM_GN").unwrap_or_else(|| OsString::from("gn"))
+pub fn resolve_gn_program() -> Result<OsString, String> {
+    validate_tool_override("NUMERA_CHROMIUM_GN", &["gn", "gn.exe"], "gn")
 }
 
 /// Resolve the `ninja` executable path from `NUMERA_CHROMIUM_NINJA` or platform default.
-pub fn resolve_ninja_program(target: BuildTarget) -> OsString {
-    std::env::var_os("NUMERA_CHROMIUM_NINJA").unwrap_or_else(|| match target {
-        BuildTarget::LinuxX8664 => OsString::from("/usr/bin/ninja"),
-        BuildTarget::WindowsX8664 => OsString::from("ninja"),
-    })
+pub fn resolve_ninja_program(target: BuildTarget) -> Result<OsString, String> {
+    let default = match target {
+        BuildTarget::LinuxX8664 => "/usr/bin/ninja",
+        BuildTarget::WindowsX8664 => "ninja",
+    };
+    validate_tool_override("NUMERA_CHROMIUM_NINJA", &["ninja", "ninja.exe"], default)
 }
 
 /// Resolve the host Python 3 executable from `NUMERA_CHROMIUM_PYTHON` or platform default.
-pub fn resolve_python_program(target: BuildTarget) -> OsString {
-    std::env::var_os("NUMERA_CHROMIUM_PYTHON").unwrap_or_else(|| match target {
-        BuildTarget::LinuxX8664 => OsString::from("/usr/bin/python3"),
-        BuildTarget::WindowsX8664 => OsString::from("python"),
-    })
+pub fn resolve_python_program(target: BuildTarget) -> Result<OsString, String> {
+    let default = match target {
+        BuildTarget::LinuxX8664 => "/usr/bin/python3",
+        BuildTarget::WindowsX8664 => "python",
+    };
+    validate_tool_override(
+        "NUMERA_CHROMIUM_PYTHON",
+        &["python", "python3", "python.exe", "python3.exe"],
+        default,
+    )
 }
 
 /// Provision Chromium compiler, Rust toolchain, pinned GCS/CIPD dependencies, and Dawn Go.
 pub fn provision_chromium_toolchain(target: BuildTarget, extract_dir: &Path) -> Result<(), String> {
-    let python = resolve_python_program(target);
+    let python = resolve_python_program(target)?;
     let scripts: &[(&str, &[&str])] = match target {
         BuildTarget::LinuxX8664 => &[
             ("tools/clang/scripts/update.py", &[]),

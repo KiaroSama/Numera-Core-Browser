@@ -215,6 +215,8 @@ fn run_engine_build(
         }
         let _inventory = acquire_sources(pin, &staged_archive, &extract_dir)?;
         build::source::apply_patch_series(repo_root, &extract_dir, &manifests.patch_series)?;
+        let staged_icons = build::source::stage_chromium_branding_icons(repo_root, &extract_dir)?;
+        eprintln!("Staged {staged_icons} Numera Chrome branding icon(s).");
         digests.sha256
     };
 
@@ -300,11 +302,11 @@ fn run_engine_build(
                 )
                 .map_err(|err| format!("failed to write args.gn: {err}"))?;
 
-                let gn = build::chromium_toolchain::resolve_gn_program();
+                let gn = build::chromium_toolchain::resolve_gn_program()?;
                 eprintln!("Generating Chromium build files with GN");
                 let mut gn_cmd = Command::new(gn);
                 gn_cmd.arg("gen");
-                let python_exec = build::chromium_toolchain::resolve_python_program(target);
+                let python_exec = build::chromium_toolchain::resolve_python_program(target)?;
                 if linux || Path::new(&python_exec).is_absolute() {
                     let mut flag = std::ffi::OsString::from("--script-executable=");
                     flag.push(&python_exec);
@@ -335,7 +337,7 @@ fn run_engine_build(
             };
             let ninja_jobs = build::stage_runtime::resolve_ninja_jobs(target);
             eprintln!("Compiling Chromium target {ninja_target} with Ninja (-j {ninja_jobs})");
-            let ninja_prog = build::chromium_toolchain::resolve_ninja_program(target);
+            let ninja_prog = build::chromium_toolchain::resolve_ninja_program(target)?;
             let mut ninja = Command::new(ninja_prog);
             ninja.args(["-j", &ninja_jobs.to_string()]);
             let ninja_status = ninja

@@ -1,0 +1,27 @@
+--- a/components/crash/core/app/crash_reporter_client.cc
++++ b/components/crash/core/app/crash_reporter_client.cc
+@@ -141,11 +141,7 @@
+ #endif
+ 
+ std::string CrashReporterClient::GetUploadUrl() {
+-#if BUILDFLAG(GOOGLE_CHROME_BRANDING) && defined(OFFICIAL_BUILD)
+-  return kDefaultUploadURL;
+-#else
+   return std::string();
+-#endif
+ }
+ 
+ bool CrashReporterClient::ShouldRateLimitUploads() {
+--- a/components/crash/core/app/crashpad.cc
++++ b/components/crash/core/app/crashpad.cc
+@@ -73,6 +73,10 @@
+                             const std::vector<std::string>& initial_arguments,
+                             bool embedded_handler,
+                             const std::vector<base::FilePath>& attachments) {
++#if !BUILDFLAG(IS_LINUX)
++  return false;
++#endif
++
+   static bool initialized = false;
+   DCHECK(!initialized);
+   initialized = true;

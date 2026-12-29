@@ -22,7 +22,7 @@ struct Uniforms {
     progress: f32,
     seconds: f32,
     cut: f32,
-    _pad: f32,
+    mode: f32,
 };
 
 @group(0) @binding(0) var<uniform> u: Uniforms;
@@ -47,6 +47,17 @@ fn silver(t: f32) -> vec3<f32> {
 @fragment
 fn fs_main(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
     let uv = vec2<f32>(frag.x / max(u.resolution.x, 1.0), frag.y / max(u.resolution.y, 1.0));
+    if (u.mode > 0.5) {
+        // Close fade mode: progress = alpha, seconds = scale, cut = y_offset.
+        let centered = (uv - vec2<f32>(0.5, 0.5)) / max(u.seconds, 0.5) + vec2<f32>(0.5, 0.5);
+        let sample_uv = vec2<f32>(centered.x, centered.y - u.cut);
+        if (sample_uv.x < 0.0 || sample_uv.x > 1.0 || sample_uv.y < 0.0 || sample_uv.y > 1.0) {
+            return vec4<f32>(0.0, 0.0, 0.0, 0.0);
+        }
+        let px = textureSample(old_tex, old_samp, sample_uv);
+        let out_a = clamp(px.a * u.progress, 0.0, 1.0);
+        return vec4<f32>(px.rgb * out_a, out_a);
+    }
     let old_sample = textureSample(old_tex, old_samp, uv);
 
     // Match exact CSS clip cut direction:
@@ -98,6 +109,22 @@ pub struct GlimmSweepProgram {
     pub progress: f32,
     pub seconds: f32,
     pub cut: f32,
+    pub close_fade: bool,
+}
+
+impl GlimmSweepProgram {
+    /// Reuse the compiled Glimm GPU pipeline for the smooth close fade-out pass.
+    #[must_use]
+    pub fn close_fade(frame: CapturedFrame, alpha: f32, scale: f32, y_offset: f32) -> Self {
+        Self {
+            frame,
+            from_dark: true,
+            progress: alpha,
+            seconds: scale,
+            cut: y_offset,
+            close_fade: true,
+        }
+    }
 }
 
 impl<Message> Program<Message> for GlimmSweepProgram {
@@ -114,6 +141,7 @@ impl<Message> Program<Message> for GlimmSweepProgram {
             progress: self.progress,
             seconds: self.seconds,
             cut: self.cut,
+            close_fade: self.close_fade,
         }
     }
 }
@@ -128,6 +156,7 @@ pub struct GlimmSweepPrimitive {
     progress: f32,
     seconds: f32,
     cut: f32,
+    close_fade: bool,
 }
 
 pub struct GlimmSweepPipeline {
@@ -259,6 +288,7 @@ pub(crate) fn pack_sweep_uniforms(
     progress: f32,
     seconds: f32,
     cut: f32,
+    close_fade: bool,
 ) -> [u8; 32] {
     let data: [f32; 8] = [
         width,
@@ -268,7 +298,7 @@ pub(crate) fn pack_sweep_uniforms(
         progress,
         seconds,
         cut,
-        0.0,
+        if close_fade { 1.0 } else { 0.0 },
     ];
     let mut bytes = [0u8; 32];
     for (i, val) in data.iter().enumerate() {
@@ -351,6 +381,7 @@ impl shader::Primitive for GlimmSweepPrimitive {
             self.progress,
             self.seconds,
             self.cut,
+            self.close_fade,
         );
         queue.write_buffer(&pipeline.uniform_buf, 0, &bytes);
     }
@@ -378,7 +409,7 @@ mod tests {
         );
         assert_eq!(frame_texture_format(false), wgpu::TextureFormat::Rgba8Unorm);
 
-        let dark_bytes = pack_sweep_uniforms(1280.0, 720.0, true, 0.5, 0.34, 0.5);
+        let dark_bytes = pack_sweep_uniforms(1280.0, 720.0, true, 0.5, 0.34, 0.5, false);
         let dir_dark =
             f32::from_ne_bytes([dark_bytes[8], dark_bytes[9], dark_bytes[10], dark_bytes[11]]);
         let bright_dark = f32::from_ne_bytes([
@@ -390,7 +421,7 @@ mod tests {
         assert_eq!(dir_dark, -1.0);
         assert_eq!(bright_dark, 0.85);
 
-        let light_bytes = pack_sweep_uniforms(1280.0, 720.0, false, 0.25, 0.17, 0.15);
+        let light_bytes = pack_sweep_uniforms(1280.0, 720.0, false, 0.25, 0.17, 0.15, false);
         let dir_light = f32::from_ne_bytes([
             light_bytes[8],
             light_bytes[9],
@@ -398,6 +429,15 @@ mod tests {
             light_bytes[11],
         ]);
         assert_eq!(dir_light, 1.0);
+
+        let fade_bytes = pack_sweep_uniforms(1280.0, 720.0, true, 0.6, 0.985, 0.01, true);
+        let mode_fade = f32::from_ne_bytes([
+            fade_bytes[28],
+            fade_bytes[29],
+            fade_bytes[30],
+            fade_bytes[31],
+        ]);
+        assert_eq!(mode_fade, 1.0);
 
         assert!(SWEEP_WGSL.contains("fn silver("));
         assert!(SWEEP_WGSL.contains("fn vs_main("));
@@ -414,6 +454,7 @@ mod tests {
             progress: 0.4,
             seconds: 0.2,
             cut: 0.36,
+            close_fade: false,
         };
         let prim = <GlimmSweepProgram as Program<()>>::draw(
             &prog,
@@ -423,5 +464,26 @@ mod tests {
         );
         assert_eq!(prim.frame_id, 7);
         assert!(prim.from_dark);
+        assert!(!prim.close_fade);
+
+        let fade_prog = GlimmSweepProgram::close_fade(
+            CapturedFrame {
+                rgba: Arc::from([0u8; 4].as_slice()),
+                width: 1,
+                height: 1,
+                id: 9,
+            },
+            0.5,
+            0.99,
+            0.01,
+        );
+        let fade_prim = <GlimmSweepProgram as Program<()>>::draw(
+            &fade_prog,
+            &(),
+            Cursor::Unavailable,
+            Rectangle::with_size(iced::Size::new(100.0, 100.0)),
+        );
+        assert_eq!(fade_prim.frame_id, 9);
+        assert!(fade_prim.close_fade);
     }
 }

@@ -187,9 +187,6 @@ impl LauncherApp {
             ));
         }
 
-        if !cache.status_message.is_empty() {
-            list = list.push(muted_text(palette, &cache.status_message, scale));
-        }
         list.into()
     }
 }

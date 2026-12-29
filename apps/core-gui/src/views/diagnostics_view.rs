@@ -55,6 +55,11 @@ impl LauncherApp {
                             BadgeTone::Neutral,
                             scale,
                         ),
+                    ],
+                ))
+                .push(hrow(
+                    8.0,
+                    vec![
                         mono_badge(palette, preset, BadgeTone::Neutral, scale),
                         mono_badge(
                             palette,

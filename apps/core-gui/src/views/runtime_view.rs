@@ -34,8 +34,8 @@ impl LauncherApp {
                 EngineFamily::Chromium,
                 UpdateComponent::Chromium,
                 ENGINE_CHROMIUM_SVG,
-                "Chromium",
-                "Launch Chromium",
+                "Numera Chrome",
+                "Launch Numera Chrome",
                 "Blink runtime with identity, font, and privacy switches.",
             ),
             self.engine_card(
@@ -44,8 +44,8 @@ impl LauncherApp {
                 EngineFamily::Firefox,
                 UpdateComponent::Firefox,
                 ENGINE_FIREFOX_SVG,
-                "Firefox",
-                "Launch Firefox",
+                "Numera Firefox",
+                "Launch Numera Firefox",
                 "Gecko runtime with StaticPrefs and telemetry disabled.",
             ),
         ]
@@ -133,7 +133,7 @@ impl LauncherApp {
             (
                 format!("{vw}x{vh}"),
                 format!("{:.2}x", preset.geometry.device_pixel_ratio),
-                preset.navigator_platform.clone(),
+                display_platform_label(sim.os_family, &preset.navigator_platform),
                 format!(
                     "{}pt / {}",
                     preset.interaction.max_touch_points,
@@ -184,7 +184,7 @@ impl LauncherApp {
                 "Applies Linux x86_64 desktop geometry and LF line-ending parity."
             }
             OsFamilyFilter::Windows => {
-                "Applies Windows Win32 desktop geometry and CRLF line-ending parity."
+                "64-bit Windows desktop geometry with CRLF parity (browsers expose navigator.platform as Win32 by web standard)."
             }
         };
 
@@ -386,5 +386,37 @@ fn short_preset_label(preset_id: &str, fallback: &str) -> String {
         "iphone-16-pro-sim" => "iPhone 16 Pro".into(),
         "iphone-15-sim" => "iPhone 15".into(),
         _ => fallback.into(),
+    }
+}
+
+/// Format the UI `Platform` cell clearly without changing JS `navigator.platform`.
+pub fn display_platform_label(os: OsFamilyFilter, js_platform: &str) -> String {
+    match os {
+        OsFamilyFilter::Windows => format!("Windows x64 (JS: {js_platform})"),
+        OsFamilyFilter::Linux => format!("Linux x64 (JS: {js_platform})"),
+        OsFamilyFilter::Macos => format!("macOS (JS: {js_platform})"),
+        OsFamilyFilter::Android => format!("Android (JS: {js_platform})"),
+        OsFamilyFilter::Ios => format!("iOS (JS: {js_platform})"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn platform_label_clarifies_windows_x64_and_js_win32() {
+        assert_eq!(
+            display_platform_label(OsFamilyFilter::Windows, "Win32"),
+            "Windows x64 (JS: Win32)"
+        );
+        assert_eq!(
+            display_platform_label(OsFamilyFilter::Linux, "Linux x86_64"),
+            "Linux x64 (JS: Linux x86_64)"
+        );
+        assert_eq!(
+            display_platform_label(OsFamilyFilter::Macos, "MacIntel"),
+            "macOS (JS: MacIntel)"
+        );
     }
 }

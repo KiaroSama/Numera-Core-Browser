@@ -28,25 +28,38 @@ pub fn button_style(
         let (bg, fg, (border_color, border_w), radius) = match variant {
             ButtonVariant::Primary => {
                 let hover_bg = if dark {
-                    c.focus_ring
+                    color_or("#7c6df0", c.primary_bg)
                 } else {
                     color_or("#4b3cc9", c.primary_bg)
                 };
-                (
-                    Some(if hovered { hover_bg } else { c.primary_bg }),
-                    c.primary_fg,
-                    focus_border(c.primary_bg),
-                    8.0,
-                )
+                let pressed_bg = if dark {
+                    color_or("#5c4bd6", c.primary_bg)
+                } else {
+                    color_or("#4031b8", c.primary_bg)
+                };
+                let fill = match status {
+                    button::Status::Pressed => pressed_bg,
+                    button::Status::Hovered => hover_bg,
+                    _ => c.primary_bg,
+                };
+                (Some(fill), c.primary_fg, focus_border(fill), 8.0)
             }
             ButtonVariant::Secondary => (
                 Some(if hovered {
-                    c.surface_raised
+                    if dark {
+                        color_or("#2c323e", c.surface_raised)
+                    } else {
+                        color_or("#e5e8f0", c.surface_raised)
+                    }
                 } else {
-                    c.surface_panel
+                    c.surface_raised
                 }),
                 c.text_primary,
-                focus_border(c.border_strong),
+                focus_border(if hovered {
+                    c.border_strong
+                } else {
+                    c.border_subtle
+                }),
                 8.0,
             ),
             ButtonVariant::Danger => (

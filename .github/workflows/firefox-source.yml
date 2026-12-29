@@ -327,6 +327,44 @@ jobs:
           [ordered]@{ version = $lock.upstream_version; count = $applied.Count; entries = $applied } |
             ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $work 'patches-applied.json') -Encoding utf8
 
+      - name: Stage Numera Firefox branding icons
+        if: inputs.mode == 'source_verify' || inputs.mode == 'full_build'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $lock = Get-Content -LiteralPath engines/firefox/lock.json -Raw | ConvertFrom-Json
+          $source = Join-Path (Join-Path $env:RUNNER_TEMP 'firefox-source') "firefox-$($lock.upstream_version)"
+          $brandSrc = (Resolve-Path -LiteralPath 'engines/firefox/branding').Path
+          $destUnofficial = Join-Path $source 'browser/branding/unofficial'
+          $destContent = Join-Path $destUnofficial 'content'
+          $rootIcons = @(
+            'firefox.ico', 'firefox64.ico', 'document.ico',
+            'default16.png', 'default22.png', 'default24.png', 'default32.png',
+            'default48.png', 'default64.png', 'default128.png', 'default256.png',
+            'VisualElements_70.png', 'VisualElements_150.png'
+          )
+          $contentIcons = @('about-logo.png', 'about-logo@2x.png', 'about-logo.svg')
+          $copied = 0
+          foreach ($f in $rootIcons) {
+            Copy-Item -LiteralPath (Join-Path $brandSrc $f) -Destination (Join-Path $destUnofficial $f) -Force
+            $copied++
+          }
+          foreach ($f in $contentIcons) {
+            Copy-Item -LiteralPath (Join-Path $brandSrc $f) -Destination (Join-Path $destContent $f) -Force
+            $copied++
+          }
+          # Preserve Latin-1 0xA9 copyright byte in browser/app/module.ver verbatim.
+          $moduleVer = Join-Path $source 'browser/app/module.ver'
+          if (Test-Path -LiteralPath $moduleVer -PathType Leaf) {
+            $latin1 = [System.Text.Encoding]::GetEncoding(28591)
+            $rawVer = $latin1.GetString([System.IO.File]::ReadAllBytes($moduleVer))
+            $updatedVer = $rawVer.Replace('WIN32_MODULE_COMPANYNAME=Mozilla Corporation', 'WIN32_MODULE_COMPANYNAME=Numera')
+            if ($updatedVer -cne $rawVer) {
+              [System.IO.File]::WriteAllBytes($moduleVer, $latin1.GetBytes($updatedVer))
+              Write-Host 'Updated WIN32_MODULE_COMPANYNAME=Numera in browser/app/module.ver (Latin-1 preserved).'
+            }
+          }
+          Write-Host "Staged $copied Numera Firefox branding icon(s) into $destUnofficial"
+
       - name: Read pinned Rust channel for full build
         id: rust
         if: inputs.mode == 'full_build'
