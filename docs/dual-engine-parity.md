@@ -1,10 +1,12 @@
-# Dual-Engine Identity and Environment Parity (Waves 1-7)
+# Dual-Engine Identity and Environment Parity (Waves 1-8)
 
-Last updated: 2026-12-28 UTC
+Last updated: 2026-12-30 UTC
 
-Numera Core Browser keeps all profile identity derivation, validation, and policy mapping in pure Rust (`core-contracts`, `core-identity`, `core-daemon`, `core-engine-host`, `engine-chromium`, `engine-firefox`) and forwards validated profile settings into thin clean-room C++ hooks in both Chromium (`158.0.8127.88` Linux / `159.0.8154.34` Windows) and Firefox (`161.0` Linux and Windows).
+Numera Core Browser keeps all profile identity derivation, validation, and policy mapping in pure Rust (`core-contracts`, `core-identity`, `core-daemon`, `core-engine-host`, `engine-chromium`, `engine-firefox`) and forwards validated profile settings into thin clean-room C++ hooks in both Numera Chrome (`158.0.8127.88` Linux / `159.0.8154.34` Windows) and Numera Firefox (`161.0` Linux and Windows).
 
-- **v0.8.0 clean-room privacy, proxy-DNS, extension-policy, and font parity (Wave 7):** Adds 5 clean-room Firefox patches (`0020`-`0024`: TRR proxy DNS prefetch guard, opt-in private-context addon permission policy, opt-in addon new-tab/options-page block policy, worker-safe `StaticPrefs::numera_identity_font_systemUi` hook, and non-negative headless window origin coherence) and 3 clean-room Chromium patches (`0020`-`0022`: disable background GCM client check-ins/MCS connections, disable WebRTC diagnostic text log uploader with `kWebRtcTextLogCollectionAllowed=false`, and disable unsolicited avatar downloads and MEI preload data dependencies). Total: **22 Chromium patches**, **24 Firefox patches**.
+- **v0.8.1 branding, startup/window placement, and privacy parity (Wave 8):** Adds 4 clean-room Firefox patches (`0025`-`0028`: `Numera Firefox` branding + Latin-1 `module.ver` `CompanyName`, proxy filter after PAC failure, `OffscreenCanvas` WebGL2 pref guard, and window placement guard) plus multi-resolution `Numera Firefox` icons, and 5 clean-room Chromium patches (`0023`-`0027`: `Numera Chrome` branding strings keeping `chrome.exe`/`chrome` and `User-Agent`/`Sec-CH-UA` intact, disable intranet redirect detector, disable FedCM by default, remove PAC size limit, and disable Crashpad upload) plus multi-resolution `Numera Chrome` icons. Total: **27 Chromium patches**, **28 Firefox patches**.
+
+- **v0.8.0 clean-room privacy, proxy-DNS, extension-policy, and font parity (Wave 7):** Adds 5 clean-room Firefox patches (`0020`-`0024`: TRR proxy DNS prefetch guard, opt-in private-context addon permission policy, opt-in addon new-tab/options-page block policy, worker-safe `StaticPrefs::numera_identity_font_systemUi` hook, and non-negative headless window origin coherence) and 3 clean-room Chromium patches (`0020`-`0022`: disable background GCM client check-ins/MCS connections, disable WebRTC diagnostic text log uploader with `kWebRtcTextLogCollectionAllowed=false`, and disable unsolicited avatar downloads and MEI preload data dependencies).
 
 - **v0.7.0 clean-room privacy, memory, and telemetry hardening (Wave 6):** Adds 5 clean-room Firefox patches (`0015`-`0019`: push-on-demand connection, idle window memory trim, extension startup GC, compile-time data-reporting disable with no third-party vendor branding, and process-title `environ` leak guard) and 2 clean-room Chromium patches (`0018`-`0019`: disable update/RLZ pings and disable autofill crowdsourcing pings).
 
@@ -13,7 +15,7 @@ Numera Core Browser keeps all profile identity derivation, validation, and polic
 - **v0.5.0 clean-room 4-browser parity & SOCKS5 UDP relay:** `crates/core-contracts/src/identity_parity.rs`, `crates/core-identity/src/resolve/`, `crates/engine-chromium/src/identity_parity.rs`, and `crates/engine-firefox/src/identity_parity.rs` add 14 validated, additive parity surfaces (`http_client_hints`, `webgl_params`, `audio_profile`, `media_codecs`, `battery`, `network_info`, `match_media`, `screen_orientation`, `webrtc_public_ip`, `client_rects_noise`, `system_ui_font`, `webauthn_uvpaa`, `bluetooth_available`, `storage_quota_mib`) with strict IP/header/delimiter validation, deterministic `client_rects_seed` derivation, process-local switch caching in Blink (`0005`), and cohesive per-OS font lists (`cohesive_os_fonts`). `crates/core-network/src/udp_relay.rs` adds RFC 1928 SOCKS5 `UDP ASSOCIATE` loopback relay with fragment rejection and fail-closed auth handling.
 - **v0.4.0 clean-room control-plane coherence:** `crates/core-identity/src/resolve/` enforces fail-closed IANA timezone validation (`validate_timezone`), trims and deduplicates `font_allowlist` while preserving CSS generic families (`normalize_font_allowlist`), checks software-renderer WebGL mismatches (`is_software_renderer_name` / `webgl_coherence_warnings`), and flags desktop `touch == true` pointer/hover mismatches (`desktop_touch_pointer_warnings`).
 
-- **Patch series inventory:** Chromium has 22 patches (`0001`-`0022`) in `engines/chromium/patches/series.json`; Firefox has 24 patches (`0001`-`0024`) in `engines/firefox/patches/series.json`. Waves 1-6 (`0001`-`0019` Chromium, `0001`-`0019` Firefox) compiled and passed live E2E in `v0.7.0`; Wave 7 (`0020`-`0022` Chromium, `0020`-`0024` Firefox) verifies against live upstream source trees via CI before the `v0.8.0` engine builds.
+- **Patch series inventory:** Chromium has 27 patches (`0001`-`0027`) in `engines/chromium/patches/series.json`; Firefox has 28 patches (`0001`-`0028`) in `engines/firefox/patches/series.json`. All 55 patches apply cleanly and compiled across Linux and Windows in `v0.8.1`.
 - **Honest capability reporting:** `EngineCapabilities::chromium_default()` and `firefox_default()` advertise only surfaces already verified in live compiled browser binaries. New capability names move into the default advertised set only after compiled binaries pass live `tests/browser-e2e/src/run-e2e.ts` verification.
 
 ## Implemented Waves 1-3 Parity Matrix
@@ -69,16 +71,17 @@ Numera Core Browser keeps all profile identity derivation, validation, and polic
 | Ungoogled-Chromium | Incognito/profile storage quota (`incognito-storage-quota`) | `storage_quota_mib` (`16..=1_048_576`) | Chromium `0005`/`0012`, Firefox `0004`/`0010` |
 | GoLogin / Orbita | Cohesive OS profile fonts (incl. Windows dialogs + Arabic/Persian), deterministic Canvas/Audio/WebGL, SOCKS5 UDP relay | `cohesive_os_fonts()`, Waves 1-4 + `udp_relay.rs` | Chromium & Firefox |
 
-## Compiled Binary Verification (v0.8.0)
+## Compiled Binary Verification (v0.8.1)
 
-- **All 4 patched `v0.8.0` engine binaries compiled and packaged:**
-  - Firefox 161.0 Linux (`ubuntu-latest`): run `52252031271` (`82,876,854` bytes, `sha256:9a5c3752194df6a73966e6a415da7f7251d150257142dd7e08bd4b53bb540cce`)
-  - Firefox 161.0 Windows (GCP Spot `europe-west1-c / n2-standard-8`): run `52336614387` (`122,090,830` bytes, `sha256:1cecc2f9214e90376951faaa89656b53ea9604e8ffe4a9708366cd709f9b187e`)
-  - Chromium 158.0.8127.88 Linux (GCP Spot `us-south1-c / n2-highmem-8`, `stage_index=2`): run `52320341795` (`290,484,207` bytes, `sha256:5a1f33d79eaed3755c753566e6ec839ef39088bed3136f97c810cf3af0fec52e`)
-  - Chromium 159.0.8154.34 Windows (GCP Spot `northamerica-northeast2-c / n2-highmem-8`, `stage_index=8`): run `52447544382` (`286,471,257` bytes, `sha256:326b9ea2dc7bcd73d589641523212628ddaa041cd885f84e490104c047090a13`)
-- Patch series includes 22 Chromium patches (`0001`-`0022`) and 24 Firefox patches (`0001`-`0024`). All 46 patches apply cleanly and compiled across Linux and Windows.
-- **Live dual-engine E2E (`52336387093`):** **11/11 PASS (0 skips, 0 failures)** against both compiled `v0.8.0` Linux packages (`source_compiled_numera`). Headless startup: Numera Chromium `694.35 ms` vs unmodified Chrome `8876.42 ms`; Numera Firefox `422.19 ms` vs unmodified Firefox `13733.88 ms`.
+- **All 4 patched `v0.8.1` engine binaries compiled and packaged:**
+  - Numera Firefox 161.0 Linux (GCP Spot Ubuntu 26.04 `northamerica-northeast2-a / n2-standard-8`): run `52502105937` (`83,039,356` bytes, `sha256:1b71fbbf048dc5640f267e18b21dac6685ca60deb787bdf66b4a92b645f8afa8`)
+  - Numera Firefox 161.0 Windows (GCP Spot `us-south1-c / n2-standard-8`): run `52514329961` (`121,988,166` bytes, `sha256:32c7edf5adca6c872a6f2d62ae8c3431a139b2474bd9fb92284aeb4344b75984`)
+  - Numera Chrome 158.0.8127.88 Linux (GCP Spot `northamerica-northeast2-c / n2-standard-8`, `stage_index=2`, Pass 2 incremental): run `52629157804` (`290,497,765` bytes, `sha256:11f6a78a590d7a2eae39fd7f355bf435347fdc488e66802e2757fd2415364450`)
+  - Numera Chrome 159.0.8154.34 Windows (GCP Spot `northamerica-northeast2-c / n2-standard-8`, `stage_index=8`, Pass 3 incremental): run `52737219833` (`286,385,238` bytes, `sha256:dcc4964200d12f3d5f4d9462e2df8650500c2faf1742dbb9957a9f02ce349be5`)
+- Patch series includes 27 Chromium patches (`0001`-`0027`) and 28 Firefox patches (`0001`-`0028`). All 55 patches apply cleanly and compiled across Linux and Windows.
+- **Live dual-engine E2E (`52643999661`):** **11/11 PASS (0 skips, 0 failures)** against both compiled `v0.8.1` Linux packages (`source_compiled_numera`). Headless startup: Numera Chrome `952.55 ms` (`dom=1028.11 ms`, `elapsed=1310.82 ms`, `rss=306.23 MiB`) vs unmodified Chrome `841.03 ms` (`dom=884.58 ms`, `elapsed=1003.82 ms`, `rss=212.82 MiB`); Numera Firefox `503.95 ms` (`dom=615.58 ms`, `elapsed=1077.78 ms`, `rss=285.21 MiB`) vs unmodified Firefox `15107.08 ms` (`dom=15891.94 ms`, `elapsed=17243.33 ms`, `rss=273.93 MiB`).
 
+Prior `v0.8.0` compiled baseline: Firefox Linux `52252031271`, Firefox Windows `52336614387`, Chromium Linux `52320341795`, Chromium Windows `52447544382`, E2E `52336387093`.
 Prior `v0.7.0` compiled baseline: Firefox Linux `51903006441`, Firefox Windows `51914639088`, Chromium Linux `52055029099`, Chromium Windows `52189890115`, E2E `52073785215`.
 Prior `v0.6.0` compiled baseline: Firefox Linux `51663995500`, Firefox Windows `51663999936`, Chromium Linux `51672824822`, Chromium Windows `51664009100`, E2E `51684076937`.
 Prior `v0.5.0` compiled baseline: Firefox Linux `51578157109`, Firefox Windows `51578164082`, Chromium Linux `51611680323`, Chromium Windows `51611685283`, E2E `51623292486`.
