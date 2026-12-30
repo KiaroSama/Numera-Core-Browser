@@ -260,6 +260,19 @@ pub fn pinned_artifacts(target: BuildTarget) -> &'static [PinnedChromiumArtifact
     }
 }
 
+/// Strip Windows verbatim (`\\?\` / `\\?\UNC\`) prefixes so tools invoked via `cmd.exe` or GN work.
+fn strip_windows_verbatim(path: PathBuf) -> OsString {
+    if let Some(s) = path.to_str() {
+        if let Some(rest) = s.strip_prefix(r"\\?\UNC\") {
+            return OsString::from(format!(r"\\{rest}"));
+        }
+        if let Some(rest) = s.strip_prefix(r"\\?\") {
+            return OsString::from(rest);
+        }
+    }
+    path.into_os_string()
+}
+
 fn validate_tool_override(
     env_name: &str,
     allowed_names: &[&str],
@@ -294,7 +307,7 @@ fn validate_tool_override(
     let canonical = path
         .canonicalize()
         .map_err(|err| format!("Cannot canonicalize {env_name}: {err}"))?;
-    Ok(canonical.into_os_string())
+    Ok(strip_windows_verbatim(canonical))
 }
 
 /// Resolve the `gn` executable path from `NUMERA_CHROMIUM_GN` or platform default.
@@ -696,5 +709,21 @@ mod tests {
         copy_dir_recursive(&src, &dst)?;
         assert_eq!(fs::read(dst.join("bin/go.exe"))?, b"mock-go");
         Ok(())
+    }
+
+    #[test]
+    fn strip_windows_verbatim_normalizes_drive_unc_and_plain_paths() {
+        assert_eq!(
+            strip_windows_verbatim(PathBuf::from(r"\\?\C:\Python315\python.exe")),
+            OsString::from(r"C:\Python315\python.exe")
+        );
+        assert_eq!(
+            strip_windows_verbatim(PathBuf::from(r"\\?\UNC\server\share\python.exe")),
+            OsString::from(r"\\server\share\python.exe")
+        );
+        assert_eq!(
+            strip_windows_verbatim(PathBuf::from("/usr/bin/python3")),
+            OsString::from("/usr/bin/python3")
+        );
     }
 }
