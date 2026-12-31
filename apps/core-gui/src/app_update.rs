@@ -336,10 +336,7 @@ mod tests {
             LauncherMessage::SelectDevicePreset("iphone-15-sim".into()),
             &mut actions,
         )?;
-        app.apply_message_with_actions(
-            LauncherMessage::ToggleDeviceOrientation,
-            &mut actions,
-        )?;
+        app.apply_message_with_actions(LauncherMessage::ToggleDeviceOrientation, &mut actions)?;
         assert!(!app.device_sim().portrait);
         app.apply_message_with_actions(
             LauncherMessage::ToggleInstallComponent(InstallComponent::Firefox),

@@ -694,7 +694,7 @@ mod tests {
         assert!(!actions.is_connected());
         let env_actions = CoreClientActions::from_env();
         let _ = env_actions.is_connected();
-        actions.attach_managed_daemon(LocalEndpoint::new("127.0.0.1:0".into()), "x".repeat(40));
+        actions.attach_managed_daemon(LocalEndpoint::new("127.0.0.1:0"), "x".repeat(40));
         assert!(actions.is_connected());
         let _ = actions.launch_engine(EngineFamily::Chromium);
         let _ = actions.launch_engine_with_device(
