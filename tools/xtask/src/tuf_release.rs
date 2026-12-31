@@ -345,9 +345,17 @@ fn package_files(dir: &Path) -> Result<Vec<PathBuf>, String> {
         let entry = entry.map_err(|err| err.to_string())?;
         let name = entry.file_name();
         let name = name.to_string_lossy();
-        if ![".zip", ".msi", ".exe", ".tar.gz", ".tar.xz", ".deb", ".AppImage"]
-            .into_iter()
-            .any(|ext| name.ends_with(ext))
+        if ![
+            ".zip",
+            ".msi",
+            ".exe",
+            ".tar.gz",
+            ".tar.xz",
+            ".deb",
+            ".AppImage",
+        ]
+        .into_iter()
+        .any(|ext| name.ends_with(ext))
         {
             continue;
         }
