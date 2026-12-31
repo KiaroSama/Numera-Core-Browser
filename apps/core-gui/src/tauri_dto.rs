@@ -486,7 +486,11 @@ mod tests {
         assert!(!presets.is_empty());
         assert!(presets.iter().any(|p| p.os_family == "macos"));
         assert!(presets.iter().any(|p| p.os_family == "ios"));
-        assert!(presets.iter().any(|p| p.os_family == "windows" && p.is_desktop));
+        assert!(
+            presets
+                .iter()
+                .any(|p| p.os_family == "windows" && p.is_desktop)
+        );
         let ios = presets.iter().find(|p| p.os_family == "ios");
         assert!(ios.is_some_and(|p| p.fingerprint.navigator_vendor == "Apple Computer, Inc."));
     }

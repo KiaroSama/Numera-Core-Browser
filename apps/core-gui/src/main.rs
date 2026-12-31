@@ -80,11 +80,7 @@ fn main() {
     };
 
     let host_dark = detect_host_dark_mode();
-    let prefs_file = if audit_mode {
-        None
-    } else {
-        Some(prefs_path())
-    };
+    let prefs_file = if audit_mode { None } else { Some(prefs_path()) };
     let mut app_state = match LauncherApp::new(Vec::new(), host_dark) {
         Ok(app) => app,
         Err(err) => {

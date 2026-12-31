@@ -78,7 +78,10 @@ pub fn verify_chromium_branding_artifacts(runtime_dir: &Path) -> Result<(), Stri
     if en_pak.is_file() {
         let bytes = fs::read(&en_pak)
             .map_err(|err| format!("Cannot read en-US.pak for branding check: {err}"))?;
-        if !bytes.windows(b"Numera Chromium".len()).any(|w| w == b"Numera Chromium") {
+        if !bytes
+            .windows(b"Numera Chromium".len())
+            .any(|w| w == b"Numera Chromium")
+        {
             return Err("locales/en-US.pak does not contain 'Numera Chromium' branding.".into());
         }
     }
@@ -88,7 +91,9 @@ pub fn verify_chromium_branding_artifacts(runtime_dir: &Path) -> Result<(), Stri
 /// Inspect PAK v5 PNG entries and fail if known stock Chromium product-logo IDs survive.
 pub fn verify_pak_v5_no_stock_logo(bytes: &[u8], pak_name: &str) -> Result<(), String> {
     if bytes.len() < 12 {
-        return Err(format!("{pak_name} is too small to be a valid PAK v5 archive."));
+        return Err(format!(
+            "{pak_name} is too small to be a valid PAK v5 archive."
+        ));
     }
     let version = u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]);
     if version != 5 {
@@ -334,7 +339,9 @@ mod tests {
             enc.set_depth(png::BitDepth::Eight);
             let mut writer = enc.write_header().map_err(|e| e.to_string())?;
             let pixels = [26u8, 115, 232, 255].repeat(16 * 16);
-            writer.write_image_data(&pixels).map_err(|e| e.to_string())?;
+            writer
+                .write_image_data(&pixels)
+                .map_err(|e| e.to_string())?;
         }
         assert!(contains_stock_chromium_blue_signature(&stock_png));
 

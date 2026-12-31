@@ -243,10 +243,7 @@ pub fn stage_chromium_branding_icons(repo_root: &Path, source_dir: &Path) -> Res
             "product_logo_32.png",
             "chrome/app/theme/chromium/linux/product_logo_32.png",
         ),
-        (
-            "chromium.ico",
-            "chrome/app/theme/chromium/win/app_list.ico",
-        ),
+        ("chromium.ico", "chrome/app/theme/chromium/win/app_list.ico"),
         (
             "chromium.ico",
             "chrome/app/theme/chromium/win/chromium_sxs.ico",

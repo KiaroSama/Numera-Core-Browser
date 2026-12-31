@@ -21,6 +21,11 @@ vi.mock("@tauri-apps/api/core", () => ({
   invoke: (...args: Array<unknown>) => invokeMock(...args),
 }));
 
+function BadConsumer() {
+  useApp();
+  return null;
+}
+
 afterEach(() => {
   invokeMock.mockReset();
   delete (window as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__;
@@ -36,7 +41,7 @@ function buildRichSnapshot(overrides?: Partial<AppSnapshot>): AppSnapshot {
         display_name: "Alpha Profile",
         engine_family: "chromium",
         device_preset_id: "desktop-windows-1080p",
-        data_dir: "C:\\Profiles\\alpha",
+        data_dir: String.raw`C:\Profiles\alpha`,
         website_appearance: "follow_profile_default",
         identity_seed_commitment: "abcdef0123456789abcdef0123456789",
         active_session: false,
@@ -46,7 +51,7 @@ function buildRichSnapshot(overrides?: Partial<AppSnapshot>): AppSnapshot {
         display_name: "Beta Firefox",
         engine_family: "firefox",
         device_preset_id: "desktop-macos-1440p",
-        data_dir: "C:\\Profiles\\beta",
+        data_dir: String.raw`C:\Profiles\beta`,
         website_appearance: "dark",
         identity_seed_commitment: "",
         active_session: true,
@@ -119,10 +124,6 @@ describe("core-web utilities & theme helpers", () => {
 
   it("throws when useApp is called outside AppProvider", () => {
     const spy = vi.spyOn(console, "error").mockImplementation(() => {});
-    function BadConsumer() {
-      useApp();
-      return null;
-    }
     expect(() => render(<BadConsumer />)).toThrow("useApp must be used inside AppProvider");
     spy.mockRestore();
   });
@@ -275,7 +276,8 @@ describe("Numera Core Browser shell & all 5 views", () => {
     Object.assign(navigator, { clipboard: { writeText } });
 
     const snap = buildRichSnapshot({ resolved_theme: "light", theme_mode: "light" });
-    invokeMock.mockImplementation(async (cmd: string, args?: Record<string, unknown>) => {
+    invokeMock.mockImplementation(
+      async (cmd: string, args?: Record<string, string | number | boolean | null | undefined>) => {
       if (cmd === "reveal_window" || cmd === "open_external_url" || cmd === "window_minimize") {
         return undefined;
       }

@@ -65,10 +65,10 @@ impl DesktopState {
     }
 
     pub fn set_font_scale_cmd(&self, scale: f32) -> Result<AppSnapshotDto, String> {
-        let pct = (scale * 100.0).round().clamp(
-            f32::from(MIN_FONT_SCALE_PCT),
-            f32::from(MAX_FONT_SCALE_PCT),
-        ) as u16;
+        let pct = (scale * 100.0)
+            .round()
+            .clamp(f32::from(MIN_FONT_SCALE_PCT), f32::from(MAX_FONT_SCALE_PCT))
+            as u16;
         let mut app = self.app.lock().map_err(|_| "UI state lock poisoned.")?;
         let mut actions = self.actions.lock().map_err(|_| "Actions lock poisoned.")?;
         app.apply_message_with_actions(LauncherMessage::SetFontScale(pct), &mut *actions)
@@ -275,9 +275,10 @@ pub fn set_theme_mode(
     let (dto, resolved) = state.set_theme_mode_cmd(&mode)?;
     let (tauri_theme, bg) = match resolved {
         ResolvedChromeMode::Dark => (tauri::Theme::Dark, tauri::window::Color(22, 23, 34, 255)),
-        ResolvedChromeMode::Light => {
-            (tauri::Theme::Light, tauri::window::Color(244, 245, 249, 255))
-        }
+        ResolvedChromeMode::Light => (
+            tauri::Theme::Light,
+            tauri::window::Color(244, 245, 249, 255),
+        ),
     };
     let _ = window.set_theme(Some(tauri_theme));
     let _ = window.set_background_color(Some(bg));
@@ -534,7 +535,11 @@ mod tests {
     fn profile_lifecycle_and_validation_commands_work() -> TestResult {
         let state = test_state(None)?;
         assert!(state.create_profile_cmd("   ", "chromium").is_err());
-        assert!(state.create_profile_cmd(&"a".repeat(65), "chromium").is_err());
+        assert!(
+            state
+                .create_profile_cmd(&"a".repeat(65), "chromium")
+                .is_err()
+        );
         assert!(state.create_profile_cmd("QA", "webkit").is_err());
 
         let snap = state.create_profile_cmd("QA Profile", "firefox")?;
@@ -546,7 +551,10 @@ mod tests {
         let snap = state.set_website_appearance_cmd(&id, "light")?;
         assert_eq!(snap.profiles[0].website_appearance, "light");
         let snap = state.set_website_appearance_cmd(&id, "follow_profile_default")?;
-        assert_eq!(snap.profiles[0].website_appearance, "follow_profile_default");
+        assert_eq!(
+            snap.profiles[0].website_appearance,
+            "follow_profile_default"
+        );
         assert!(state.set_website_appearance_cmd(&id, "neon").is_err());
         assert!(state.set_website_appearance_cmd("bad-id", "dark").is_err());
 

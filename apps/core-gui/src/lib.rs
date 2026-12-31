@@ -124,6 +124,8 @@ impl LauncherApp {
         let chrome_theme = ChromeTheme {
             token_revision: "1.1.0".into(),
             mode: ChromeThemeMode::System,
+            profile_color_hex: None,
+            profile_avatar_id: None,
         };
         let resolved = resolve_chrome_mode(chrome_theme.mode, host_dark);
         let palette = load_palette(resolved)?;
@@ -150,8 +152,8 @@ impl LauncherApp {
             cache_panel: CachePanelState::default(),
             show_donate: false,
             copied_wallet_network: None,
-            last_status: "Ready. Choose a device preset and launch Numera Chromium or Numera Firefox."
-                .into(),
+            last_status:
+                "Ready. Choose a device preset and launch Numera Chromium or Numera Firefox.".into(),
             audit_mode: false,
             audit_step: 0,
         })

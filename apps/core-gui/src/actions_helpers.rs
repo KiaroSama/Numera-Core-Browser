@@ -70,7 +70,10 @@ pub(crate) fn apply_device_preset_args(
                 profile.ua_architecture
             ));
             cmd.arg(format!("--numera-ua-bitness={}", profile.ua_bitness));
-            cmd.arg(format!("--numera-ua-wow64={}", usize::from(profile.ua_wow64)));
+            cmd.arg(format!(
+                "--numera-ua-wow64={}",
+                usize::from(profile.ua_wow64)
+            ));
             cmd.arg(format!(
                 "--numera-ua-mobile={}",
                 usize::from(resolved.user_agent_mobile)
@@ -90,7 +93,10 @@ pub(crate) fn apply_device_preset_args(
                 "--numera-hardware-concurrency={}",
                 profile.hardware_concurrency
             ));
-            cmd.arg(format!("--numera-device-memory={}", profile.device_memory_gb));
+            cmd.arg(format!(
+                "--numera-device-memory={}",
+                profile.device_memory_gb
+            ));
             cmd.arg(format!(
                 "--numera-screen-width={}",
                 resolved.geometry.screen_width
@@ -119,7 +125,10 @@ pub(crate) fn apply_device_preset_args(
                 "--numera-media-hover={}",
                 resolved.interaction.hover.as_css_keyword()
             ));
-            cmd.arg(format!("--numera-media-color-gamut={}", profile.color_gamut));
+            cmd.arg(format!(
+                "--numera-media-color-gamut={}",
+                profile.color_gamut
+            ));
             cmd.arg(format!(
                 "--numera-media-dynamic-range={}",
                 profile.dynamic_range
@@ -141,7 +150,10 @@ pub(crate) fn apply_device_preset_args(
                 resolved.geometry.device_pixel_ratio
             ));
             cmd.arg(format!("--numera-webgl-vendor={}", profile.webgl_vendor));
-            cmd.arg(format!("--numera-webgl-renderer={}", profile.webgl_renderer));
+            cmd.arg(format!(
+                "--numera-webgl-renderer={}",
+                profile.webgl_renderer
+            ));
             cmd.arg(format!("--numera-webgpu-vendor={}", profile.webgpu_vendor));
             cmd.arg(format!(
                 "--numera-webgpu-architecture={}",
@@ -151,8 +163,14 @@ pub(crate) fn apply_device_preset_args(
                 "--numera-webgpu-description={}",
                 profile.webgpu_description
             ));
-            cmd.arg(format!("--numera-system-ui-font={}", profile.system_ui_font));
-            cmd.arg(format!("--numera-font-allowlist={}", profile.font_allowlist));
+            cmd.arg(format!(
+                "--numera-system-ui-font={}",
+                profile.system_ui_font
+            ));
+            cmd.arg(format!(
+                "--numera-font-allowlist={}",
+                profile.font_allowlist
+            ));
             cmd.arg(format!("--numera-speech-voices={}", profile.speech_voices));
             cmd.arg(format!(
                 "--numera-webauthn-uvpaa={}",
