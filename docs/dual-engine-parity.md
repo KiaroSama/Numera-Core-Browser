@@ -73,15 +73,17 @@ Numera Core Browser keeps all profile identity derivation, validation, and polic
 | Ungoogled-Chromium | Incognito/profile storage quota (`incognito-storage-quota`) | `storage_quota_mib` (`16..=1_048_576`) | Chromium `0005`/`0012`, Firefox `0004`/`0010` |
 | GoLogin / Orbita | Cohesive OS profile fonts (incl. Windows dialogs + Arabic/Persian), deterministic Canvas/Audio/WebGL, SOCKS5 UDP relay | `cohesive_os_fonts()`, Waves 1-4 + `udp_relay.rs` | Chromium & Firefox |
 
-## Compiled Binary Verification (v0.8.1)
+## Compiled Binary Verification (v0.9.0)
 
-- **All 4 patched `v0.8.1` engine binaries compiled and packaged:**
-  - Numera Firefox 161.0 Linux (GCP Spot Ubuntu 26.04 `northamerica-northeast2-a / n2-standard-8`): run `52502105937` (`83,039,356` bytes, `sha256:1b71fbbf048dc5640f267e18b21dac6685ca60deb787bdf66b4a92b645f8afa8`)
-  - Numera Firefox 161.0 Windows (GCP Spot `us-south1-c / n2-standard-8`): run `52514329961` (`121,988,166` bytes, `sha256:32c7edf5adca6c872a6f2d62ae8c3431a139b2474bd9fb92284aeb4344b75984`)
-  - Numera Chromium 158.0.8127.88 Linux (GCP Spot `northamerica-northeast2-c / n2-standard-8`, `stage_index=2`, Pass 2 incremental): run `52629157804` (`290,497,765` bytes, `sha256:11f6a78a590d7a2eae39fd7f355bf435347fdc488e66802e2757fd2415364450`)
-  - Numera Chromium 159.0.8154.34 Windows (GCP Spot `northamerica-northeast2-c / n2-standard-8`, `stage_index=8`, Pass 3 incremental): run `52737219833` (`286,385,238` bytes, `sha256:dcc4964200d12f3d5f4d9462e2df8650500c2faf1742dbb9957a9f02ce349be5`)
-- Patch series includes 27 Chromium patches (`0001`-`0027`) and 28 Firefox patches (`0001`-`0028`). All 55 patches apply cleanly and compiled across Linux and Windows.
-- **Live dual-engine E2E (`52643999661`):** **11/11 PASS (0 skips, 0 failures)** against both compiled `v0.8.1` Linux packages (`source_compiled_numera`). Headless startup: Numera Chromium `952.55 ms` (`dom=1028.11 ms`, `elapsed=1310.82 ms`, `rss=306.23 MiB`) vs unmodified Chrome `841.03 ms` (`dom=884.58 ms`, `elapsed=1003.82 ms`, `rss=212.82 MiB`); Numera Firefox `503.95 ms` (`dom=615.58 ms`, `elapsed=1077.78 ms`, `rss=285.21 MiB`) vs unmodified Firefox `15107.08 ms` (`dom=15891.94 ms`, `elapsed=17243.33 ms`, `rss=273.93 MiB`).
+- **All 4 patched `v0.9.0` (Wave 9) engine binaries compiled and packaged:**
+  - Numera Firefox 161.0 Linux (free GitHub-hosted Ubuntu 26.04): run `52903049783` (`82,808,908` bytes, `firefox-dev-unsigned-linux_x86_64`)
+  - Numera Firefox 161.0 Windows (GCP Spot `northamerica-northeast2-a / n2-standard-8`): run `52966182282` (`121,989,880` bytes, `firefox-dev-unsigned-windows_x86_64`)
+  - Numera Chromium 158.0.8127.88 Linux (GCP Spot `northamerica-northeast2-c / n2-standard-8`, `stage_index=2`, Pass 2c incremental): run `52953605707` (`290,480,343` bytes, `chromium-dev-unsigned-package-linux_x86_64-1`)
+  - Numera Chromium 159.0.8154.34 Windows (GCP Spot `northamerica-northeast2-a / n2-standard-8`, `stage_index=8`, Pass 2 incremental): run `53023375287` (`286,332,806` bytes, `chromium-dev-unsigned-package-windows_x86_64-1`)
+- Patch series includes 30 Chromium patches (`0001`-`0030`) and 32 Firefox patches (`0001`-`0032`). All 62 patches apply cleanly and compiled across Linux and Windows.
+- **Live dual-engine E2E (`52965905438`):** **13/13 PASS (0 skips, 0 failures)** against both compiled `v0.9.0` Linux packages (`source_compiled_numera`), including `blink_apple_persona_patches` and `gecko_apple_persona_patches`. Headless startup: Numera Chromium `689.08 ms` (`dom=741.27 ms`, `elapsed=944.62 ms`, `rss=306.83 MiB`) vs unmodified Chrome `9750.02 ms` (`dom=9936.33 ms`, `elapsed=10222.84 ms`, `rss=211.72 MiB`); Numera Firefox `405.96 ms` (`dom=512.85 ms`, `elapsed=832.52 ms`, `rss=271.62 MiB`) vs unmodified Firefox `8190.72 ms` (`dom=8518.19 ms`, `elapsed=9480.30 ms`, `rss=238.00 MiB`).
+
+Prior `v0.8.1` compiled baseline: Firefox Linux `52502105937`, Firefox Windows `52514329961`, Chromium Linux `52629157804`, Chromium Windows `52737219833`, E2E `52643999661`.
 
 Prior `v0.8.0` compiled baseline: Firefox Linux `52252031271`, Firefox Windows `52336614387`, Chromium Linux `52320341795`, Chromium Windows `52447544382`, E2E `52336387093`.
 Prior `v0.7.0` compiled baseline: Firefox Linux `51903006441`, Firefox Windows `51914639088`, Chromium Linux `52055029099`, Chromium Windows `52189890115`, E2E `52073785215`.
