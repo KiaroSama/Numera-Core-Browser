@@ -68,39 +68,17 @@ pub struct InkVioletPalette {
 
 #[derive(Deserialize)]
 struct ThemeDocument {
+    schema_version: u32,
     token_revision: String,
-    themes: BTreeMap<String, ThemeRamp>,
+    policy: ThemePolicy,
+    dark: BTreeMap<String, String>,
+    light: BTreeMap<String, String>,
+    semantic: BTreeMap<String, String>,
 }
 
 #[derive(Deserialize)]
-struct ThemeRamp {
-    #[serde(rename = "bg-rail")]
-    bg_rail: String,
-    #[serde(rename = "surface-page")]
-    surface_page: String,
-    #[serde(rename = "surface-panel")]
-    surface_panel: String,
-    #[serde(rename = "surface-raised")]
-    surface_raised: String,
-    #[serde(rename = "text-primary")]
-    text_primary: String,
-    #[serde(rename = "text-secondary")]
-    text_secondary: String,
-    #[serde(rename = "border-strong")]
-    border_strong: String,
-    #[serde(rename = "border-subtle")]
-    border_subtle: String,
-    accent: String,
-    #[serde(rename = "accent-strong")]
-    accent_strong: String,
-    #[serde(rename = "state-ok")]
-    state_ok: String,
-    #[serde(rename = "state-warn")]
-    state_warn: String,
-    #[serde(rename = "state-error")]
-    state_error: String,
-    #[serde(rename = "focus-ring")]
-    focus_ring: String,
+struct ThemePolicy {
+    website_appearance_isolated: bool,
 }
 
 pub fn resolve_chrome_mode(mode: ChromeThemeMode, host_dark: bool) -> ResolvedChromeMode {
@@ -124,57 +102,86 @@ pub fn load_palette(mode: ResolvedChromeMode) -> Result<InkVioletPalette, CoreEr
             "Theme token file cannot be parsed.",
         )
     })?;
-    let key = match mode {
-        ResolvedChromeMode::Dark => "dark",
-        ResolvedChromeMode::Light => "light",
+    let (colors_map, expected_focus) = match mode {
+        ResolvedChromeMode::Dark => (&doc.dark, "#b7adff"),
+        ResolvedChromeMode::Light => (&doc.light, "#5b4be0"),
     };
-    let ramp = doc.themes.get(key).ok_or_else(|| {
-        error(
+    let color_hex = |name: &str| -> Result<String, CoreError> {
+        let key = doc.semantic.get(name).map_or(name, String::as_str);
+        let value = colors_map.get(key).ok_or_else(|| {
+            error(
+                ErrorCode::InvalidConfiguration,
+                "A required theme color is missing.",
+            )
+        })?;
+        parse_hex_color(value)?;
+        Ok(value.clone())
+    };
+    let focus_ring_hex = color_hex("focus-ring")?;
+    if doc.schema_version != 1
+        || doc.token_revision.is_empty()
+        || !doc.policy.website_appearance_isolated
+        || focus_ring_hex != expected_focus
+    {
+        return Err(error(
             ErrorCode::InvalidConfiguration,
-            "Requested theme ramp is missing.",
-        )
-    })?;
+            "Theme tokens do not match the Numera Browser palette contract.",
+        ));
+    }
+    let bg_rail = color_hex("surface-rail")?;
+    let surface_page = color_hex("surface-page")?;
+    let surface_panel = color_hex("surface-panel")?;
+    let surface_raised = color_hex("surface-raised")?;
+    let text_primary = color_hex("text-primary")?;
+    let text_secondary = color_hex("text-secondary")?;
+    let border_strong = color_hex("border-strong")?;
+    let border_subtle = color_hex("border-subtle")?;
+    let accent = color_hex("accent")?;
+    let accent_strong = color_hex("accent-strong")?;
+    let state_ok = color_hex("state-ok")?;
+    let state_warn = color_hex("state-warn")?;
+    let state_error = color_hex("state-error")?;
     let primary_bg = match mode {
-        ResolvedChromeMode::Dark => &ramp.accent_strong,
-        ResolvedChromeMode::Light => &ramp.accent,
+        ResolvedChromeMode::Dark => accent_strong.as_str(),
+        ResolvedChromeMode::Light => accent.as_str(),
     };
     let primary_fg = "#ffffff";
     let colors = ResolvedColors {
-        bg_rail: parse_hex_color(&ramp.bg_rail)?,
-        surface_page: parse_hex_color(&ramp.surface_page)?,
-        surface_panel: parse_hex_color(&ramp.surface_panel)?,
-        surface_raised: parse_hex_color(&ramp.surface_raised)?,
-        text_primary: parse_hex_color(&ramp.text_primary)?,
-        text_secondary: parse_hex_color(&ramp.text_secondary)?,
-        border_strong: parse_hex_color(&ramp.border_strong)?,
-        border_subtle: parse_hex_color(&ramp.border_subtle)?,
-        accent: parse_hex_color(&ramp.accent)?,
-        accent_strong: parse_hex_color(&ramp.accent_strong)?,
-        state_ok: parse_hex_color(&ramp.state_ok)?,
-        state_warn: parse_hex_color(&ramp.state_warn)?,
-        state_error: parse_hex_color(&ramp.state_error)?,
-        focus_ring: parse_hex_color(&ramp.focus_ring)?,
+        bg_rail: parse_hex_color(&bg_rail)?,
+        surface_page: parse_hex_color(&surface_page)?,
+        surface_panel: parse_hex_color(&surface_panel)?,
+        surface_raised: parse_hex_color(&surface_raised)?,
+        text_primary: parse_hex_color(&text_primary)?,
+        text_secondary: parse_hex_color(&text_secondary)?,
+        border_strong: parse_hex_color(&border_strong)?,
+        border_subtle: parse_hex_color(&border_subtle)?,
+        accent: parse_hex_color(&accent)?,
+        accent_strong: parse_hex_color(&accent_strong)?,
+        state_ok: parse_hex_color(&state_ok)?,
+        state_warn: parse_hex_color(&state_warn)?,
+        state_error: parse_hex_color(&state_error)?,
+        focus_ring: parse_hex_color(&focus_ring_hex)?,
         primary_fg: parse_hex_color(primary_fg)?,
         primary_bg: parse_hex_color(primary_bg)?,
     };
     Ok(InkVioletPalette {
         token_revision: doc.token_revision,
         resolved_mode: mode,
-        website_appearance_isolated: true,
-        bg_rail: ramp.bg_rail.clone(),
-        surface_page: ramp.surface_page.clone(),
-        surface_panel: ramp.surface_panel.clone(),
-        surface_raised: ramp.surface_raised.clone(),
-        text_primary: ramp.text_primary.clone(),
-        text_secondary: ramp.text_secondary.clone(),
-        border_strong: ramp.border_strong.clone(),
-        border_subtle: ramp.border_subtle.clone(),
-        accent: ramp.accent.clone(),
-        accent_strong: ramp.accent_strong.clone(),
-        state_ok: ramp.state_ok.clone(),
-        state_warn: ramp.state_warn.clone(),
-        state_error: ramp.state_error.clone(),
-        focus_ring_hex: ramp.focus_ring.clone(),
+        website_appearance_isolated: doc.policy.website_appearance_isolated,
+        bg_rail,
+        surface_page,
+        surface_panel,
+        surface_raised,
+        text_primary,
+        text_secondary,
+        border_strong,
+        border_subtle,
+        accent,
+        accent_strong,
+        state_ok,
+        state_warn,
+        state_error,
+        focus_ring_hex,
         colors,
     })
 }

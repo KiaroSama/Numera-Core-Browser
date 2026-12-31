@@ -15,6 +15,8 @@ import {
 import { formatBytes, truncateMiddle } from "@/lib/utils";
 import { isTauriRuntime } from "@/lib/tauri";
 
+type InvokeArgs = Record<string, string | number | boolean | null | undefined>;
+
 const invokeMock = vi.fn();
 
 vi.mock("@tauri-apps/api/core", () => ({
@@ -276,8 +278,7 @@ describe("Numera Core Browser shell & all 5 views", () => {
     Object.assign(navigator, { clipboard: { writeText } });
 
     const snap = buildRichSnapshot({ resolved_theme: "light", theme_mode: "light" });
-    invokeMock.mockImplementation(
-      async (cmd: string, args?: Record<string, string | number | boolean | null | undefined>) => {
+    invokeMock.mockImplementation(async (cmd: string, args?: InvokeArgs) => {
       if (cmd === "reveal_window" || cmd === "open_external_url" || cmd === "window_minimize") {
         return undefined;
       }
