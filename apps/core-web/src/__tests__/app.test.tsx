@@ -167,8 +167,7 @@ describe("Numera Core Browser shell & all 5 views", () => {
     fireEvent.click(orientationSwitch);
     expect(orientationSwitch).toHaveAttribute("aria-checked", "false");
 
-    const presetSelect = screen.getByLabelText("Device preset");
-    fireEvent.change(presetSelect, { target: { value: "iphone-15-sim" } });
+    fireEvent.click(screen.getByRole("button", { name: "iPhone 15" }));
 
     fireEvent.click(screen.getByRole("button", { name: "Copy JSON" }));
     expect(writeText).toHaveBeenCalledTimes(1);
@@ -333,9 +332,7 @@ describe("Numera Core Browser shell & all 5 views", () => {
     // Runtime & device actions
     fireEvent.click(screen.getByRole("button", { name: "Launch Numera Chromium" }));
     fireEvent.click(screen.getByRole("tab", { name: "iPhone (iOS)" }));
-    fireEvent.change(screen.getByLabelText("Device preset"), {
-      target: { value: "iphone-15-sim" },
-    });
+    fireEvent.click(screen.getByRole("button", { name: "iPhone 15" }));
     fireEvent.click(screen.getByRole("switch"));
     fireEvent.click(screen.getByRole("button", { name: /Switch to (light|dark) theme/i }));
     fireEvent.keyDown(window, { key: "=", ctrlKey: true });
@@ -377,12 +374,15 @@ describe("Numera Core Browser shell & all 5 views", () => {
     Object.assign(navigator, { clipboard: { writeText } });
 
     const snap = buildRichSnapshot();
-    invokeMock.mockImplementation(async (cmd: string) => {
+    invokeMock.mockImplementation(async (cmd: string, args?: InvokeArgs) => {
       if (cmd === "get_app_state") {
         return snap;
       }
       if (cmd === "reveal_window") {
         return undefined;
+      }
+      if (cmd === "switch_view" && typeof args?.view === "string") {
+        return { ...snap, view: args.view };
       }
       if (cmd === "launch_engine" || cmd === "open_external_url") {
         throw new Error("daemon offline");

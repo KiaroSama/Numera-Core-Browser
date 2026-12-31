@@ -320,6 +320,7 @@ fn theme_change_does_not_mutate_website_identity() -> TestResult {
             Call::InspectCache,
             Call::PurgeCache(true),
             Call::PurgeCache(false),
+            Call::InspectCache,
         ]
     );
     assert!(app.cache_panel().report.is_some() && app.cache_panel().last_purge.is_some());
@@ -357,7 +358,7 @@ fn all_five_views_render_across_dark_and_light_themes() -> TestResult {
         for view in UiView::ALL {
             app.apply_message_with_actions(SelectView(view), &mut actions)?;
             assert!(!view.label().trim().is_empty());
-            drop(app.view());
+            let _ = app.view();
         }
     }
     assert_eq!(
@@ -455,7 +456,7 @@ fn modular_setup_donate_and_state_helpers_work() -> TestResult {
     app.apply_message_with_actions(LauncherMessage::ToggleDonate, &mut actions)?;
     assert!(app.show_donate());
     assert_eq!(app.active_view(), UiView::Donate);
-    drop(app.view());
+    let _ = app.view();
 
     let info = support_info();
     assert_eq!(info.wallets.len(), 8);
