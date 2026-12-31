@@ -319,8 +319,29 @@ mod tests {
 
         let mut prefs = app.export_preferences();
         prefs.font_scale_pct = 115;
+        prefs.sidebar_collapsed = true;
+        prefs.auto_stable.insert("firefox".into(), false);
         app.apply_preferences(&prefs);
         assert_eq!(app.font_scale_pct(), 115);
+        assert!(app.sidebar_collapsed());
+        assert!(app.host_prefers_dark());
+        assert_eq!(app.selected_profile(), None);
+        assert_eq!(app.selected_engine(), EngineFamily::Chromium);
+        assert!(!app.chromium_status().is_empty());
+        assert!(!app.firefox_status().is_empty());
+        assert_eq!(app.focus_order().len(), FocusTarget::ALL.len());
+        assert_eq!(app.focused_target(), FocusTarget::EnginePicker);
+        assert!(!app.focus_ring_hex().is_empty());
+        assert_eq!(app.view(), UiView::Runtime);
+        app.set_daemon_connected(true);
+        assert!(app.daemon_connected());
+        assert!(app.modular_setup().gui);
+        app.enable_audit_mode();
+        assert!(app.audit_mode());
+        assert_eq!(app.next_audit_step(), 0);
+        app.set_maximized(false);
+        assert!(!app.is_maximized());
+        app.set_profiles(Vec::new());
         Ok(())
     }
 }

@@ -323,3 +323,54 @@ pub(crate) fn error(code: ErrorCode, message: &str) -> CoreError {
         safe_details: Default::default(),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn state_enums_device_sim_and_setup_helpers_work() {
+        for os in OsFamilyFilter::ALL {
+            assert!(!os.as_key().is_empty());
+            assert!(!os.label().is_empty());
+        }
+        let mut sim = DeviceSimState::default();
+        assert!(!sim.is_mobile());
+        sim.select_os(OsFamilyFilter::Linux);
+        assert_eq!(sim.preset_id, "desktop-linux-1080p");
+        sim.select_os(OsFamilyFilter::Macos);
+        assert_eq!(sim.preset_id, "desktop-macos-1440p");
+        sim.select_os(OsFamilyFilter::Android);
+        assert!(sim.is_mobile() && sim.portrait);
+        sim.select_os(OsFamilyFilter::Ios);
+        assert!(sim.is_mobile() && sim.portrait);
+        sim.select_os(OsFamilyFilter::Windows);
+        assert!(!sim.is_mobile() && !sim.portrait);
+        sim.select_preset("iphone-15-sim".into());
+        assert!(sim.portrait);
+        sim.toggle_orientation();
+        assert!(!sim.portrait);
+
+        for comp in InstallComponent::ALL {
+            assert!(!comp.label().is_empty());
+            assert!(!comp.description().is_empty());
+            assert!(comp.estimated_bytes() > 0);
+        }
+        let mut setup = ModularSetupState::detect_installed();
+        setup.toggle(InstallComponent::Cli);
+        setup.toggle(InstallComponent::Gui);
+        setup.toggle(InstallComponent::Chromium);
+        setup.toggle(InstallComponent::Firefox);
+        let _ = setup.total_estimated_bytes();
+
+        for view in UiView::ALL {
+            assert!(!view.label().is_empty());
+        }
+        for target in FocusTarget::ALL {
+            assert!(!target.accessible_label().is_empty());
+        }
+        assert_eq!(truncate_commitment("  "), "none");
+        assert_eq!(truncate_commitment("abcd"), "abcd");
+        assert_eq!(truncate_commitment("0123456789abcdef"), "0123456789ab…");
+    }
+}

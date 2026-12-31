@@ -435,7 +435,10 @@ mod tests {
         fs::write(out_release.join("libEGL.so"), b"egl")?;
         fs::write(out_release.join("libvulkan.so.1"), b"vulkan")?;
         fs::write(out_release.join("vk_swiftshader_icd.json"), b"{}")?;
-        fs::write(out_release.join("locales/en-US.pak"), b"en-US")?;
+        fs::write(
+            out_release.join("locales/en-US.pak"),
+            b"en-US Numera Chromium",
+        )?;
 
         // Build intermediates that MUST be excluded.
         fs::write(out_release.join("obj/chrome/main.o"), b"obj")?;

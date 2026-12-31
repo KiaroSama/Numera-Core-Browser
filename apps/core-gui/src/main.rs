@@ -59,6 +59,40 @@ fn parse_cli_args<I: IntoIterator<Item = String>>(args: I) -> CliAction {
     }
 }
 
+fn initial_window_appearance(
+    mode: ResolvedChromeMode,
+) -> (&'static str, tauri::window::Color, tauri::Theme) {
+    match mode {
+        ResolvedChromeMode::Dark => (
+            "dark",
+            tauri::window::Color(22, 23, 34, 255),
+            tauri::Theme::Dark,
+        ),
+        ResolvedChromeMode::Light => (
+            "light",
+            tauri::window::Color(244, 245, 249, 255),
+            tauri::Theme::Light,
+        ),
+    }
+}
+
+fn init_app_state(
+    host_dark: bool,
+    prefs_file: Option<&std::path::Path>,
+    audit_mode: bool,
+) -> Result<LauncherApp, core_contracts::CoreError> {
+    let mut app_state = LauncherApp::new(Vec::new(), host_dark)?;
+    if let Some(path) = prefs_file {
+        let saved = load_prefs_from(path);
+        app_state.apply_preferences(&saved);
+    }
+    if audit_mode {
+        app_state.enable_audit_mode();
+        let _ = app_state.sync_theme(ChromeThemeMode::System);
+    }
+    Ok(app_state)
+}
+
 fn main() {
     let (endpoint, token, audit_mode) = match parse_cli_args(std::env::args().skip(1)) {
         CliAction::Help => {
@@ -81,36 +115,15 @@ fn main() {
 
     let host_dark = detect_host_dark_mode();
     let prefs_file = if audit_mode { None } else { Some(prefs_path()) };
-    let mut app_state = match LauncherApp::new(Vec::new(), host_dark) {
+    let app_state = match init_app_state(host_dark, prefs_file.as_deref(), audit_mode) {
         Ok(app) => app,
         Err(err) => {
             eprintln!("Startup error: {}", err.message);
             return;
         }
     };
-    if let Some(path) = prefs_file.as_ref() {
-        let saved = load_prefs_from(path);
-        app_state.apply_preferences(&saved);
-    }
-    if audit_mode {
-        app_state.enable_audit_mode();
-        let _ = app_state.sync_theme(ChromeThemeMode::System);
-    }
-
-    let initial_theme_str = match app_state.palette().resolved_mode {
-        ResolvedChromeMode::Dark => "dark",
-        ResolvedChromeMode::Light => "light",
-    };
-    let initial_bg = if initial_theme_str == "dark" {
-        tauri::window::Color(22, 23, 34, 255)
-    } else {
-        tauri::window::Color(244, 245, 249, 255)
-    };
-    let initial_tauri_theme = if initial_theme_str == "dark" {
-        tauri::Theme::Dark
-    } else {
-        tauri::Theme::Light
-    };
+    let (initial_theme_str, initial_bg, initial_tauri_theme) =
+        initial_window_appearance(app_state.palette().resolved_mode);
 
     let actions = CoreClientActions::from_cli_or_env(endpoint.clone(), token.clone())
         .with_local_fallback(true);
@@ -165,5 +178,72 @@ fn main() {
 
     if let Err(err) = builder.run(tauri::generate_context!()) {
         eprintln!("Tauri runtime error: {err}");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    type TestResult = Result<(), Box<dyn std::error::Error>>;
+
+    #[test]
+    fn cli_args_parse_flags_and_defaults() {
+        let help = parse_cli_args(["--help".into()]);
+        assert_eq!(help, CliAction::Help);
+        assert_eq!(parse_cli_args(["-h".into()]), CliAction::Help);
+        assert_eq!(parse_cli_args(["--version".into()]), CliAction::Version);
+        assert_eq!(parse_cli_args(["-V".into()]), CliAction::Version);
+        let run = parse_cli_args([
+            "--endpoint".into(),
+            "pipe-a".into(),
+            "--token".into(),
+            "tok-b".into(),
+            "--audit-cycle".into(),
+        ]);
+        assert_eq!(
+            run,
+            CliAction::Run {
+                endpoint: Some("pipe-a".into()),
+                token: Some("tok-b".into()),
+                audit_mode: true,
+            }
+        );
+        let empty = parse_cli_args(["--endpoint".into(), " ".into(), "--ignored".into()]);
+        assert_eq!(
+            empty,
+            CliAction::Run {
+                endpoint: None,
+                token: None,
+                audit_mode: false,
+            }
+        );
+    }
+
+    #[test]
+    fn window_appearance_and_state_init_work() -> TestResult {
+        let (name_d, _, theme_d) = initial_window_appearance(ResolvedChromeMode::Dark);
+        assert_eq!((name_d, theme_d), ("dark", tauri::Theme::Dark));
+        let (name_l, _, theme_l) = initial_window_appearance(ResolvedChromeMode::Light);
+        assert_eq!((name_l, theme_l), ("light", tauri::Theme::Light));
+
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("ui-prefs.json");
+        let prefs = core_gui::prefs::UiPreferences {
+            font_scale_pct: 115,
+            theme_mode: ChromeThemeMode::Light,
+            ..core_gui::prefs::UiPreferences::default()
+        };
+        core_gui::prefs::save_prefs_to(&path, &prefs)?;
+
+        let app = init_app_state(true, Some(&path), false)?;
+        assert_eq!(app.font_scale_pct(), 115);
+        assert_eq!(app.chrome_theme().mode, ChromeThemeMode::Light);
+        assert!(!app.audit_mode());
+
+        let audit = init_app_state(false, None, true)?;
+        assert!(audit.audit_mode());
+        assert_eq!(audit.chrome_theme().mode, ChromeThemeMode::System);
+        Ok(())
     }
 }

@@ -167,7 +167,7 @@ describe("Numera Core Browser shell & all 5 views", () => {
     fireEvent.click(orientationSwitch);
     expect(orientationSwitch).toHaveAttribute("aria-checked", "false");
 
-    fireEvent.click(screen.getByRole("button", { name: "iPhone 15" }));
+    fireEvent.click(screen.getByRole("button", { name: "iPhone 16 Pro" }));
 
     fireEvent.click(screen.getByRole("button", { name: "Copy JSON" }));
     expect(writeText).toHaveBeenCalledTimes(1);
@@ -332,7 +332,7 @@ describe("Numera Core Browser shell & all 5 views", () => {
     // Runtime & device actions
     fireEvent.click(screen.getByRole("button", { name: "Launch Numera Chromium" }));
     fireEvent.click(screen.getByRole("tab", { name: "iPhone (iOS)" }));
-    fireEvent.click(screen.getByRole("button", { name: "iPhone 15" }));
+    fireEvent.click(screen.getByRole("button", { name: "iPhone 16 Pro" }));
     fireEvent.click(screen.getByRole("switch"));
     fireEvent.click(screen.getByRole("button", { name: /Switch to (light|dark) theme/i }));
     fireEvent.keyDown(window, { key: "=", ctrlKey: true });

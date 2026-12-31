@@ -291,3 +291,94 @@ impl LauncherApp {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{CoreClientActions, InstallComponent, OsFamilyFilter};
+    use core_domain::ProfileId;
+    use core_updater::UpdateComponent;
+
+    #[test]
+    fn ui_and_device_transitions_cover_all_branches() -> Result<(), CoreError> {
+        let mut app = LauncherApp::new(Vec::new(), true)?;
+        let mut actions = CoreClientActions::new(None, None).with_local_fallback(true);
+
+        app.apply_message_with_actions(LauncherMessage::SetFontScale(110), &mut actions)?;
+        assert_eq!(app.font_scale_pct(), 110);
+        app.apply_message_with_actions(LauncherMessage::IncreaseFontScale, &mut actions)?;
+        assert_eq!(app.font_scale_pct(), 115);
+        app.apply_message_with_actions(LauncherMessage::DecreaseFontScale, &mut actions)?;
+        assert_eq!(app.font_scale_pct(), 110);
+        app.apply_message_with_actions(LauncherMessage::ResetFontScale, &mut actions)?;
+        assert_eq!(app.font_scale_pct(), DEFAULT_FONT_SCALE_PCT);
+
+        app.apply_message_with_actions(LauncherMessage::ToggleSidebar, &mut actions)?;
+        assert!(app.sidebar_collapsed());
+        app.apply_message_with_actions(
+            LauncherMessage::WindowMaximizedChanged(false),
+            &mut actions,
+        )?;
+        assert!(!app.is_maximized());
+        app.apply_message_with_actions(LauncherMessage::ManagedDaemonReady(None), &mut actions)?;
+        assert!(app.daemon_connected());
+        app.apply_message_with_actions(
+            LauncherMessage::SelectEngine(EngineFamily::Firefox),
+            &mut actions,
+        )?;
+        assert_eq!(app.selected_engine(), EngineFamily::Firefox);
+        app.apply_message_with_actions(
+            LauncherMessage::SelectOsFamily(OsFamilyFilter::Ios),
+            &mut actions,
+        )?;
+        assert!(app.device_sim().is_mobile());
+        app.apply_message_with_actions(
+            LauncherMessage::SelectDevicePreset("iphone-15-sim".into()),
+            &mut actions,
+        )?;
+        app.apply_message_with_actions(
+            LauncherMessage::ToggleDeviceOrientation,
+            &mut actions,
+        )?;
+        assert!(!app.device_sim().portrait);
+        app.apply_message_with_actions(
+            LauncherMessage::ToggleInstallComponent(InstallComponent::Firefox),
+            &mut actions,
+        )?;
+        app.apply_message_with_actions(LauncherMessage::RefreshFromDaemon, &mut actions)?;
+        assert!(
+            app.apply_message_with_actions(
+                LauncherMessage::OpenExternalUrl("https://evil.example/x".into()),
+                &mut actions,
+            )
+            .is_err()
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn offline_action_errors_update_last_status() -> Result<(), CoreError> {
+        let mut app = LauncherApp::new(Vec::new(), true)?;
+        let mut offline = CoreClientActions::new(None, None);
+        let id = ProfileId::new_v4();
+        app.apply_message_with_actions(LauncherMessage::SelectProfile(id), &mut offline)?;
+        for msg in [
+            LauncherMessage::LaunchEngine(EngineFamily::Chromium),
+            LauncherMessage::LaunchSelectedProfile,
+            LauncherMessage::StopSelectedProfile,
+            LauncherMessage::ApplyComponentUpdate(UpdateComponent::Core),
+            LauncherMessage::ToggleAutoStable(UpdateComponent::Core),
+            LauncherMessage::InspectCache,
+            LauncherMessage::PurgeCache {
+                categories: None,
+                dry_run: true,
+            },
+            LauncherMessage::ExportDiagnostics,
+        ] {
+            let err = app.apply_message_with_actions(msg, &mut offline);
+            assert!(err.is_err());
+            assert!(!app.last_status().is_empty());
+        }
+        Ok(())
+    }
+}

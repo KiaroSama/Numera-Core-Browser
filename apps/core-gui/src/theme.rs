@@ -248,3 +248,43 @@ fn relative_luminance(hex: &str) -> Result<f64, CoreError> {
     };
     Ok(0.2126 * channel(c.r) + 0.7152 * channel(c.g) + 0.0722 * channel(c.b))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn palette_contrast_and_tauri_theme_helpers_work() -> Result<(), CoreError> {
+        assert_eq!(
+            resolve_chrome_mode(ChromeThemeMode::System, true),
+            ResolvedChromeMode::Dark
+        );
+        assert_eq!(
+            resolve_chrome_mode(ChromeThemeMode::System, false),
+            ResolvedChromeMode::Light
+        );
+        assert_eq!(
+            resolve_chrome_mode(ChromeThemeMode::Dark, false),
+            ResolvedChromeMode::Dark
+        );
+        assert_eq!(
+            resolve_chrome_mode(ChromeThemeMode::Light, true),
+            ResolvedChromeMode::Light
+        );
+
+        let dark = load_palette(ResolvedChromeMode::Dark)?;
+        assert_eq!(primary_button_bg_hex(&dark), dark.accent_strong);
+        assert_eq!(primary_button_fg_hex(&dark), "#ffffff");
+        assert_eq!(to_tauri_theme(&dark)?, tauri::Theme::Dark);
+
+        let light = load_palette(ResolvedChromeMode::Light)?;
+        assert_eq!(primary_button_bg_hex(&light), light.accent);
+        assert_eq!(to_tauri_theme(&light)?, tauri::Theme::Light);
+
+        assert!(contrast_ratio(&dark.text_primary, &dark.surface_page)? >= 4.5);
+        assert!(contrast_ratio(&light.text_primary, &light.surface_page)? >= 4.5);
+        assert!(parse_hex_color("#fff").is_err());
+        assert!(parse_hex_color("#zzzzzz").is_err());
+        Ok(())
+    }
+}

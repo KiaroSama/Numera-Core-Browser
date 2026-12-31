@@ -690,6 +690,17 @@ mod tests {
             dry_run: false,
         })?;
         assert!(!purge_real.dry_run);
+        actions.set_diagnostics_dir(tmp);
+        assert!(!actions.is_connected());
+        let env_actions = CoreClientActions::from_env();
+        let _ = env_actions.is_connected();
+        actions.attach_managed_daemon(LocalEndpoint::new("127.0.0.1:0".into()), "x".repeat(40));
+        assert!(actions.is_connected());
+        let _ = actions.launch_engine(EngineFamily::Chromium);
+        let _ = actions.launch_engine_with_device(
+            EngineFamily::Firefox,
+            &crate::state::DeviceSimState::default(),
+        );
         Ok(())
     }
 }
