@@ -199,7 +199,11 @@ mod tests {
     #[test]
     fn persona_profiles_cover_all_os_and_variants() -> Result<(), core_contracts::CoreError> {
         let cases = [
-            (OsFamilyFilter::Windows, "desktop-windows-1080p", "Google Inc."),
+            (
+                OsFamilyFilter::Windows,
+                "desktop-windows-1080p",
+                "Google Inc.",
+            ),
             (
                 OsFamilyFilter::Macos,
                 "desktop-macos-1440p",

@@ -192,9 +192,6 @@ mod tests {
             &base,
             &std::env::temp_dir().join("numera-other")
         ));
-        assert!(!is_safe_daemon_dir(
-            &base,
-            &base.join("..").join("escape")
-        ));
+        assert!(!is_safe_daemon_dir(&base, &base.join("..").join("escape")));
     }
 }
