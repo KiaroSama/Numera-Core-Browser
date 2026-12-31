@@ -388,6 +388,35 @@ mod tests {
         if let Ok(args) = bad {
             assert_eq!(run_explicit_plan(args), ExitCode::from(2));
         }
+        #[cfg(not(windows))]
+        {
+            let temp_dir =
+                std::env::temp_dir().join(format!("numera-uninst-{}", std::process::id()));
+            let _ = std::fs::create_dir_all(&temp_dir);
+            let standalone = Args::try_parse_from([
+                "uninstall",
+                "--quiet",
+                "--install-dir",
+                &temp_dir.to_string_lossy(),
+            ]);
+            if let Ok(args) = standalone {
+                assert_eq!(run_standalone_uninstall(&args), ExitCode::SUCCESS);
+            }
+            let _ = std::fs::remove_dir_all(&temp_dir);
+            let explicit_real = Args::try_parse_from([
+                "uninstall",
+                "--install-dir",
+                &temp_dir.to_string_lossy(),
+                "--quiet",
+            ]);
+            if let Ok(args) = explicit_real {
+                assert_eq!(run_explicit_plan(args), ExitCode::SUCCESS);
+            }
+            let _ = query_windows_install_info();
+            stop_owned_app_processes();
+            delete_windows_reg_key();
+            assert_eq!(run_msiexec("msiexec.exe", &[]), Err(ExitCode::from(3)));
+        }
         #[cfg(windows)]
         {
             assert!(is_safe_abs_dir(Path::new(r"C:\Windows\System32")));

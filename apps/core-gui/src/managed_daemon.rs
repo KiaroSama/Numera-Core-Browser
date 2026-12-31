@@ -186,5 +186,17 @@ mod tests {
         let args: Vec<_> = cmd.get_args().collect();
         assert_eq!(args.first().and_then(|s| s.to_str()), Some("__daemon"));
         assert!(args.iter().any(|s| *s == "--auth-token-env"));
+        assert!(is_safe_daemon_dir(
+            Path::new("/tmp/numera"),
+            Path::new("/tmp/numera/profiles")
+        ));
+        assert!(!is_safe_daemon_dir(
+            Path::new("/tmp/numera"),
+            Path::new("/tmp/other")
+        ));
+        assert!(!is_safe_daemon_dir(
+            Path::new("/tmp/numera"),
+            Path::new("/tmp/numera/../escape")
+        ));
     }
 }
