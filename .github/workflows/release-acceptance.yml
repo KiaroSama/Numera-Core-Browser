@@ -446,7 +446,7 @@ jobs:
               & $signtool verify /pa /tw $path
               if ($LASTEXITCODE -ne 0) { throw "Authenticode verification failed: $path" }
             }
-            $null = New-Item -Type Directory -Path publish
+            $null = New-Item -Type Directory -Force -Path publish
             foreach ($arch in @('x64', 'arm64')) {
               $base = "numera-core-$env:VERSION-windows-$arch"
               $portable = "$base-portable.zip"
