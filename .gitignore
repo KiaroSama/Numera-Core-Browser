@@ -73,6 +73,11 @@ desktop.ini
 /scripts/gcp-spot-runner.ps1
 /tests/browser-e2e/dist/
 /tests/browser-e2e/node_modules/
+/apps/core-web/node_modules/
+/apps/core-web/.next/
+/apps/core-web/out/
+/apps/core-web/coverage/
+/apps/core-gui/gen/
 
 # Hook Maker: local/private files (auto-managed)
 /.env

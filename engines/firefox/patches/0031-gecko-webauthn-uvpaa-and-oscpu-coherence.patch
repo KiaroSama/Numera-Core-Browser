@@ -1,0 +1,22 @@
+--- a/dom/webauthn/WebAuthnHandler.cpp
++++ b/dom/webauthn/WebAuthnHandler.cpp
+@@ -22,6 +22,7 @@
+ #include "mozilla/glean/DomWebauthnMetrics.h"
+ #include "nsContentUtils.h"
+ #include "nsHTMLDocument.h"
++#include "mozilla/StaticPrefs_numera.h"
+ #include "nsIURIMutator.h"
+ #include "nsThreadUtils.h"
+ 
+@@ -676,6 +677,11 @@
+ }
+ 
+ void WebAuthnHandler::IsUVPAA(const RefPtr<Promise>& aPromise) {
++  const int32_t uvpaaPref = StaticPrefs::numera_identity_webauthn_uvpaa();
++  if (uvpaaPref == 0 || uvpaaPref == 1) {
++    aPromise->MaybeResolve(uvpaaPref == 1);
++    return;
++  }
+   if (!MaybeCreateActor()) {
+     aPromise->MaybeReject(NS_ERROR_DOM_OPERATION_ERR);
+     return;

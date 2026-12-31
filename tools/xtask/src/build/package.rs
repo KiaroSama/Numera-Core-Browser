@@ -65,6 +65,106 @@ pub struct UnsignedDevelopmentPackage {
     pub notice_paths: Vec<String>,
 }
 
+pub fn verify_chromium_branding_artifacts(runtime_dir: &Path) -> Result<(), String> {
+    for pak_name in ["chrome_100_percent.pak", "chrome_200_percent.pak"] {
+        let pak_path = runtime_dir.join(pak_name);
+        if pak_path.is_file() {
+            let bytes = fs::read(&pak_path)
+                .map_err(|err| format!("Cannot read {pak_name} for branding check: {err}"))?;
+            verify_pak_v5_no_stock_logo(&bytes, pak_name)?;
+        }
+    }
+    let en_pak = runtime_dir.join("locales").join("en-US.pak");
+    if en_pak.is_file() {
+        let bytes = fs::read(&en_pak)
+            .map_err(|err| format!("Cannot read en-US.pak for branding check: {err}"))?;
+        if !bytes.windows(b"Numera Chromium".len()).any(|w| w == b"Numera Chromium") {
+            return Err("locales/en-US.pak does not contain 'Numera Chromium' branding.".into());
+        }
+    }
+    Ok(())
+}
+
+/// Inspect PAK v5 PNG entries and fail if known stock Chromium product-logo IDs survive.
+pub fn verify_pak_v5_no_stock_logo(bytes: &[u8], pak_name: &str) -> Result<(), String> {
+    if bytes.len() < 12 {
+        return Err(format!("{pak_name} is too small to be a valid PAK v5 archive."));
+    }
+    let version = u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]);
+    if version != 5 {
+        return Ok(());
+    }
+    let res_count = u16::from_le_bytes([bytes[8], bytes[9]]) as usize;
+    let table_end = 12usize
+        .checked_add((res_count + 1).checked_mul(6).ok_or("PAK table overflow")?)
+        .ok_or("PAK table end overflow")?;
+    if bytes.len() < table_end {
+        return Err(format!("{pak_name} resource table is truncated."));
+    }
+    // Resource IDs 13303 (32px/64px product logo) and 13305 (16px/32px product logo).
+    for i in 0..res_count {
+        let off = 12 + i * 6;
+        let rid = u16::from_le_bytes([bytes[off], bytes[off + 1]]);
+        if rid != 13303 && rid != 13305 {
+            continue;
+        }
+        let start = u32::from_le_bytes([
+            bytes[off + 2],
+            bytes[off + 3],
+            bytes[off + 4],
+            bytes[off + 5],
+        ]) as usize;
+        let next_off = off + 6;
+        let end = u32::from_le_bytes([
+            bytes[next_off + 2],
+            bytes[next_off + 3],
+            bytes[next_off + 4],
+            bytes[next_off + 5],
+        ]) as usize;
+        if end > start && end <= bytes.len() {
+            let blob = &bytes[start..end];
+            if blob.starts_with(b"\x89PNG\r\n\x1a\n") {
+                // Decode PNG center pixel to guard against stock Chromium blue (26,115,232)/(66,133,244).
+                if contains_stock_chromium_blue_signature(blob) {
+                    return Err(format!(
+                        "{pak_name} entry {rid} still resembles stock Chromium blue logo."
+                    ));
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+fn contains_stock_chromium_blue_signature(png_bytes: &[u8]) -> bool {
+    let decoder = png::Decoder::new(std::io::Cursor::new(png_bytes));
+    let Ok(mut reader) = decoder.read_info() else {
+        return false;
+    };
+    let Some(buf_len) = reader.output_buffer_size() else {
+        return false;
+    };
+    let mut buf = vec![0u8; buf_len];
+    let Ok(info) = reader.next_frame(&mut buf) else {
+        return false;
+    };
+    let (w, h) = (info.width as usize, info.height as usize);
+    if w == 0 || h == 0 {
+        return false;
+    }
+    let bpp = match info.color_type {
+        png::ColorType::Rgba => 4,
+        png::ColorType::Rgb => 3,
+        _ => return false,
+    };
+    let pixel = |x: usize, y: usize| -> (u8, u8, u8) {
+        let i = (y * w + x) * bpp;
+        (buf[i], buf[i + 1], buf[i + 2])
+    };
+    let is_stock_blue = |(r, g, b): (u8, u8, u8)| r < 90 && (105..=160).contains(&g) && b > 200;
+    is_stock_blue(pixel(w / 2, h / 2)) || is_stock_blue(pixel(w / 2, h / 6))
+}
+
 /// Validate build outputs and their stage records without running any compiler.
 pub fn build_engine(req: &BuildRequest) -> Result<BuildEvidence, String> {
     let valid_version = req.upstream_version.split('.').count() == 4
@@ -208,6 +308,7 @@ fn copy_runtime(evidence: &BuildEvidence, out_dir: &Path) -> Result<(), String> 
 
 fn runtime_inventory(dir: &Path) -> Result<BTreeMap<String, String>, String> {
     ensure_directory(dir)?;
+    verify_chromium_branding_artifacts(dir)?;
     Ok(inventory_tree(dir, None)?
         .into_iter()
         .map(|(path, hash)| (format!("{RUNTIME_PREFIX}{path}"), hash))
@@ -222,6 +323,49 @@ pub fn assert_not_production_approved(_pkg: &UnsignedDevelopmentPackage) -> Resu
 mod tests {
     use super::*;
     use crate::build::checkpoint::create_checkpoint;
+
+    #[test]
+    fn pak_logo_verifier_rejects_stock_blue_and_accepts_numera_logo() -> Result<(), String> {
+        // Encode a 16x16 stock Chromium blue PNG (26, 115, 232, 255).
+        let mut stock_png = Vec::new();
+        {
+            let mut enc = png::Encoder::new(&mut stock_png, 16, 16);
+            enc.set_color(png::ColorType::Rgba);
+            enc.set_depth(png::BitDepth::Eight);
+            let mut writer = enc.write_header().map_err(|e| e.to_string())?;
+            let pixels = [26u8, 115, 232, 255].repeat(16 * 16);
+            writer.write_image_data(&pixels).map_err(|e| e.to_string())?;
+        }
+        assert!(contains_stock_chromium_blue_signature(&stock_png));
+
+        let custom_png = fs::read(
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../engines/chromium/branding/product_logo_64.png"),
+        )
+        .map_err(|e| e.to_string())?;
+        assert!(!contains_stock_chromium_blue_signature(&custom_png));
+
+        // Build minimal PAK v5 archive containing resource ID 13303.
+        let mut pak = Vec::new();
+        pak.extend_from_slice(&5u32.to_le_bytes()); // version
+        pak.extend_from_slice(&[1u8, 0, 0, 0]); // encoding + padding
+        pak.extend_from_slice(&1u16.to_le_bytes()); // res_count = 1
+        pak.extend_from_slice(&0u16.to_le_bytes()); // alias_count = 0
+        let data_offset = 12u32 + 12u32;
+        pak.extend_from_slice(&13303u16.to_le_bytes());
+        pak.extend_from_slice(&data_offset.to_le_bytes());
+        pak.extend_from_slice(&0u16.to_le_bytes());
+        pak.extend_from_slice(&(data_offset + stock_png.len() as u32).to_le_bytes());
+        pak.extend_from_slice(&stock_png);
+        assert!(verify_pak_v5_no_stock_logo(&pak, "chrome_200_percent.pak").is_err());
+
+        let mut good_pak = pak[..18].to_vec();
+        good_pak.extend_from_slice(&0u16.to_le_bytes());
+        good_pak.extend_from_slice(&(data_offset + custom_png.len() as u32).to_le_bytes());
+        good_pak.extend_from_slice(&custom_png);
+        verify_pak_v5_no_stock_logo(&good_pak, "chrome_200_percent.pak")?;
+        Ok(())
+    }
 
     fn build_request(root: &Path) -> Result<BuildRequest, String> {
         let runtime_dir = root.join("runtime files");

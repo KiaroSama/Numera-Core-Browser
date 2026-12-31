@@ -1,0 +1,34 @@
+--- a/third_party/blink/renderer/core/css/media_query_evaluator.cc
++++ b/third_party/blink/renderer/core/css/media_query_evaluator.cc
+@@ -952,6 +952,14 @@
+                                      const MediaValues& media_values) {
+   int available_hover_types = media_values.AvailableHoverTypes();
+ 
++  const std::string hv =
++      ReadNumeraSetting("numera-media-hover", "NUMERA_MEDIA_HOVER");
++  if (hv == "none") {
++    available_hover_types = static_cast<int>(HoverType::kHoverNone);
++  } else if (hv == "hover") {
++    available_hover_types = static_cast<int>(HoverType::kHoverHoverType);
++  }
++
+   if (!value.IsValid()) {
+     return available_hover_types & ~static_cast<int>(HoverType::kHoverNone);
+   }
+@@ -1065,6 +1073,16 @@
+                                        const MediaValues& media_values) {
+   int available_pointers = media_values.AvailablePointerTypes();
+ 
++  const std::string ptr =
++      ReadNumeraSetting("numera-media-pointer", "NUMERA_MEDIA_POINTER");
++  if (ptr == "none") {
++    available_pointers = static_cast<int>(PointerType::kPointerNone);
++  } else if (ptr == "coarse") {
++    available_pointers = static_cast<int>(PointerType::kPointerCoarseType);
++  } else if (ptr == "fine") {
++    available_pointers = static_cast<int>(PointerType::kPointerFineType);
++  }
++
+   if (!value.IsValid()) {
+     return available_pointers & ~static_cast<int>(PointerType::kPointerNone);
+   }

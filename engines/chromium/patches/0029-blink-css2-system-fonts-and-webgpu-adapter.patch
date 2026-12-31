@@ -1,0 +1,39 @@
+--- a/third_party/blink/renderer/modules/webgpu/gpu_adapter_info.cc
++++ b/third_party/blink/renderer/modules/webgpu/gpu_adapter_info.cc
+@@ -6,6 +6,7 @@
+ 
+ #include "third_party/blink/renderer/modules/webgpu/gpu_memory_heap_info.h"
+ #include "third_party/blink/renderer/modules/webgpu/gpu_subgroup_matrix_config.h"
++#include "third_party/blink/renderer/platform/numera_identity.h"
+ 
+ namespace blink {
+ 
+@@ -22,13 +23,25 @@
+                                const std::optional<uint32_t> d3d_shader_model,
+                                const std::optional<uint32_t> vk_driver_version,
+                                const String& power_preference)
+-    : vendor_(vendor),
+-      architecture_(architecture),
++    : vendor_([&]() {
++        std::string v =
++            ReadNumeraSetting("numera-webgpu-vendor", "NUMERA_WEBGPU_VENDOR");
++        return v.empty() ? vendor : String::FromUtf8(v);
++      }()),
++      architecture_([&]() {
++        std::string a = ReadNumeraSetting("numera-webgpu-architecture",
++                                          "NUMERA_WEBGPU_ARCHITECTURE");
++        return a.empty() ? architecture : String::FromUtf8(a);
++      }()),
+       subgroup_min_size_(subgroup_min_size),
+       subgroup_max_size_(subgroup_max_size),
+       is_fallback_adapter_(is_fallback_adapter),
+       device_(device),
+-      description_(description),
++      description_([&]() {
++        std::string d = ReadNumeraSetting("numera-webgpu-description",
++                                          "NUMERA_WEBGPU_DESCRIPTION");
++        return d.empty() ? description : String::FromUtf8(d);
++      }()),
+       driver_(driver),
+       backend_(backend),
+       type_(type),

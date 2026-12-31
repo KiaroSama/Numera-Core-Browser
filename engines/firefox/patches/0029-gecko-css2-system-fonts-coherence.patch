@@ -1,0 +1,52 @@
+--- a/layout/base/nsLayoutUtils.cpp
++++ b/layout/base/nsLayoutUtils.cpp
+@@ -33,6 +33,7 @@
+ #include "imgIContainer.h"
+ #include "imgIRequest.h"
+ #include "mozilla/AccessibleCaretEventHub.h"
++#include "mozilla/StaticPrefs_numera.h"
+ 
+ static void GetSpoofedSystemFontForRFP(LookAndFeel::FontID aFontID,
+                                        gfxFontStyle& aStyle, nsAString& aName);
+@@ -9904,7 +9905,36 @@
+                                       const Document* aDocument) {
+   gfxFontStyle fontStyle;
+   nsAutoString systemFontName;
+-  if (aDocument->ShouldResistFingerprinting(
++  nsAutoCString numeraSystemUi;
++  {
++    const auto prefLock = StaticPrefs::numera_identity_font_systemUi();
++    if (!prefLock->IsEmpty()) {
++      numeraSystemUi.Assign(*prefLock);
++    }
++  }
++  if (!numeraSystemUi.IsEmpty()) {
++    CopyUTF8toUTF16(numeraSystemUi, systemFontName);
++    fontStyle.systemFont = true;
++    if (numeraSystemUi.EqualsLiteral("-apple-system")) {
++      switch (aFontID) {
++        case LookAndFeel::FontID::Caption:
++        case LookAndFeel::FontID::Menu:
++          fontStyle.size = 13;
++          break;
++        case LookAndFeel::FontID::SmallCaption:
++          fontStyle.weight = gfxFontStyle::FontWeight::BOLD;
++          [[fallthrough]];
++        case LookAndFeel::FontID::MessageBox:
++        case LookAndFeel::FontID::StatusBar:
++          fontStyle.size = 11;
++          break;
++        default:
++          fontStyle.size = 12;
++          break;
++      }
++    } else if (numeraSystemUi.EqualsLiteral("Segoe UI") ||
++               numeraSystemUi.EqualsLiteral("Roboto")) {
++      fontStyle.size = 12;
++    } else {
++      fontStyle.size = 15;
++    }
++  } else if (aDocument->ShouldResistFingerprinting(
+           RFPTarget::FontVisibilityRestrictGenerics)) {
+     GetSpoofedSystemFontForRFP(aFontID, fontStyle, systemFontName);
+   } else if (!LookAndFeel::GetFont(aFontID, systemFontName, fontStyle)) {

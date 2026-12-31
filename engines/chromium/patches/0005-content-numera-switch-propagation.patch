@@ -84,6 +84,10 @@ diff --git a/content/browser/renderer_host/render_process_host_impl.cc b/content
 +      "numera-line-break-crlf",
 +      "numera-emoji-font",
 +      "numera-headless-frame",
++      "numera-navigator-vendor",
++      "numera-webgpu-vendor",
++      "numera-webgpu-architecture",
++      "numera-webgpu-description",
    };
    renderer_cmd->CopySwitchesFrom(browser_cmd, kSwitchNames);
  

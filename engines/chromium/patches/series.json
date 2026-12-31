@@ -55,7 +55,7 @@
       "regression_fixture": "tests/fixtures/identity/desktop-windows-coherent.json",
       "rebase_condition": "Rebase on every Chromium milestone update when RenderProcessHostImpl switch lists or platform BUILD.gn change.",
       "path": "engines/chromium/patches/0005-content-numera-switch-propagation.patch",
-      "sha256": "d0b75f42849185ab7de6cf980f6cde8365c9c5bdb4b3dab2304f937a90d3e278"
+      "sha256": "13a1a3b85baec92f43ffd38c1a01a47453c98ffb0f380b02755ded0047ff216d"
     },
     {
       "id": "blink-timezone-locale-override",
@@ -247,7 +247,7 @@
     {
       "id": "chromium-numera-chrome-branding",
       "path": "engines/chromium/patches/0023-chromium-numera-chrome-branding.patch",
-      "sha256": "69508c0b1875e1e1688f0bb2164cab33059a4475b6d1bbd29624f3c3ad976fa2",
+      "sha256": "428529679d5162fbade98f5157fb22655a7740125f652566c308ed9fc4d8a4f1",
       "upstream_version": "158.0.8127.88",
       "license": "BSD-3-Clause",
       "rationale": "Rebrand Chromium product name, installer label, Task Manager title, and browser window title suffix to Numera Chrome while keeping executable filename and User-Agent/Sec-CH-UA intact.",
@@ -298,6 +298,39 @@
       "affected_surface": "components/crash/core/app/crash_reporter_client.cc,components/crash/core/app/crashpad.cc",
       "regression_fixture": "tests/fixtures/identity/desktop-windows-baseline.json",
       "rebase_condition": "When upstream Chromium changes the patched branding or privacy target lines."
+    },
+    {
+      "id": "chromium-apple-ios-macos-navigator-and-platform",
+      "path": "engines/chromium/patches/0028-blink-apple-ios-macos-navigator-and-platform.patch",
+      "upstream_version": "158.0.8127.88",
+      "license": "BSD-3-Clause",
+      "rationale": "Override GetUserAgentPlatform/GetUnifiedPlatform for cross-OS personas, support navigator.vendor override for Apple personas, and suppress webdriver when a persona is configured.",
+      "affected_surface": "components/embedder_support/user_agent_utils.cc,third_party/blink/renderer/core/frame/navigator_id.cc,third_party/blink/renderer/core/frame/navigator.cc",
+      "regression_fixture": "tests/fixtures/identity/desktop-windows-baseline.json",
+      "rebase_condition": "When upstream Chromium changes user_agent_utils or NavigatorID.",
+      "sha256": "403b8c84189b419e1c5b8baf5e014fac64d94fb9dd697867f557b2ca296675ae"
+    },
+    {
+      "id": "chromium-css2-system-fonts-and-webgpu-adapter",
+      "path": "engines/chromium/patches/0029-blink-css2-system-fonts-and-webgpu-adapter.patch",
+      "upstream_version": "158.0.8127.88",
+      "license": "BSD-3-Clause",
+      "rationale": "Honor numera-webgpu-vendor, numera-webgpu-architecture, and numera-webgpu-description in GPUAdapterInfo to match WebGL personas.",
+      "affected_surface": "third_party/blink/renderer/modules/webgpu/gpu_adapter_info.cc",
+      "regression_fixture": "tests/fixtures/identity/desktop-windows-baseline.json",
+      "rebase_condition": "When upstream Chromium changes GPUAdapterInfo constructor.",
+      "sha256": "e1d62c5939d6ce77eb889f63c5be5de4be25d8f9cc7e8705e2912cff9e105bcb"
+    },
+    {
+      "id": "chromium-any-pointer-any-hover-coherence",
+      "path": "engines/chromium/patches/0030-blink-any-pointer-any-hover-coherence.patch",
+      "upstream_version": "158.0.8127.88",
+      "license": "BSD-3-Clause",
+      "rationale": "Align CSS MQ4 any-pointer and any-hover media queries with configured numera-media-pointer and numera-media-hover personas.",
+      "affected_surface": "third_party/blink/renderer/core/css/media_query_evaluator.cc",
+      "regression_fixture": "tests/fixtures/identity/desktop-windows-baseline.json",
+      "rebase_condition": "When upstream Chromium changes AnyPointerMediaFeatureEval/AnyHoverMediaFeatureEval.",
+      "sha256": "3247478992f2d9796039667a6615b6f33cf4a7001c27461875fee01830868c0a"
     }
   ]
 }

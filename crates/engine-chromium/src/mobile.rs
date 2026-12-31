@@ -57,16 +57,27 @@ pub fn build_chromium_mobile_policy(
     let geometry = &device.geometry;
     let cdp_max_touch_points = device.interaction.max_touch_points;
     let cdp_touch_enabled = cdp_max_touch_points > 0;
-    let mut args = vec![
-        format!(
-            "--window-size={},{}",
-            geometry.viewport_width, geometry.viewport_height
-        ),
-        format!(
-            "--force-device-scale-factor={}",
-            geometry.device_pixel_ratio
-        ),
-    ];
+    // A3 / #27: Desktop profiles launch maximized; mobile presets keep real mobile viewport.
+    let mut args = if device.device_mode == DeviceMode::Desktop {
+        vec![
+            "--start-maximized".into(),
+            format!(
+                "--force-device-scale-factor={}",
+                geometry.device_pixel_ratio
+            ),
+        ]
+    } else {
+        vec![
+            format!(
+                "--window-size={},{}",
+                geometry.viewport_width, geometry.viewport_height
+            ),
+            format!(
+                "--force-device-scale-factor={}",
+                geometry.device_pixel_ratio
+            ),
+        ]
+    };
     if cdp_touch_enabled {
         args.push("--touch-events=enabled".into());
     }
@@ -191,6 +202,7 @@ mod tests {
         assert!(!policy.ua_ch_mobile);
         assert!(policy.sandbox_preserved && policy.gpu_acceleration_preserved);
         assert_eq!(policy.args.len(), 2);
+        assert_eq!(policy.args[0], "--start-maximized");
         Ok(())
     }
 

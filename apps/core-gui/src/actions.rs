@@ -108,6 +108,11 @@ impl CoreClientActions {
         self.endpoint.is_some() && self.credential.is_some()
     }
 
+    pub fn attach_managed_daemon(&mut self, endpoint: LocalEndpoint, token: String) {
+        self.endpoint = Some(endpoint);
+        self.credential = CredentialRef::new(token).ok();
+    }
+
     pub fn set_diagnostics_dir(&mut self, path: PathBuf) {
         self.diagnostics_dir = Some(path);
     }

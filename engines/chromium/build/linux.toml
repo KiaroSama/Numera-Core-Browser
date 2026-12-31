@@ -5,7 +5,7 @@ min_ram_gib = 15
 checkpoint_stages = 2
 
 [branding]
-product_name = "Numera Chrome"
+product_name = "Numera Chromium"
 claims_identity_features = false
 
 # Build native Chromium chrome and keep upstream sandbox defaults.
@@ -22,4 +22,7 @@ use_official_google_api_keys = false
 google_api_key = ""
 enable_reporting = false
 use_mold = false
+clang_use_chrome_plugins = false
+chrome_pgo_phase = 0
+enable_precompiled_headers = false
 treat_warnings_as_errors = false

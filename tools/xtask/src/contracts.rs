@@ -293,7 +293,7 @@ fn verify_license_inventory(repo_root: &Path) -> Result<usize, String> {
             if entry.kind == "asset" {
                 let asset_rel = match entry.id.as_str() {
                     "numera-brand-logo" => Some("assets/branding/logo.svg"),
-                    "numera-chrome-emblem" => Some("assets/branding/numera-chrome.svg"),
+                    "numera-chrome-emblem" => Some("assets/branding/numera-chromium.svg"),
                     "numera-firefox-emblem" => Some("assets/branding/numera-firefox.svg"),
                     _ => None,
                 };
@@ -360,7 +360,19 @@ fn verify_source_line_budgets(repo_root: &Path) -> Result<usize, String> {
                 let entry = entry.map_err(|e| format!("dir entry err: {e}"))?;
                 let path = entry.path();
                 if path.is_dir() {
-                    if path.file_name().and_then(|n| n.to_str()) != Some("target") {
+                    let skip = matches!(
+                        path.file_name().and_then(|n| n.to_str()),
+                        Some(
+                            "target"
+                                | "node_modules"
+                                | ".next"
+                                | "out"
+                                | "dist"
+                                | "gen"
+                                | "coverage"
+                        )
+                    );
+                    if !skip {
                         stack.push(path);
                     }
                 } else if path.extension().and_then(|e| e.to_str()) == Some("rs") {

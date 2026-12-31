@@ -175,7 +175,7 @@ impl InstallComponent {
         match self {
             Self::Cli => "CLI runtime",
             Self::Gui => "Desktop GUI",
-            Self::Chromium => "Numera Chrome engine",
+            Self::Chromium => "Numera Chromium engine",
             Self::Firefox => "Numera Firefox engine",
         }
     }
@@ -184,7 +184,7 @@ impl InstallComponent {
         match self {
             Self::Cli => "Daemon, multi-call CLI commands, and local MCP server.",
             Self::Gui => "Desktop runtime console with bundled fonts.",
-            Self::Chromium => "Optional Numera Chrome runtime package.",
+            Self::Chromium => "Optional Numera Chromium runtime package.",
             Self::Firefox => "Optional Numera Firefox runtime package.",
         }
     }
@@ -280,7 +280,7 @@ pub const fn cache_category_label(category: CacheCategory) -> &'static str {
 
 pub const fn engine_label(engine: EngineFamily) -> &'static str {
     match engine {
-        EngineFamily::Chromium => "Numera Chrome",
+        EngineFamily::Chromium => "Numera Chromium",
         EngineFamily::Firefox => "Numera Firefox",
     }
 }

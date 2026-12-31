@@ -343,18 +343,18 @@
       "revision": "3.0.0"
     },
     {
-      "id": "iced",
+      "id": "tauri",
       "kind": "dependency",
       "disposition": "adopt",
-      "purpose": "Pure-Rust native GUI launcher and settings interface (tiny-skia + advanced-shaping RTL, zero WebView).",
-      "license_expression": "MIT",
+      "purpose": "Pure-Rust desktop application shell hosting the Next.js 16 static-export runtime console.",
+      "license_expression": "Apache-2.0 OR MIT",
       "license_paths": [],
       "notice_paths": [],
       "ships_in": [
         "Numera core Browser"
       ],
-      "source_url": "https://crates.io/crates/iced/0.14.0",
-      "revision": "0.14.0"
+      "source_url": "https://crates.io/crates/tauri/2.13.1",
+      "revision": "2.13.1"
     },
     {
       "id": "embed-resource",

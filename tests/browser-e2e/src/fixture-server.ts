@@ -132,6 +132,9 @@ const [worker, mediaDevicesCount, speechVoicesCount, canvasToBlobHash, offscreen
   ]);
 document.querySelector('#probe-json').textContent = JSON.stringify({
   userAgent: navigator.userAgent, platform: navigator.platform,
+  vendor: navigator.vendor ?? null,
+  anyPointerFine: globalThis.matchMedia?.('(any-pointer: fine)')?.matches ?? null,
+  anyHoverHover: globalThis.matchMedia?.('(any-hover: hover)')?.matches ?? null,
   hardwareConcurrency: navigator.hardwareConcurrency, maxTouchPoints: navigator.maxTouchPoints,
   screenWidth: screen.width, screenHeight: screen.height,
   webglVendor: webgl?.getParameter(debug?.UNMASKED_VENDOR_WEBGL ?? webgl.VENDOR) ?? null,

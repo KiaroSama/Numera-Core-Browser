@@ -12,8 +12,9 @@ name = "numera-core-gui"
 path = "src/main.rs"
 
 [dependencies]
-iced.workspace = true
+open.workspace = true
 png = "0.18.1"
+tauri.workspace = true
 uuid.workspace = true
 core-domain.workspace = true
 core-contracts.workspace = true
@@ -25,7 +26,7 @@ serde_json.workspace = true
 tokio.workspace = true
 
 [build-dependencies]
-embed-resource.workspace = true
+tauri-build.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

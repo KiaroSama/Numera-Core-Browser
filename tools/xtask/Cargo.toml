@@ -13,6 +13,7 @@ core-domain.workspace = true
 core-identity.workspace = true
 core-updater.workspace = true
 jiff.workspace = true
+png = "0.18.1"
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true

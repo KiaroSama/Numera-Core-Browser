@@ -225,6 +225,38 @@
       "upstream_version": "161.0",
       "license": "MPL-2.0",
       "rationale": "Avoid leaking persisted XUL top-level window coordinates across Linux sessions by deferring initial placement to the window manager."
+    },
+    {
+      "id": "gecko-css2-system-fonts-coherence",
+      "path": "engines/firefox/patches/0029-gecko-css2-system-fonts-coherence.patch",
+      "upstream_version": "161.0",
+      "license": "MPL-2.0",
+      "rationale": "Honor numera.identity.font.systemUi in ComputeSystemFont so CSS2 system font keywords report -apple-system / Segoe UI / Roboto matching the active OS persona.",
+      "sha256": "33c640bae74a5c299dac2c7acd3c4440c0c22d3c4b7f8d45f1d099b4a35f8da1"
+    },
+    {
+      "id": "gecko-touchscreen-and-pointer-coherence",
+      "path": "engines/firefox/patches/0030-gecko-touchscreen-and-pointer-coherence.patch",
+      "upstream_version": "161.0",
+      "license": "MPL-2.0",
+      "rationale": "Align TouchEvent::PrefEnabled with configured numera.identity.maxTouchPoints so mobile touch profiles expose TouchEvent cleanly.",
+      "sha256": "53133110b03a387c6c378e912d7d652849f3c7950001e2843ea1ed0d55356c7d"
+    },
+    {
+      "id": "gecko-webauthn-uvpaa-and-oscpu-coherence",
+      "path": "engines/firefox/patches/0031-gecko-webauthn-uvpaa-and-oscpu-coherence.patch",
+      "upstream_version": "161.0",
+      "license": "MPL-2.0",
+      "rationale": "Honor numera.identity.webauthn.uvpaa in WebAuthnHandler::IsUVPAA for macOS Touch ID and iPhone Face ID persona consistency.",
+      "sha256": "88728ae01575f555429cfeed09640ef1a44e3009c942ad7826d9be000f27eb4c"
+    },
+    {
+      "id": "gecko-stock-cost-parity",
+      "path": "engines/firefox/patches/0032-gecko-stock-cost-parity.patch",
+      "upstream_version": "161.0",
+      "license": "MPL-2.0",
+      "rationale": "Run native HardwareConcurrency path before applying numera.identity.hardwareConcurrency override for getter timing parity.",
+      "sha256": "70f6afbd96b3bb1d4e7c7232bbbef70c62ac21d491d7aefe95829236bf05b1cc"
     }
   ]
 }

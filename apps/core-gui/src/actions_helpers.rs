@@ -25,12 +25,13 @@ pub(crate) fn apply_device_preset_args(
     let Ok(id) = core_identity::DevicePresetId::parse(&device.preset_id) else {
         return;
     };
+    let engine_version = match engine {
+        EngineFamily::Chromium => "159.0.8154.34",
+        EngineFamily::Firefox => "161.0",
+    };
     let build = core_identity::EngineBuild {
         engine_family: engine,
-        engine_version: match engine {
-            EngineFamily::Chromium => "159.0.8154.34".into(),
-            EngineFamily::Firefox => "161.0".into(),
-        },
+        engine_version: engine_version.into(),
         host_platform: host,
     };
     let Ok(resolved) = core_identity::resolve_device_with_overrides(
@@ -43,13 +44,53 @@ pub(crate) fn apply_device_preset_args(
     ) else {
         return;
     };
+    let profile = crate::persona::persona_profile(device.os_family, &id, engine_version);
+    let is_desktop = resolved.device_mode == core_domain::DeviceMode::Desktop;
     let crlf = usize::from(device.os_family == crate::state::OsFamilyFilter::Windows);
     match engine {
         EngineFamily::Chromium => {
+            // A3 / #27: Desktop profiles launch maximized; mobile presets keep real mobile viewport.
+            if is_desktop {
+                cmd.arg("--start-maximized");
+            } else {
+                cmd.arg(format!(
+                    "--window-size={},{}",
+                    resolved.geometry.viewport_width, resolved.geometry.viewport_height
+                ));
+                cmd.arg("--touch-events=enabled");
+            }
+            cmd.arg(format!("--user-agent={}", profile.chromium_ua));
+            cmd.arg(format!("--numera-ua-platform={}", profile.ua_platform));
             cmd.arg(format!(
-                "--window-size={},{}",
-                resolved.geometry.viewport_width, resolved.geometry.viewport_height
+                "--numera-ua-platform-version={}",
+                profile.ua_platform_version
             ));
+            cmd.arg(format!(
+                "--numera-ua-architecture={}",
+                profile.ua_architecture
+            ));
+            cmd.arg(format!("--numera-ua-bitness={}", profile.ua_bitness));
+            cmd.arg(format!("--numera-ua-wow64={}", usize::from(profile.ua_wow64)));
+            cmd.arg(format!(
+                "--numera-ua-mobile={}",
+                usize::from(resolved.user_agent_mobile)
+            ));
+            if let Some(model) = resolved.ua_ch_model.as_deref() {
+                cmd.arg(format!("--numera-ua-model={model}"));
+            }
+            cmd.arg(format!(
+                "--numera-navigator-platform={}",
+                resolved.navigator_platform
+            ));
+            cmd.arg(format!(
+                "--numera-navigator-vendor={}",
+                profile.navigator_vendor
+            ));
+            cmd.arg(format!(
+                "--numera-hardware-concurrency={}",
+                profile.hardware_concurrency
+            ));
+            cmd.arg(format!("--numera-device-memory={}", profile.device_memory_gb));
             cmd.arg(format!(
                 "--numera-screen-width={}",
                 resolved.geometry.screen_width
@@ -59,12 +100,29 @@ pub(crate) fn apply_device_preset_args(
                 resolved.geometry.screen_height
             ));
             cmd.arg(format!(
+                "--numera-screen-avail-width={}",
+                resolved.geometry.avail_width
+            ));
+            cmd.arg(format!(
+                "--numera-screen-avail-height={}",
+                resolved.geometry.avail_height
+            ));
+            cmd.arg(format!(
                 "--numera-max-touch-points={}",
                 resolved.interaction.max_touch_points
             ));
             cmd.arg(format!(
-                "--numera-navigator-platform={}",
-                resolved.navigator_platform
+                "--numera-media-pointer={}",
+                resolved.interaction.pointer.as_css_keyword()
+            ));
+            cmd.arg(format!(
+                "--numera-media-hover={}",
+                resolved.interaction.hover.as_css_keyword()
+            ));
+            cmd.arg(format!("--numera-media-color-gamut={}", profile.color_gamut));
+            cmd.arg(format!(
+                "--numera-media-dynamic-range={}",
+                profile.dynamic_range
             ));
             cmd.arg(format!(
                 "--numera-screen-orientation-type={}",
@@ -81,6 +139,24 @@ pub(crate) fn apply_device_preset_args(
             cmd.arg(format!(
                 "--force-device-scale-factor={:.2}",
                 resolved.geometry.device_pixel_ratio
+            ));
+            cmd.arg(format!("--numera-webgl-vendor={}", profile.webgl_vendor));
+            cmd.arg(format!("--numera-webgl-renderer={}", profile.webgl_renderer));
+            cmd.arg(format!("--numera-webgpu-vendor={}", profile.webgpu_vendor));
+            cmd.arg(format!(
+                "--numera-webgpu-architecture={}",
+                profile.webgpu_architecture
+            ));
+            cmd.arg(format!(
+                "--numera-webgpu-description={}",
+                profile.webgpu_description
+            ));
+            cmd.arg(format!("--numera-system-ui-font={}", profile.system_ui_font));
+            cmd.arg(format!("--numera-font-allowlist={}", profile.font_allowlist));
+            cmd.arg(format!("--numera-speech-voices={}", profile.speech_voices));
+            cmd.arg(format!(
+                "--numera-webauthn-uvpaa={}",
+                usize::from(profile.webauthn_uvpaa)
             ));
             if let Some(p) = resolved.ua_ch_platform.as_deref() {
                 cmd.arg(format!("--numera-sec-ch-ua-platform={p}"));
@@ -114,38 +190,92 @@ pub(crate) fn apply_device_preset_args(
                 return;
             }
             let _ = std::fs::create_dir_all(&dir);
-            let safe_platform: String = resolved
-                .navigator_platform
-                .chars()
-                .filter(|c| !matches!(c, '"' | '\\' | '\r' | '\n'))
-                .collect();
+            let esc = |s: &str| -> String {
+                s.chars()
+                    .filter(|c| !matches!(c, '"' | '\\' | '\r' | '\n'))
+                    .collect()
+            };
+            let pointer_cap = match resolved.interaction.pointer {
+                core_identity::PointerAccuracy::None => 1,
+                core_identity::PointerAccuracy::Coarse => 2,
+                core_identity::PointerAccuracy::Fine => 4,
+            };
+            let hover_cap =
+                i32::from(resolved.interaction.hover == core_identity::HoverCapability::Hover);
+            let touch_enabled = i32::from(resolved.interaction.max_touch_points > 0);
             let prefs = format!(
                 "user_pref(\"numera.identity.screen.width\", {});\n\
                  user_pref(\"numera.identity.screen.height\", {});\n\
+                 user_pref(\"numera.identity.screen.availWidth\", {});\n\
+                 user_pref(\"numera.identity.screen.availHeight\", {});\n\
                  user_pref(\"numera.identity.screen.dpr\", \"{:.2}\");\n\
                  user_pref(\"numera.identity.screen.orientationType\", \"{}\");\n\
                  user_pref(\"numera.identity.screen.orientationAngle\", {});\n\
-                 user_pref(\"numera.identity.navigator.maxTouchPoints\", {});\n\
+                 user_pref(\"numera.identity.maxTouchPoints\", {});\n\
+                 user_pref(\"numera.identity.hardwareConcurrency\", {});\n\
+                 user_pref(\"numera.identity.webgl.vendor\", \"{}\");\n\
+                 user_pref(\"numera.identity.webgl.renderer\", \"{}\");\n\
+                 user_pref(\"numera.identity.font.systemUi\", \"{}\");\n\
+                 user_pref(\"numera.identity.speech.voices\", \"{}\");\n\
+                 user_pref(\"numera.identity.media.pointer\", \"{}\");\n\
+                 user_pref(\"numera.identity.media.hover\", \"{}\");\n\
+                 user_pref(\"numera.identity.media.colorGamut\", \"{}\");\n\
+                 user_pref(\"numera.identity.media.dynamicRange\", \"{}\");\n\
+                 user_pref(\"numera.identity.webauthn.uvpaa\", {});\n\
                  user_pref(\"numera.identity.lineBreak.crlf\", {});\n\
+                 user_pref(\"general.useragent.override\", \"{}\");\n\
                  user_pref(\"general.platform.override\", \"{}\");\n\
+                 user_pref(\"general.oscpu.override\", \"{}\");\n\
+                 user_pref(\"dom.w3c_touch_events.enabled\", {});\n\
+                 user_pref(\"ui.primaryPointerCapabilities\", {});\n\
+                 user_pref(\"ui.allPointerCapabilities\", {});\n\
+                 user_pref(\"ui.primaryHoverCapabilities\", {});\n\
+                 user_pref(\"ui.allHoverCapabilities\", {});\n\
+                 user_pref(\"layout.css.devPixelsPerPx\", \"{:.2}\");\n\
                  user_pref(\"toolkit.telemetry.reportingpolicy.firstRun\", false);\n\
                  user_pref(\"datareporting.healthreport.uploadEnabled\", false);\n\
                  user_pref(\"app.normandy.enabled\", false);\n",
                 resolved.geometry.screen_width,
                 resolved.geometry.screen_height,
+                resolved.geometry.avail_width,
+                resolved.geometry.avail_height,
                 resolved.geometry.device_pixel_ratio,
                 resolved.orientation.screen_orientation_type(),
                 resolved.orientation.screen_orientation_angle(),
                 resolved.interaction.max_touch_points,
+                profile.hardware_concurrency,
+                esc(&profile.webgl_vendor),
+                esc(&profile.webgl_renderer),
+                esc(&profile.system_ui_font),
+                esc(&profile.speech_voices),
+                resolved.interaction.pointer.as_css_keyword(),
+                resolved.interaction.hover.as_css_keyword(),
+                esc(&profile.color_gamut),
+                esc(&profile.dynamic_range),
+                i32::from(profile.webauthn_uvpaa),
                 crlf,
-                safe_platform,
+                esc(&profile.firefox_ua),
+                esc(&resolved.navigator_platform),
+                esc(&profile.firefox_oscpu),
+                touch_enabled,
+                pointer_cap,
+                pointer_cap,
+                hover_cap,
+                hover_cap,
+                resolved.geometry.device_pixel_ratio,
             );
             let _ = std::fs::write(dir.join("user.js"), prefs);
-            cmd.arg("-profile").arg(dir);
-            cmd.arg("-width")
-                .arg(resolved.geometry.viewport_width.to_string());
-            cmd.arg("-height")
-                .arg(resolved.geometry.viewport_height.to_string());
+            cmd.arg("-profile").arg(&dir);
+            if is_desktop {
+                // A3 / #27: Start Firefox desktop profiles maximized via xulstore.json.
+                let xulstore = r#"{"chrome://browser/content/browser.xhtml":{"main-window":{"sizemode":"maximized"}}}"#;
+                let _ = std::fs::write(dir.join("xulstore.json"), xulstore);
+            } else {
+                cmd.arg("-width")
+                    .arg(resolved.geometry.viewport_width.to_string());
+                cmd.arg("-height")
+                    .arg(resolved.geometry.viewport_height.to_string());
+            }
         }
     }
 }
@@ -361,6 +491,42 @@ mod tests {
                     .iter()
                     .any(|a| a == "--disable-background-networking")
             );
+            if matches!(
+                os,
+                crate::state::OsFamilyFilter::Windows
+                    | crate::state::OsFamilyFilter::Linux
+                    | crate::state::OsFamilyFilter::Macos
+            ) {
+                assert!(
+                    cr_args.iter().any(|a| a == "--start-maximized"),
+                    "missing --start-maximized for desktop {os:?} in {cr_args:?}"
+                );
+            } else {
+                assert!(
+                    cr_args.iter().any(|a| a.starts_with("--window-size=")),
+                    "missing --window-size for mobile {os:?} in {cr_args:?}"
+                );
+                assert!(
+                    cr_args.iter().any(|a| a == "--touch-events=enabled"),
+                    "missing --touch-events=enabled for mobile {os:?} in {cr_args:?}"
+                );
+            }
+            if matches!(
+                os,
+                crate::state::OsFamilyFilter::Macos | crate::state::OsFamilyFilter::Ios
+            ) {
+                assert!(
+                    cr_args
+                        .iter()
+                        .any(|a| a == "--numera-navigator-vendor=Apple Computer, Inc.")
+                );
+                assert!(cr_args.iter().any(|a| a == "--numera-webgpu-vendor=apple"));
+                assert!(
+                    cr_args
+                        .iter()
+                        .any(|a| a == "--numera-system-ui-font=-apple-system")
+                );
+            }
 
             let mut ff = std::process::Command::new("firefox");
             apply_device_preset_args(&mut ff, EngineFamily::Firefox, &state);
@@ -381,6 +547,19 @@ mod tests {
                 {
                     let prefs = std::fs::read_to_string(dir.join("user.js")).unwrap_or_default();
                     assert!(prefs.contains("numera.identity.lineBreak.crlf"));
+                    if matches!(
+                        os,
+                        crate::state::OsFamilyFilter::Windows
+                            | crate::state::OsFamilyFilter::Linux
+                            | crate::state::OsFamilyFilter::Macos
+                    ) {
+                        let xul =
+                            std::fs::read_to_string(dir.join("xulstore.json")).unwrap_or_default();
+                        assert!(
+                            xul.contains(r#""sizemode":"maximized""#),
+                            "missing maximized xulstore for desktop {os:?}"
+                        );
+                    }
                     let _ = std::fs::remove_dir_all(&dir);
                 }
             }

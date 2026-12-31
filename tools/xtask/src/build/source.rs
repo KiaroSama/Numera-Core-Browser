@@ -197,7 +197,7 @@ pub fn apply_patch_series(
     Ok(series.entries.len())
 }
 
-/// Overlay approved Numera Chrome PNG/ICO/SVG branding assets onto an extracted Chromium tree.
+/// Overlay approved Numera Chromium PNG/ICO/SVG branding assets onto an extracted Chromium tree.
 pub fn stage_chromium_branding_icons(repo_root: &Path, source_dir: &Path) -> Result<usize, String> {
     let branding_dir = repo_root.join("engines/chromium/branding");
     let mappings: &[(&str, &str)] = &[
@@ -222,6 +222,34 @@ pub fn stage_chromium_branding_icons(repo_root: &Path, source_dir: &Path) -> Res
         (
             "product_logo_32.png",
             "chrome/app/theme/default_100_percent/chromium/product_logo_32.png",
+        ),
+        (
+            "product_logo_32.png",
+            "chrome/app/theme/default_200_percent/chromium/product_logo_16.png",
+        ),
+        (
+            "product_logo_64.png",
+            "chrome/app/theme/default_200_percent/chromium/product_logo_32.png",
+        ),
+        (
+            "product_logo_32.png",
+            "chrome/app/theme/chromium/product_logo_32.png",
+        ),
+        (
+            "product_logo_16.png",
+            "chrome/app/theme/chromium/linux/product_logo_16.png",
+        ),
+        (
+            "product_logo_32.png",
+            "chrome/app/theme/chromium/linux/product_logo_32.png",
+        ),
+        (
+            "chromium.ico",
+            "chrome/app/theme/chromium/win/app_list.ico",
+        ),
+        (
+            "chromium.ico",
+            "chrome/app/theme/chromium/win/chromium_sxs.ico",
         ),
         (
             "product_logo_24.png",
@@ -269,7 +297,7 @@ pub fn stage_chromium_branding_icons(repo_root: &Path, source_dir: &Path) -> Res
         let src = branding_dir.join(src_name);
         if !src.is_file() {
             return Err(format!(
-                "Missing Numera Chrome branding asset: {}",
+                "Missing Numera Chromium branding asset: {}",
                 src.display()
             ));
         }
@@ -280,6 +308,48 @@ pub fn stage_chromium_branding_icons(repo_root: &Path, source_dir: &Path) -> Res
             fs::copy(&src, &dest)
                 .map_err(|error| format!("Cannot copy branding icon {dest_rel}: {error}"))?;
             copied += 1;
+        }
+    }
+    // Overwrite any additional product_logo_16*/32* variants inside default_{100,200}_percent/chromium.
+    for (dir_rel, logo_16, logo_32) in [
+        (
+            "chrome/app/theme/default_100_percent/chromium",
+            "product_logo_16.png",
+            "product_logo_32.png",
+        ),
+        (
+            "chrome/app/theme/default_200_percent/chromium",
+            "product_logo_32.png",
+            "product_logo_64.png",
+        ),
+    ] {
+        let dir = source_dir.join(dir_rel);
+        if let Ok(entries) = fs::read_dir(&dir) {
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if !path.is_file() {
+                    continue;
+                }
+                let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+                    continue;
+                };
+                let replacement = if name.starts_with("product_logo_16") && name.ends_with(".png") {
+                    Some(logo_16)
+                } else if name.starts_with("product_logo_32") && name.ends_with(".png") {
+                    Some(logo_32)
+                } else {
+                    None
+                };
+                if let Some(src_name) = replacement {
+                    let src = branding_dir.join(src_name);
+                    if src.is_file() {
+                        fs::copy(&src, &path).map_err(|error| {
+                            format!("Cannot copy branding variant {name}: {error}")
+                        })?;
+                        copied += 1;
+                    }
+                }
+            }
         }
     }
     Ok(copied)

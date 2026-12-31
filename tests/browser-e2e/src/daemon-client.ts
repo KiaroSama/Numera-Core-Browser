@@ -83,6 +83,9 @@ export interface FingerprintProbe {
   readonly mediaDevicesCount: number | null;
   readonly speechVoicesCount: number | null;
   readonly blobNativeEol: string | null;
+  readonly vendor?: string | null;
+  readonly anyPointerFine?: boolean | null;
+  readonly anyHoverHover?: boolean | null;
 }
 
 export interface HttpHeadersProbe {

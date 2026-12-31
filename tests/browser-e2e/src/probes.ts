@@ -184,6 +184,9 @@ export function fingerprint(text: string): FingerprintProbe {
     mediaDevicesCount: readNullableInteger(data, 'mediaDevicesCount'),
     speechVoicesCount: readNullableInteger(data, 'speechVoicesCount'),
     blobNativeEol: readNullableString(data, 'blobNativeEol'),
+    vendor: readNullableString(data, 'vendor'),
+    anyPointerFine: readNullableBoolean(data, 'anyPointerFine'),
+    anyHoverHover: readNullableBoolean(data, 'anyHoverHover'),
   };
 }
 
@@ -481,5 +484,59 @@ export async function geckoPatchProbe(executablePath: string, fixtures: Fixtures
   assert(result.fingerprint, result.reason ?? 'Firefox patch probe did not produce a fingerprint.');
   assertPatchValues(result.fingerprint, expected);
   assert.equal(result.fingerprint.blobNativeEol, 'crlf', 'blobNativeEol');
+  return result;
+}
+
+export async function blinkApplePatchProbe(executablePath: string, fixtures: Fixtures): Promise<ProbeOutcome> {
+  const switches: ReadonlyArray<[string, string | number]> = [
+    ['navigator-platform', 'MacIntel'],
+    ['navigator-vendor', 'Apple Computer, Inc.'],
+    ['webgl-vendor', 'Google Inc. (Apple)'],
+    ['webgl-renderer', 'ANGLE (Apple, ANGLE Metal Renderer: Apple M3, Unspecified Version)'],
+    ['webgpu-vendor', 'apple'],
+    ['webgpu-architecture', 'metal-3'],
+    ['webgpu-description', 'Apple M3'],
+    ['media-pointer', 'fine'],
+    ['media-hover', 'hover'],
+    ['line-break-crlf', 0],
+  ];
+  const browser = await chromium.launch({
+    executablePath,
+    chromiumSandbox: true,
+    timeout,
+    args: switches.map(([key, value]) => `--numera-${key}=${value}`),
+  });
+  try {
+    const page = await browser.newPage({ viewport: null });
+    page.setDefaultTimeout(timeout);
+    const response = await page.goto(`${fixtures.origin}/fingerprint`);
+    assert(response !== null && response.status() === 200, 'macOS probe navigation failed.');
+    const probe = fingerprint(await page.locator(probeReady).innerText());
+    assert.equal(probe.platform, 'MacIntel', 'macos platform');
+    assert.equal(probe.vendor, 'Apple Computer, Inc.', 'macos navigator.vendor');
+    assert.equal(probe.webglVendor, 'Google Inc. (Apple)', 'macos webglVendor');
+    assert.equal(probe.blobNativeEol, 'lf', 'macos blobNativeEol');
+    assert.equal(probe.anyPointerFine, true, 'macos any-pointer fine');
+    assert.equal(probe.anyHoverHover, true, 'macos any-hover hover');
+    return { fingerprint: probe };
+  } finally {
+    await browser.close();
+  }
+}
+
+export async function geckoApplePatchProbe(executablePath: string, fixtures: Fixtures): Promise<ProbeOutcome> {
+  const result = await seleniumProbe('firefox', executablePath, fixtures, {
+    'general.platform.override': 'iPhone',
+    'general.oscpu.override': 'iPhone OS 18_4',
+    'numera.identity.maxTouchPoints': 5,
+    'numera.identity.webgl.vendor': 'Apple Inc.',
+    'numera.identity.webgl.renderer': 'Apple GPU',
+    'numera.identity.lineBreak.crlf': 0,
+  });
+  assert(result.fingerprint, result.reason ?? 'Firefox Apple probe did not produce a fingerprint.');
+  assert.equal(result.fingerprint.maxTouchPoints, 5, 'ios maxTouchPoints');
+  assert.equal(result.fingerprint.webglVendor, 'Apple Inc.', 'ios webglVendor');
+  assert.equal(result.fingerprint.webglRenderer, 'Apple GPU', 'ios webglRenderer');
+  assert.equal(result.fingerprint.blobNativeEol, 'lf', 'ios blobNativeEol');
   return result;
 }

@@ -5,7 +5,7 @@ name: Release Acceptance
     inputs:
       version:
         type: string
-        default: "0.8.1"
+        default: "0.9.0"
       metadata_version:
         type: string
         default: ""
@@ -13,6 +13,18 @@ name: Release Acceptance
         type: boolean
         default: false
       release_tag:
+        type: string
+        default: ""
+      chromium_windows_run_id:
+        type: string
+        default: ""
+      chromium_linux_run_id:
+        type: string
+        default: ""
+      firefox_windows_run_id:
+        type: string
+        default: ""
+      firefox_linux_run_id:
         type: string
         default: ""
   push:
@@ -54,6 +66,20 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           lookup-only: true
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: '12.30.1'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Build static Next.js frontend for Tauri
+        env:
+          NEXT_TELEMETRY_DISABLED: '1'
+        run: |
+          pnpm --dir apps/core-web install --frozen-lockfile --ignore-scripts
+          pnpm --dir apps/core-web run build
+          if (-not (Test-Path -LiteralPath 'apps/core-web/out/index.html' -PathType Leaf)) { throw 'Missing apps/core-web/out/index.html static export.' }
       - name: Resolve package version
         id: version
         env:
@@ -128,7 +154,21 @@ jobs:
       - name: Install Linux GUI build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libxkbcommon-dev
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev pkg-config libxkbcommon-dev
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: '12.30.1'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Build static Next.js frontend for Tauri
+        env:
+          NEXT_TELEMETRY_DISABLED: '1'
+        run: |
+          pnpm --dir apps/core-web install --frozen-lockfile --ignore-scripts
+          pnpm --dir apps/core-web run build
+          test -f apps/core-web/out/index.html
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           lookup-only: true
@@ -193,7 +233,21 @@ jobs:
       - name: Install Linux GUI build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libxkbcommon-dev
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev pkg-config libxkbcommon-dev
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: '12.30.1'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Build static Next.js frontend for Tauri
+        env:
+          NEXT_TELEMETRY_DISABLED: '1'
+        run: |
+          pnpm --dir apps/core-web install --frozen-lockfile --ignore-scripts
+          pnpm --dir apps/core-web run build
+          test -f apps/core-web/out/index.html
       - name: Collect acceptance evidence
         run: |
           cargo run --locked -p xtask -- contracts-check
@@ -269,6 +323,45 @@ jobs:
         with:
           name: acceptance-evidence
           path: incoming/acceptance
+      - name: Download compiled Numera Chromium and Numera Firefox engines (#29)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.acceptance-gate.outputs.version }}
+          CR_WIN_RUN: ${{ inputs.chromium_windows_run_id }}
+          CR_LIN_RUN: ${{ inputs.chromium_linux_run_id }}
+          FF_WIN_RUN: ${{ inputs.firefox_windows_run_id }}
+          FF_LIN_RUN: ${{ inputs.firefox_linux_run_id }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $null = New-Item -ItemType Directory -Force -Path 'publish'
+          function Resolve-EngineRun([string] $wf, [string] $hint, [string] $artifactRegex) {
+            if ($hint) { return $hint }
+            $runs = gh api "repos/$($env:GITHUB_REPOSITORY)/actions/workflows/$wf/runs?status=success&per_page=30" --jq '.workflow_runs[].id'
+            foreach ($id in $runs) {
+              $names = gh api "repos/$($env:GITHUB_REPOSITORY)/actions/runs/$id/artifacts" --jq '.artifacts[].name'
+              if ($names | Where-Object { $_ -match $artifactRegex }) { return "$id" }
+            }
+            return ''
+          }
+          $jobs = @(
+            @{ Label='chromium-win'; Wf='chromium-source.yml'; Hint=$env:CR_WIN_RUN; Pattern='windows.*x86_64|windows-x64'; OutBase="numera-chromium-$($env:VERSION)-windows-x64" },
+            @{ Label='chromium-lin'; Wf='chromium-source.yml'; Hint=$env:CR_LIN_RUN; Pattern='linux.*x86_64|linux-x64'; OutBase="numera-chromium-$($env:VERSION)-linux-x86_64" },
+            @{ Label='firefox-win';  Wf='firefox-source.yml';  Hint=$env:FF_WIN_RUN; Pattern='windows.*x86_64|windows-x64'; OutBase="numera-firefox-$($env:VERSION)-windows-x64" },
+            @{ Label='firefox-lin';  Wf='firefox-source.yml';  Hint=$env:FF_LIN_RUN; Pattern='linux.*x86_64|linux-x64'; OutBase="numera-firefox-$($env:VERSION)-linux-x86_64" }
+          )
+          foreach ($job in $jobs) {
+            $runId = Resolve-EngineRun $job.Wf $job.Hint $job.Pattern
+            if (-not $runId) { Write-Warning "No matching successful artifact run found for $($job.Label)"; continue }
+            $stage = Join-Path $env:RUNNER_TEMP ("eng-" + $job.Label)
+            if (Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse -Force }
+            $null = New-Item -ItemType Directory -Force -Path $stage
+            gh run download $runId --repo $env:GITHUB_REPOSITORY --dir $stage
+            $archive = Get-ChildItem -LiteralPath $stage -Recurse -File | Where-Object { $_.Name -match '\.(zip|tar\.xz|tar\.gz|tar\.zst)$' } | Sort-Object Length -Descending | Select-Object -First 1
+            if ($archive) {
+              $ext = if ($archive.Name -match '\.tar\.xz$') { '.tar.xz' } elseif ($archive.Name -match '\.tar\.gz$') { '.tar.gz' } elseif ($archive.Name -match '\.tar\.zst$') { '.tar.zst' } else { '.zip' }
+              Copy-Item -LiteralPath $archive.FullName -Destination (Join-Path 'publish' ($job.OutBase + $ext)) -Force
+            }
+          }
       - name: Require protected signing credentials
         env:
           SIGNING_CERT_PFX_B64: ${{ secrets.SIGNING_CERT_PFX_B64 }}

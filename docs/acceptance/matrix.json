@@ -214,8 +214,8 @@
       "transport": "cdp",
       "outcome": "PASS",
       "evidence": [
-        "v0.8.1 Chromium Source Build Linux stage-build passed on GCP Spot (52629157804, northamerica-northeast2-c / n2-standard-8, Pass 2 incremental), packaging patched Numera Chrome 158.0.8127.88 into chromium-dev-unsigned-package-linux_x86_64-1 (290,497,765 bytes, sha256:11f6a78a590d7a2eae39fd7f355bf435347fdc488e66802e2757fd2415364450).",
-        "v0.8.1 Chromium Source Build Windows stage-build passed on GCP Spot (52737219833, northamerica-northeast2-c / n2-standard-8, Pass 3 incremental), packaging patched Numera Chrome 159.0.8154.34 into chromium-dev-unsigned-package-windows_x86_64-1 (286,385,238 bytes, sha256:dcc4964200d12f3d5f4d9462e2df8650500c2faf1742dbb9957a9f02ce349be5).",
+        "v0.8.1 Chromium Source Build Linux stage-build passed on GCP Spot (52629157804, northamerica-northeast2-c / n2-standard-8, Pass 2 incremental), packaging patched Numera Chromium 158.0.8127.88 into chromium-dev-unsigned-package-linux_x86_64-1 (290,497,765 bytes, sha256:11f6a78a590d7a2eae39fd7f355bf435347fdc488e66802e2757fd2415364450).",
+        "v0.8.1 Chromium Source Build Windows stage-build passed on GCP Spot (52737219833, northamerica-northeast2-c / n2-standard-8, Pass 3 incremental), packaging patched Numera Chromium 159.0.8154.34 into chromium-dev-unsigned-package-windows_x86_64-1 (286,385,238 bytes, sha256:dcc4964200d12f3d5f4d9462e2df8650500c2faf1742dbb9957a9f02ce349be5).",
         "Browser E2E run 52643999661 passed 11/11 against both compiled v0.8.1 Linux engines (0 skips, 0 failures), including live blink_cpp_patches verification, Playwright CDP, Puppeteer CDP, Selenium ChromeDriver, HTTP proxy routing, and live NCB-2 session lifecycle. All 27 Chromium patches (0001-0027) apply cleanly and compile on both 158.0.8127.88 and 159.0.8154.34."
       ],
       "blocker_reason": null
@@ -266,7 +266,7 @@
       "transport": "not_applicable",
       "outcome": "PASS",
       "evidence": [
-        "Browser E2E run 52643999661 passed the matched Chromium benchmark (outcome PASS): source-compiled Numera Chrome 158.0.8127.88 (startup_ms=952.55, dom_ready_ms=1028.11, elapsed_ms=1310.82, peak_rss_mib=306.23) versus unmodified Google Chrome (startup_ms=841.03, dom_ready_ms=884.58, elapsed_ms=1003.82, peak_rss_mib=212.82).",
+        "Browser E2E run 52643999661 passed the matched Chromium benchmark (outcome PASS): source-compiled Numera Chromium 158.0.8127.88 (startup_ms=952.55, dom_ready_ms=1028.11, elapsed_ms=1310.82, peak_rss_mib=306.23) versus unmodified Google Chrome (startup_ms=841.03, dom_ready_ms=884.58, elapsed_ms=1003.82, peak_rss_mib=212.82).",
         "Browser E2E run 52643999661 passed the matched Firefox benchmark (outcome PASS): source-compiled Numera Firefox 161.0 (startup_ms=503.95, dom_ready_ms=615.58, elapsed_ms=1077.78, peak_rss_mib=285.21) versus unmodified system Firefox (startup_ms=15107.08, dom_ready_ms=15891.94, elapsed_ms=17243.33, peak_rss_mib=273.93)."
       ],
       "blocker_reason": null

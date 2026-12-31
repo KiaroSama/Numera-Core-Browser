@@ -14,7 +14,7 @@ use core_gui::{
     contrast_ratio, copy_button_label, decode_window_icon_rgba, engine_label, format_bytes,
     render_support_link, render_wallet_line,
     theme::{primary_button_bg_hex, primary_button_fg_hex},
-    theme_mode_label, to_iced_theme, truncate_commitment, verify_website_identity_unchanged,
+    theme_mode_label, to_tauri_theme, truncate_commitment, verify_website_identity_unchanged,
     wallet_copied_status,
 };
 use core_updater::UpdateComponent;
@@ -112,7 +112,7 @@ fn assert_palette(palette: &InkVioletPalette, mode: ResolvedChromeMode) -> TestR
             primary_button_bg_hex(palette)
         )? >= 4.5
     );
-    let _theme = to_iced_theme(palette)?;
+    let _theme = to_tauri_theme(palette)?;
     Ok(())
 }
 
@@ -195,7 +195,7 @@ fn gui_is_english_only_and_uses_ink_violet_runtime_console() -> TestResult {
     let gui_src = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../apps/core-gui/src");
     assert!(
         !gui_src.join("views/profiles_view.rs").exists()
-            && gui_src.join("views/runtime_view.rs").exists()
+            && gui_src.join("tauri_commands.rs").exists()
     );
     for entry in walk_rs_files(&gui_src)? {
         let content = std::fs::read_to_string(&entry)?;

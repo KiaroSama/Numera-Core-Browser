@@ -1,0 +1,94 @@
+--- a/components/embedder_support/user_agent_utils.cc
++++ b/components/embedder_support/user_agent_utils.cc
+@@ -256,6 +256,21 @@
+ }
+ 
+ std::string GetUserAgentPlatform() {
++  const auto* cmd = base::CommandLine::ForCurrentProcess();
++  if (cmd && cmd->HasSwitch("numera-ua-platform")) {
++    const std::string p =
++        base::ToLowerASCII(cmd->GetSwitchValueASCII("numera-ua-platform"));
++    if (p == "windows") {
++      return "";
++    } else if (p == "macos" || p == "mac") {
++      return "Macintosh; ";
++    } else if (p == "ios" || p == "iphone") {
++      return "iPhone; ";
++    } else if (p == "android") {
++      return "Linux; ";
++    } else if (p == "linux") {
++      return "X11; ";
++    }
++  }
+ #if BUILDFLAG(IS_WIN)
+   return "";
+ #elif BUILDFLAG(IS_MAC)
+@@ -276,6 +292,23 @@
+ }
+ 
+ std::string GetUnifiedPlatform() {
++  const auto* cmd = base::CommandLine::ForCurrentProcess();
++  if (cmd && cmd->HasSwitch("numera-ua-platform")) {
++    const std::string p =
++        base::ToLowerASCII(cmd->GetSwitchValueASCII("numera-ua-platform"));
++    if (p == "windows") {
++      return "Windows NT 10.0; Win64; x64";
++    } else if (p == "macos" || p == "mac") {
++      return "Macintosh; Intel Mac OS X 10_15_7";
++    } else if (p == "ios" || p == "iphone") {
++      return "iPhone; CPU iPhone OS 18_4 like Mac OS X";
++    } else if (p == "android") {
++      return "Linux; Android 10; K";
++    } else if (p == "linux") {
++      return "X11; Linux x86_64";
++    }
++  }
+ #if BUILDFLAG(IS_ANDROID) || BUILDFLAG(IS_CHROMEOS)
+   // This constant is only used on Android (desktop) and Linux.
+   constexpr char kUnifiedPlatformChromeOSX64[] = "X11; CrOS x86_64 14541.0.0";
+--- a/third_party/blink/renderer/core/frame/navigator_id.cc
++++ b/third_party/blink/renderer/core/frame/navigator_id.cc
+@@ -33,7 +33,8 @@
+ 
+ #include "base/feature_list.h"
+ #include "build/build_config.h"
+ #include "third_party/blink/public/common/features.h"
++#include "third_party/blink/renderer/platform/numera_identity.h"
+ #include "third_party/blink/renderer/platform/wtf/text/string_builder.h"
+ 
+ #if !BUILDFLAG(IS_MAC) && !BUILDFLAG(IS_WIN)
+ #include <sys/utsname.h>
+@@ -92,6 +93,11 @@
+ }
+ 
+ String NavigatorID::vendor() const {
++  if (std::string override_vendor = ReadNumeraSetting(
++          "numera-navigator-vendor", "NUMERA_NAVIGATOR_VENDOR");
++      !override_vendor.empty()) {
++    return String::FromUtf8(override_vendor);
++  }
+   // Do not change without good cause. History:
+   // https://code.google.com/p/chromium/issues/detail?id=276813
+   // https://www.w3.org/Bugs/Public/show_bug.cgi?id=27786
+--- a/third_party/blink/renderer/core/frame/navigator.cc
++++ b/third_party/blink/renderer/core/frame/navigator.cc
+@@ -26,6 +26,7 @@
+ #include "third_party/blink/renderer/core/frame/navigator_concurrent_hardware.h"
+ #include "third_party/blink/renderer/core/frame/settings.h"
+ #include "third_party/blink/renderer/core/probe/core_probes.h"
++#include "third_party/blink/renderer/platform/numera_identity.h"
+ #include "third_party/blink/renderer/platform/wtf/text/wtf_string.h"
+ 
+ namespace blink {
+@@ -79,6 +80,11 @@
+ }
+ 
+ bool Navigator::webdriver() const {
++  if (ReadNumeraSetting("numera-navigator-platform",
++                        "NUMERA_NAVIGATOR_PLATFORM")
++          .size() > 0) {
++    return false;
++  }
+   if (RuntimeEnabledFeatures::AutomationControlledEnabled())
+     return true;
+ 

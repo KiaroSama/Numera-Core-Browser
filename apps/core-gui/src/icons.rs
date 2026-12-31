@@ -1,8 +1,7 @@
 //! Embedded brand icon, authentic multi-color Chromium/Firefox emblems, and monochrome UI SVGs.
 
-use std::{cell::RefCell, collections::HashMap, io::Cursor};
+use std::io::Cursor;
 
-use iced::{Color, ContentFit, widget::svg};
 use png::{ColorType, Decoder, Transformations};
 
 pub const WINDOW_ICON_PNG: &[u8] = include_bytes!("../../../assets/branding/numera-core-256.png");
@@ -18,8 +17,9 @@ pub const NAV_CACHE_SVG: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" vi
 pub const NAV_DIAGNOSTICS_SVG: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg>"##;
 pub const NAV_DONATE_SVG: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20.5 4.9 13.6a4.8 4.8 0 0 1 6.8-6.8l.3.3.3-.3a4.8 4.8 0 0 1 6.8 6.8L12 20.5Z"/></svg>"##;
 
-// Official Numera Chrome and Numera Firefox multi-color emblems (full color).
-pub const ENGINE_CHROMIUM_SVG: &[u8] = include_bytes!("../../../assets/branding/numera-chrome.svg");
+// Official Numera Chromium and Numera Firefox multi-color emblems (full color).
+pub const ENGINE_CHROMIUM_SVG: &[u8] =
+    include_bytes!("../../../assets/branding/numera-chromium.svg");
 pub const ENGINE_FIREFOX_SVG: &[u8] = include_bytes!("../../../assets/branding/numera-firefox.svg");
 
 pub const REFRESH_ICON_SVG: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7a8 8 0 1 0 0 10M20 3v5h-5"/></svg>"##;
@@ -78,39 +78,6 @@ pub fn decode_window_icon_rgba(bytes: &[u8]) -> Option<(Vec<u8>, u32, u32)> {
     Some((rgba, info.width, info.height))
 }
 
-thread_local! {
-    static SVG_HANDLES: RefCell<HashMap<usize, svg::Handle>> = RefCell::new(HashMap::new());
-}
-
-fn cached_svg_handle(bytes: &'static [u8]) -> svg::Handle {
-    let key = bytes.as_ptr() as usize;
-    SVG_HANDLES.with(|cache| {
-        cache
-            .borrow_mut()
-            .entry(key)
-            .or_insert_with(|| svg::Handle::from_memory(bytes))
-            .clone()
-    })
-}
-
-/// Render a monochrome SVG icon tinted to the given color.
-pub fn tinted_icon<'a>(bytes: &'static [u8], size: f32, color: Color) -> svg::Svg<'a> {
-    svg(cached_svg_handle(bytes))
-        .width(size)
-        .height(size)
-        .content_fit(ContentFit::Contain)
-        .style(move |_, _| svg::Style { color: Some(color) })
-}
-
-/// Render a full-color SVG emblem preserving native gradients and fills.
-pub fn full_color_icon<'a>(bytes: &'static [u8], size: f32) -> svg::Svg<'a> {
-    svg(cached_svg_handle(bytes))
-        .width(size)
-        .height(size)
-        .content_fit(ContentFit::Contain)
-        .style(|_, _| svg::Style { color: None })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -124,16 +91,6 @@ mod tests {
             assert_eq!(rgba.len(), (width as usize) * (height as usize) * 4);
         }
         assert!(decode_window_icon_rgba(b"not a png").is_none());
-    }
-
-    #[test]
-    fn multi_color_and_window_control_icons_construct() {
-        let _ = full_color_icon(ENGINE_CHROMIUM_SVG, 28.0);
-        let _ = full_color_icon(ENGINE_FIREFOX_SVG, 28.0);
-        let _ = tinted_icon(WIN_MAXIMIZE_SVG, 14.0, Color::WHITE);
-        let _ = tinted_icon(WIN_RESTORE_SVG, 14.0, Color::WHITE);
-        let _ = tinted_icon(WIN_CLOSE_SVG, 14.0, Color::WHITE);
-        let _ = tinted_icon(EXTERNAL_LINK_SVG, 14.0, Color::WHITE);
     }
 
     #[test]

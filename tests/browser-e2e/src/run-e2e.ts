@@ -7,7 +7,9 @@ import { daemonProbe } from './daemon-client.js';
 import type { BinaryInfo, BinaryOrigin, CliConfig, ProbeOutcome } from './daemon-client.js';
 import { startFixtures } from './fixture-server.js';
 import {
+  blinkApplePatchProbe,
   blinkPatchProbe,
+  geckoApplePatchProbe,
   geckoPatchProbe,
   playwrightProbe,
   proxyProbe,
@@ -162,6 +164,7 @@ async function main(): Promise<void> {
         await run('selenium_webdriver', 'chromium', () => seleniumProbe('chromium', chromeBin, fixtures));
         if (chromiumOrigin === 'source_compiled_numera') {
           await run('blink_cpp_patches', 'chromium', () => blinkPatchProbe(chromeBin, fixtures));
+          await run('blink_apple_persona_patches', 'chromium', () => blinkApplePatchProbe(chromeBin, fixtures));
         }
       }
       if (firefoxBin) {
@@ -169,6 +172,7 @@ async function main(): Promise<void> {
         await run('selenium_webdriver', 'firefox', () => seleniumProbe('firefox', firefoxBin, fixtures));
         if (firefoxOrigin === 'source_compiled_numera') {
           await run('gecko_cpp_patches', 'firefox', () => geckoPatchProbe(firefoxBin, fixtures));
+          await run('gecko_apple_persona_patches', 'firefox', () => geckoApplePatchProbe(firefoxBin, fixtures));
         }
       }
       if (config['daemon-bin']) {

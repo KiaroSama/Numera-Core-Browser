@@ -1,0 +1,22 @@
+--- a/dom/events/TouchEvent.cpp
++++ b/dom/events/TouchEvent.cpp
+@@ -18,6 +18,7 @@
+ #include "mozilla/dom/Touch.h"
+ #include "mozilla/dom/TouchEventBinding.h"
+ #include "mozilla/StaticPrefs_dom.h"
++#include "mozilla/StaticPrefs_numera.h"
+ 
+ namespace mozilla::dom {
+ 
+@@ -224,6 +225,11 @@
+   } else if (touchEventsOverride ==
+              mozilla::dom::TouchEventsOverride::Disabled) {
+     enabled = false;
++  } else if (const int32_t numeraTouchPoints =
++                 StaticPrefs::numera_identity_maxTouchPoints();
++             numeraTouchPoints >= 0) {
++    // Keep TouchEvent exposure aligned with spoofed navigator.maxTouchPoints.
++    enabled = numeraTouchPoints > 0;
+   } else if (nsContentUtils::ShouldResistFingerprinting(
+                  aDocShell, RFPTarget::PointerEvents)) {
+ #ifdef MOZ_WIDGET_COCOA

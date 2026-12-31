@@ -9,10 +9,10 @@
 -PRODUCT_INSTALLER_SHORTNAME=Chromium Installer
 +COMPANY_FULLNAME=Numera
 +COMPANY_SHORTNAME=Numera
-+PRODUCT_FULLNAME=Numera Chrome
-+PRODUCT_SHORTNAME=Numera Chrome
-+PRODUCT_INSTALLER_FULLNAME=Numera Chrome Installer
-+PRODUCT_INSTALLER_SHORTNAME=Numera Chrome Installer
++PRODUCT_FULLNAME=Numera Chromium
++PRODUCT_SHORTNAME=Numera Chromium
++PRODUCT_INSTALLER_FULLNAME=Numera Chromium Installer
++PRODUCT_INSTALLER_SHORTNAME=Numera Chromium Installer
  COPYRIGHT=Copyright @LASTCHANGE_YEAR@ The Chromium Authors. All rights reserved.
  MAC_BUNDLE_ID=org.chromium.Chromium
  MAC_CREATOR_CODE=Cr24
@@ -23,11 +23,11 @@
          <else>
            <message name="IDS_PRODUCT_NAME" desc="The Chrome application name" translateable="false">
 -            Chromium
-+            Numera Chrome
++            Numera Chromium
            </message>
            <message name="IDS_SHORT_PRODUCT_NAME" desc="The Chrome application short name." translateable="false">
 -            Chromium
-+            Numera Chrome
++            Numera Chromium
            </message>
          </else>
        </if>
@@ -36,7 +36,7 @@
        <if expr="not is_macosx and not is_chromeos">
          <message name="IDS_TASK_MANAGER_TITLE" desc="The title of the Task Manager window">
 -          Task Manager - Chromium
-+          Task Manager - Numera Chrome
++          Task Manager - Numera Chromium
          </message>
        </if>
        <message name="IDS_TASK_MANAGER_SEARCH_PLACEHOLDER" desc="The placeholder text for the Search bar in the Task Manager window">
@@ -45,7 +45,7 @@
            <else>
              <message name="IDS_BROWSER_WINDOW_TITLE_FORMAT" desc="The format for titles displayed in tabs and popup windows">
 -              <ph name="PAGE_TITLE">$1<ex>Google</ex></ph> - Chromium
-+              <ph name="PAGE_TITLE">$1<ex>Google</ex></ph> - Numera Chrome
++              <ph name="PAGE_TITLE">$1<ex>Google</ex></ph> - Numera Chromium
              </message>
            </else>
          </if>

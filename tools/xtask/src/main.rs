@@ -216,7 +216,7 @@ fn run_engine_build(
         let _inventory = acquire_sources(pin, &staged_archive, &extract_dir)?;
         build::source::apply_patch_series(repo_root, &extract_dir, &manifests.patch_series)?;
         let staged_icons = build::source::stage_chromium_branding_icons(repo_root, &extract_dir)?;
-        eprintln!("Staged {staged_icons} Numera Chrome branding icon(s).");
+        eprintln!("Staged {staged_icons} Numera Chromium branding icon(s).");
         digests.sha256
     };
 
