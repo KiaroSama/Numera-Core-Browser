@@ -408,7 +408,7 @@
       "id": "numera-chrome-emblem",
       "kind": "asset",
       "disposition": "adopt",
-      "purpose": "Approved Numera Chrome emblem SVG (v0.8.1) for GUI cards and browser executable icons.",
+      "purpose": "Approved Numera Chromium emblem SVG for GUI cards and browser executable icons.",
       "license_expression": "LicenseRef-Noncommercial-Network-ShareAlike-1.0",
       "license_paths": [
         "LICENSE"
@@ -425,7 +425,7 @@
       "id": "numera-firefox-emblem",
       "kind": "asset",
       "disposition": "adopt",
-      "purpose": "Approved Numera Firefox emblem SVG (v0.8.1) for GUI cards and browser executable icons.",
+      "purpose": "Approved Numera Firefox emblem SVG for GUI cards and browser executable icons.",
       "license_expression": "LicenseRef-Noncommercial-Network-ShareAlike-1.0",
       "license_paths": [
         "LICENSE"

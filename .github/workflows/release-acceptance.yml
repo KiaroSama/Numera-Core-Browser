@@ -363,10 +363,25 @@ jobs:
             $null = New-Item -ItemType Directory -Force -Path $stage
             gh run download $resolved.RunId --repo $env:GITHUB_REPOSITORY -n $resolved.ArtifactName --dir $stage
             if ($LASTEXITCODE -ne 0) { throw "Failed to download $($resolved.ArtifactName) from run $($resolved.RunId)." }
-            $archive = Get-ChildItem -LiteralPath $stage -Recurse -File | Where-Object { $_.Name -match '\.(zip|tar\.xz|tar\.gz|tar\.zst)$' } | Sort-Object Length -Descending | Select-Object -First 1
-            if (-not $archive) { throw "Downloaded artifact $($resolved.ArtifactName) for $($job.Label) contains no archive." }
-            $ext = if ($archive.Name -match '\.tar\.xz$') { '.tar.xz' } elseif ($archive.Name -match '\.tar\.gz$') { '.tar.gz' } elseif ($archive.Name -match '\.tar\.zst$') { '.tar.zst' } else { '.zip' }
-            Copy-Item -LiteralPath $archive.FullName -Destination (Join-Path 'publish' ($job.OutBase + $ext)) -Force
+            try {
+              $archive = Get-ChildItem -LiteralPath $stage -Recurse -File | Where-Object { $_.Name -match '\.(zip|tar\.(xz|bz2|gz|zst))$' } | Sort-Object Length -Descending | Select-Object -First 1
+              if ($archive) {
+                $ext = if ($archive.Name -match '\.tar\.xz$') { '.tar.xz' } elseif ($archive.Name -match '\.tar\.gz$') { '.tar.gz' } elseif ($archive.Name -match '\.tar\.zst$') { '.tar.zst' } elseif ($archive.Name -match '\.tar\.bz2$') { '.tar.bz2' } else { '.zip' }
+                Copy-Item -LiteralPath $archive.FullName -Destination (Join-Path 'publish' ($job.OutBase + $ext)) -Force
+              } else {
+                $manifest = Get-ChildItem -LiteralPath $stage -Recurse -Filter 'package-manifest.json' -File | Select-Object -First 1
+                if (-not $manifest) { throw "Downloaded artifact $($resolved.ArtifactName) for $($job.Label) contains neither an archive nor package-manifest.json." }
+                $pkgRoot = $manifest.DirectoryName
+                if ($job.Label -like '*-win') {
+                  & tar.exe -a -c -f (Join-Path 'publish' ($job.OutBase + '.zip')) -C $pkgRoot .
+                } else {
+                  & tar.exe -c -z -f (Join-Path 'publish' ($job.OutBase + '.tar.gz')) -C $pkgRoot .
+                }
+                if ($LASTEXITCODE -ne 0) { throw "Failed to pack compiled engine directory for $($job.Label)." }
+              }
+            } finally {
+              if (Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse -Force }
+            }
           }
       - name: Require protected signing credentials
         env:
@@ -617,6 +632,12 @@ jobs:
               try { $tampered.CheckSignature($true) } catch [Security.Cryptography.CryptographicException] { $rejected = $true }
               if (-not $rejected) { throw 'Detached signature accepted a modified file.' }
               [IO.File]::WriteAllBytes("$($file.FullName).sig", $signature)
+              $data = $null
+              $cms = $null
+              $verification = $null
+              $tampered = $null
+              $signature = $null
+              [GC]::Collect()
             }
           } finally {
             try {

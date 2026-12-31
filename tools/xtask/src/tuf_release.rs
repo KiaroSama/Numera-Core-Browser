@@ -345,7 +345,7 @@ fn package_files(dir: &Path) -> Result<Vec<PathBuf>, String> {
         let entry = entry.map_err(|err| err.to_string())?;
         let name = entry.file_name();
         let name = name.to_string_lossy();
-        if ![".zip", ".msi", ".exe", ".tar.gz", ".deb", ".AppImage"]
+        if ![".zip", ".msi", ".exe", ".tar.gz", ".tar.xz", ".deb", ".AppImage"]
             .into_iter()
             .any(|ext| name.ends_with(ext))
         {
@@ -524,6 +524,31 @@ mod tests {
         flip_signature(&mut targets)?;
         fs::write(path.join(TARGETS), canonical(&targets)?)?;
         assert!(verify(None).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn package_files_includes_tar_xz() -> TestResult {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path();
+        for name in [
+            "numera-firefox-0.9.0-linux-x86_64.tar.xz",
+            "numera-chromium-0.9.0-windows-x64.zip",
+            "numera-firefox-0.9.0-linux-x86_64.tar.xz.sig",
+        ] {
+            fs::write(path.join(name), b"pkg")?;
+        }
+        let names: Vec<String> = package_files(path)?
+            .into_iter()
+            .filter_map(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()))
+            .collect();
+        assert_eq!(
+            names,
+            vec![
+                "numera-chromium-0.9.0-windows-x64.zip",
+                "numera-firefox-0.9.0-linux-x86_64.tar.xz",
+            ]
+        );
         Ok(())
     }
 }

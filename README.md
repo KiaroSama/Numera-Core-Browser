@@ -32,7 +32,7 @@ Profile data for Chromium and Firefox stays strictly separated. Updates use Ed25
 
 Prebuilt releases target four 64-bit platforms: Windows x64, Windows arm64, Linux x64, and Linux arm64. Thirty-two-bit targets and macOS host builds are excluded.
 
-Release packaging runs through pure-Rust `xtask package-windows` and `xtask package-linux` (zero PowerShell or shell packaging scripts). [rust-toolchain.toml](rust-toolchain.toml) pins Rust `1.101.0` with `rustfmt` and `clippy`. Building `apps/core-gui` on Linux requires `libxkbcommon-dev`. The headless `Numera-Browser-core-cli` runs without a display server, browser binary, Python, or Node.js.
+Release packaging runs through pure-Rust `xtask package-windows` and `xtask package-linux` (zero PowerShell or shell packaging scripts). [rust-toolchain.toml](rust-toolchain.toml) pins Rust `1.101.0` with `rustfmt` and `clippy`. Building `apps/core-gui` on Linux requires `libwebkit2gtk-4.1-dev`, `libayatana-appindicator3-dev`, `librsvg2-dev`, `libssl-dev`, `pkg-config`, and `libxkbcommon-dev`. The headless `Numera-Browser-core-cli` runs without a display server, browser binary, Python, or Node.js.
 
 ## Three-surface parity (GUI, CLI, and MCP)
 
@@ -139,6 +139,8 @@ Tags matching `v*.*.*` trigger [release-acceptance.yml](.github/workflows/releas
 - **Standalone agent CLI binary** (`Numera-Browser-core-cli-<ver>-windows-<arch>.exe`)
 
 Linux releases ship `Numera-Browser-core-cli-linux-<arch>.tar.gz`, `numera-core_<ver>_<deb_arch>.deb`, and `NumeraCoreBrowser-<ver>-<arch>.AppImage`.
+
+Tagged releases also attach all four signed compiled engine archives: `numera-chromium-<ver>-windows-x64.zip`, `numera-chromium-<ver>-linux-x86_64.tar.gz`, `numera-firefox-<ver>-windows-x64.zip`, and `numera-firefox-<ver>-linux-x86_64.tar.xz`.
 
 Inside the protected `numera-signing` environment, GitHub Actions signs all three Windows executables and the MSI installer with SHA-256 Authenticode and DigiCert RFC 3161 timestamps, emits detached CMS `.sig` files, `sha256sums.txt`, `publisher.cer`, GitHub build provenance attestations, and monotonic Ed25519 TUF `v1.0.37` metadata. See [docs/SIGNING.md](docs/SIGNING.md) for verification commands and [docs/acceptance/report.md](docs/acceptance/report.md) for verified test and benchmark evidence.
 
