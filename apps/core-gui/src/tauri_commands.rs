@@ -578,6 +578,7 @@ mod tests {
         assert!(state.refresh_diagnostics_cmd().is_ok());
         assert!(state.check_updates_cmd().is_ok());
         assert!(open_external_url("https://evil.example/phish".into()).is_err());
+        let _ = build_invoke_handler();
         Ok(())
     }
 }

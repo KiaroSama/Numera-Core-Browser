@@ -191,3 +191,38 @@ pub(crate) fn persona_profile(
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn persona_profiles_cover_all_os_and_variants() -> Result<(), core_contracts::CoreError> {
+        let cases = [
+            (OsFamilyFilter::Windows, "desktop-windows-1080p", "Google Inc."),
+            (
+                OsFamilyFilter::Macos,
+                "desktop-macos-1440p",
+                "Apple Computer, Inc.",
+            ),
+            (OsFamilyFilter::Linux, "desktop-linux-1080p", "Google Inc."),
+            (OsFamilyFilter::Android, "android-pixel-9", "Google Inc."),
+            (OsFamilyFilter::Android, "android-s24", "Google Inc."),
+            (
+                OsFamilyFilter::Ios,
+                "iphone-16-pro-sim",
+                "Apple Computer, Inc.",
+            ),
+            (OsFamilyFilter::Ios, "iphone-15-sim", "Apple Computer, Inc."),
+        ];
+        for (os, preset, vendor) in cases {
+            let id = DevicePresetId::parse(preset)?;
+            let p = persona_profile(os, &id, "159.0.8154.34");
+            assert_eq!(p.navigator_vendor, vendor);
+            assert!(!p.chromium_ua.is_empty());
+            assert!(!p.firefox_ua.is_empty());
+            assert!(!p.webgl_renderer.is_empty());
+        }
+        Ok(())
+    }
+}
