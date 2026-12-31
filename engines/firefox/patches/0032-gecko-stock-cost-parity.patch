@@ -1,32 +1,31 @@
---- a/dom/base/Navigator.cpp
-+++ b/dom/base/Navigator.cpp
-@@ -691,14 +691,20 @@
- uint64_t Navigator::HardwareConcurrency() {
-   workerinternals::RuntimeService* rts =
-       workerinternals::RuntimeService::GetOrCreateService();
--  if (!rts) {
--    return 1;
+--- a/dom/workers/RuntimeService.cpp
++++ b/dom/workers/RuntimeService.cpp
+@@ -2102,12 +2102,7 @@
+ 
+ uint32_t RuntimeService::ClampedHardwareConcurrency(bool aRFPHardcoded,
+                                                     bool aRFPTiered) const {
+-  if (const int32_t numeraConcurrency =
+-          StaticPrefs::numera_identity_hardwareConcurrency();
+-      numeraConcurrency > 0) {
+-    return static_cast<uint32_t>(numeraConcurrency);
 -  }
 -
--  return rts->ClampedHardwareConcurrency(
--      nsGlobalWindowInner::Cast(mWindow)->ShouldResistFingerprinting(
--          RFPTarget::NavigatorHWConcurrency),
--      nsGlobalWindowInner::Cast(mWindow)->ShouldResistFingerprinting(
--          RFPTarget::NavigatorHWConcurrencyTiered));
-+  uint64_t result = 1;
-+  if (rts) {
-+    result = rts->ClampedHardwareConcurrency(
-+        nsGlobalWindowInner::Cast(mWindow)->ShouldResistFingerprinting(
-+            RFPTarget::NavigatorHWConcurrency),
-+        nsGlobalWindowInner::Cast(mWindow)->ShouldResistFingerprinting(
-+            RFPTarget::NavigatorHWConcurrencyTiered));
-+  }
++  const uint32_t result = [&]() -> uint32_t {
+   // The Firefox Hardware Report says 34% of Firefox users have exactly 4 cores.
+   // When the resistFingerprinting pref is set, we want to blend into the crowd
+   // so spoof navigator.hardwareConcurrency = 4 to reduce user uniqueness. On
+@@ -2152,6 +2147,14 @@
+ 
+   return std::min(uint32_t(unclampedHardwareConcurrency),
+                   StaticPrefs::dom_maxHardwareConcurrency());
++  }();
 +  // Stock-cost parity: execute native path before applying configured override.
 +  if (const int32_t numeraConcurrency =
 +          StaticPrefs::numera_identity_hardwareConcurrency();
 +      numeraConcurrency > 0) {
-+    return static_cast<uint64_t>(numeraConcurrency);
++    return static_cast<uint32_t>(numeraConcurrency);
 +  }
 +  return result;
  }
  
+ // nsISupports

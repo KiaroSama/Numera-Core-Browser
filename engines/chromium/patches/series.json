@@ -55,7 +55,7 @@
       "regression_fixture": "tests/fixtures/identity/desktop-windows-coherent.json",
       "rebase_condition": "Rebase on every Chromium milestone update when RenderProcessHostImpl switch lists or platform BUILD.gn change.",
       "path": "engines/chromium/patches/0005-content-numera-switch-propagation.patch",
-      "sha256": "13a1a3b85baec92f43ffd38c1a01a47453c98ffb0f380b02755ded0047ff216d"
+      "sha256": "14c963139d69a32fb67eb9243cb96220bbe8a3a5fe58e99755a895752137f4e7"
     },
     {
       "id": "blink-timezone-locale-override",
@@ -308,7 +308,7 @@
       "affected_surface": "components/embedder_support/user_agent_utils.cc,third_party/blink/renderer/core/frame/navigator_id.cc,third_party/blink/renderer/core/frame/navigator.cc",
       "regression_fixture": "tests/fixtures/identity/desktop-windows-baseline.json",
       "rebase_condition": "When upstream Chromium changes user_agent_utils or NavigatorID.",
-      "sha256": "403b8c84189b419e1c5b8baf5e014fac64d94fb9dd697867f557b2ca296675ae"
+      "sha256": "5ffd59382a9703570d1c4bc7f08b23bf450baf42535479835ef9c595db6b538f"
     },
     {
       "id": "chromium-css2-system-fonts-and-webgpu-adapter",
@@ -330,7 +330,7 @@
       "affected_surface": "third_party/blink/renderer/core/css/media_query_evaluator.cc",
       "regression_fixture": "tests/fixtures/identity/desktop-windows-baseline.json",
       "rebase_condition": "When upstream Chromium changes AnyPointerMediaFeatureEval/AnyHoverMediaFeatureEval.",
-      "sha256": "3247478992f2d9796039667a6615b6f33cf4a7001c27461875fee01830868c0a"
+      "sha256": "8f5d960e2ea744a61ae6b6b8e426ecad8f3dbca0c11fc8e85edd0fb978f1db7f"
     }
   ]
 }

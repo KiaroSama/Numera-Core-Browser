@@ -201,6 +201,11 @@ pub(crate) fn parse_view(raw: &str) -> Result<UiView, String> {
 }
 
 fn build_presets() -> Vec<DevicePresetDto> {
+    static CACHE: std::sync::OnceLock<Vec<DevicePresetDto>> = std::sync::OnceLock::new();
+    CACHE.get_or_init(compute_presets).clone()
+}
+
+fn compute_presets() -> Vec<DevicePresetDto> {
     let Ok(catalog) = core_identity::builtin_catalog() else {
         return Vec::new();
     };

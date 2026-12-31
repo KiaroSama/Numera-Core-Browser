@@ -95,13 +95,20 @@ pub fn resolve_chrome_mode(mode: ChromeThemeMode, host_dark: bool) -> ResolvedCh
     }
 }
 
+fn parsed_theme_doc() -> Result<&'static ThemeDocument, CoreError> {
+    static DOC: std::sync::OnceLock<Option<ThemeDocument>> = std::sync::OnceLock::new();
+    DOC.get_or_init(|| serde_json::from_str(TOKENS).ok())
+        .as_ref()
+        .ok_or_else(|| {
+            error(
+                ErrorCode::InvalidConfiguration,
+                "Theme token file cannot be parsed.",
+            )
+        })
+}
+
 pub fn load_palette(mode: ResolvedChromeMode) -> Result<InkVioletPalette, CoreError> {
-    let doc: ThemeDocument = serde_json::from_str(TOKENS).map_err(|_| {
-        error(
-            ErrorCode::InvalidConfiguration,
-            "Theme token file cannot be parsed.",
-        )
-    })?;
+    let doc = parsed_theme_doc()?;
     let (colors_map, expected_focus) = match mode {
         ResolvedChromeMode::Dark => (&doc.dark, "#b7adff"),
         ResolvedChromeMode::Light => (&doc.light, "#5b4be0"),
@@ -165,7 +172,7 @@ pub fn load_palette(mode: ResolvedChromeMode) -> Result<InkVioletPalette, CoreEr
         primary_bg: parse_hex_color(primary_bg)?,
     };
     Ok(InkVioletPalette {
-        token_revision: doc.token_revision,
+        token_revision: doc.token_revision.clone(),
         resolved_mode: mode,
         website_appearance_isolated: doc.policy.website_appearance_isolated,
         bg_rail,

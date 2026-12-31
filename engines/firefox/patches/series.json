@@ -232,7 +232,7 @@
       "upstream_version": "161.0",
       "license": "MPL-2.0",
       "rationale": "Honor numera.identity.font.systemUi in ComputeSystemFont so CSS2 system font keywords report -apple-system / Segoe UI / Roboto matching the active OS persona.",
-      "sha256": "33c640bae74a5c299dac2c7acd3c4440c0c22d3c4b7f8d45f1d099b4a35f8da1"
+      "sha256": "2f1a24ffd83b269a8a092da8ea93ee49ac10f2e388f41b032f7792cf6691c9b4"
     },
     {
       "id": "gecko-touchscreen-and-pointer-coherence",
@@ -240,7 +240,7 @@
       "upstream_version": "161.0",
       "license": "MPL-2.0",
       "rationale": "Align TouchEvent::PrefEnabled with configured numera.identity.maxTouchPoints so mobile touch profiles expose TouchEvent cleanly.",
-      "sha256": "53133110b03a387c6c378e912d7d652849f3c7950001e2843ea1ed0d55356c7d"
+      "sha256": "cc7fdd1adeb2610369928d62824470b6094afee72cb0121442137bf140c4f842"
     },
     {
       "id": "gecko-webauthn-uvpaa-and-oscpu-coherence",
@@ -256,7 +256,7 @@
       "upstream_version": "161.0",
       "license": "MPL-2.0",
       "rationale": "Run native HardwareConcurrency path before applying numera.identity.hardwareConcurrency override for getter timing parity.",
-      "sha256": "70f6afbd96b3bb1d4e7c7232bbbef70c62ac21d491d7aefe95829236bf05b1cc"
+      "sha256": "0dec80c43c86eb29a8255344d2d7735c96d913c38e8373fe682f3f3deb58a8bd"
     }
   ]
 }

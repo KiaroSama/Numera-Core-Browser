@@ -1,14 +1,14 @@
 --- a/layout/base/nsLayoutUtils.cpp
 +++ b/layout/base/nsLayoutUtils.cpp
-@@ -33,6 +33,7 @@
- #include "imgIContainer.h"
- #include "imgIRequest.h"
- #include "mozilla/AccessibleCaretEventHub.h"
+@@ -72,6 +72,7 @@
+ #include "mozilla/StaticPrefs_gfx.h"
+ #include "mozilla/StaticPrefs_image.h"
+ #include "mozilla/StaticPrefs_layers.h"
+ #include "mozilla/StaticPrefs_layout.h"
 +#include "mozilla/StaticPrefs_numera.h"
- 
- static void GetSpoofedSystemFontForRFP(LookAndFeel::FontID aFontID,
-                                        gfxFontStyle& aStyle, nsAString& aName);
-@@ -9904,7 +9905,36 @@
+ #include "mozilla/StaticPtr.h"
+ #include "mozilla/StyleAnimationValue.h"
+@@ -9905,7 +9906,40 @@
                                        const Document* aDocument) {
    gfxFontStyle fontStyle;
    nsAutoString systemFontName;
