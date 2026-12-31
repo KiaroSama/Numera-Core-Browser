@@ -65,28 +65,48 @@ export function UpdatesView() {
                 </div>
               </article>
             ))
-          : state.updates.map((item) => (
-              <article key={item.component} className="rounded-xl border border-line bg-panel p-5">
-                <div className="flex items-center justify-between gap-3">
-                  <div>
-                    <h2 className="text-sm font-semibold text-ink">{item.display_name}</h2>
-                    <p className="mt-0.5 text-xs text-ink-secondary">
-                      Current v{item.current_version}
-                      {item.available_version ? ` · Available v${item.available_version}` : ""}
-                    </p>
+          : state.updates.map((item) => {
+              const engineIcon =
+                item.component === "chromium"
+                  ? "/icons/numera-chromium.svg"
+                  : item.component === "firefox"
+                    ? "/icons/numera-firefox.svg"
+                    : "/icons/logo.svg";
+              return (
+                <article
+                  key={item.component}
+                  className="rounded-xl border border-line bg-panel p-5"
+                >
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3">
+                      <img
+                        src={engineIcon}
+                        alt={`${item.display_name} icon`}
+                        width={36}
+                        height={36}
+                        className="h-9 w-9 shrink-0 rounded-lg"
+                      />
+                      <div>
+                        <h2 className="text-sm font-semibold text-ink">{item.display_name}</h2>
+                        <p className="mt-0.5 text-xs text-ink-secondary">
+                          Current v{item.current_version}
+                          {item.available_version ? ` · Available v${item.available_version}` : ""}
+                        </p>
+                      </div>
+                    </div>
+                    <span
+                      className={cn(
+                        "rounded-full px-2.5 py-0.5 text-[11px] font-medium",
+                        item.installed ? "bg-ok-dim text-ok" : "bg-warn-dim text-warn",
+                      )}
+                    >
+                      {item.installed ? "Installed" : "Not installed"}
+                    </span>
                   </div>
-                  <span
-                    className={cn(
-                      "rounded-full px-2.5 py-0.5 text-[11px] font-medium",
-                      item.installed ? "bg-ok-dim text-ok" : "bg-warn-dim text-warn",
-                    )}
-                  >
-                    {item.installed ? "Installed" : "Not installed"}
-                  </span>
-                </div>
-                <p className="mt-2 text-xs text-ink-muted">{item.status}</p>
-              </article>
-            ))}
+                  <p className="mt-2 text-xs text-ink-muted">{item.status}</p>
+                </article>
+              );
+            })}
       </div>
 
       <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-panel p-4">

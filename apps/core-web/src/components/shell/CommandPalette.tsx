@@ -53,6 +53,11 @@ const ITEMS: Array<{
   { id: "t-toggle", label: "Toggle Dark / Light theme", group: "Appearance", run: "theme" },
 ];
 
+const ITEMS_INDEXED = ITEMS.map((item) => ({
+  ...item,
+  labelLower: item.label.toLowerCase(),
+}));
+
 export function CommandPalette() {
   const { commandOpen, setCommandOpen, switchView, launchEngine, toggleTheme, resolvedTheme } =
     useApp();
@@ -62,13 +67,18 @@ export function CommandPalette() {
     return null;
   }
 
-  const filtered = ITEMS.filter((item) =>
-    item.label.toLowerCase().includes(query.trim().toLowerCase()),
-  );
+  const normalizedQuery = query.trim().toLowerCase();
+  const filtered = normalizedQuery
+    ? ITEMS_INDEXED.filter((item) => item.labelLower.includes(normalizedQuery))
+    : ITEMS_INDEXED;
 
-  const execute = (item: (typeof ITEMS)[number]) => {
+  const closePalette = () => {
     setCommandOpen(false);
     setQuery("");
+  };
+
+  const execute = (item: (typeof ITEMS)[number]) => {
+    closePalette();
     if (item.run === "view" && item.target) {
       switchView(item.target as UiView);
     }
@@ -86,7 +96,7 @@ export function CommandPalette() {
       aria-modal="true"
       aria-label="Command palette"
       className="fixed inset-0 z-50 flex items-start justify-center bg-black/50 pt-[14vh]"
-      onClick={() => setCommandOpen(false)}
+      onClick={closePalette}
     >
       <div
         className="w-full max-w-lg overflow-hidden rounded-xl border border-line bg-panel shadow-[var(--menu-shadow)]"
@@ -96,11 +106,12 @@ export function CommandPalette() {
           <Search className="h-4 w-4 text-ink-muted" />
           <input
             autoFocus
+            aria-label="Search commands"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Escape") {
-                setCommandOpen(false);
+                closePalette();
               }
               if (e.key === "Enter" && filtered[0]) {
                 execute(filtered[0]);

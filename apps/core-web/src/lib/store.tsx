@@ -1,6 +1,14 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type { ReactNode } from "react";
 import { FALLBACK_SNAPSHOT } from "./fallback";
 import { desktopApi, isTauriRuntime } from "./tauri";
@@ -63,6 +71,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [resolvedTheme, setResolvedTheme] = useState<ResolvedTheme>(() =>
     resolveThemeMode("system"),
   );
+  const fontScaleRef = useRef(state.font_scale);
+  const presetsRef = useRef(state.presets);
+
+  useEffect(() => {
+    fontScaleRef.current = state.font_scale;
+  }, [state.font_scale]);
+
+  useEffect(() => {
+    presetsRef.current = state.presets;
+  }, [state.presets]);
 
   const pushToast = useCallback((message: string, tone: "ok" | "warn" | "error" = "ok") => {
     const id = Date.now() + Math.floor(Math.random() * 1000);
@@ -199,10 +217,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setSidebarCollapsed((prev) => !prev);
       } else if ((ev.ctrlKey || ev.metaKey) && (ev.key === "=" || ev.key === "+")) {
         ev.preventDefault();
-        setFontScale(state.font_scale + 0.05);
+        setFontScale(fontScaleRef.current + 0.05);
       } else if ((ev.ctrlKey || ev.metaKey) && ev.key === "-") {
         ev.preventDefault();
-        setFontScale(state.font_scale - 0.05);
+        setFontScale(fontScaleRef.current - 0.05);
       } else if ((ev.ctrlKey || ev.metaKey) && ev.key === "0") {
         ev.preventDefault();
         setFontScale(1);
@@ -210,7 +228,146 @@ export function AppProvider({ children }: { children: ReactNode }) {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [setFontScale, state.font_scale]);
+  }, [setFontScale]);
+
+  const toggleSidebar = useCallback(() => setSidebarCollapsed((prev) => !prev), []);
+
+  const selectOsFamily = useCallback(
+    (os: OsFamily) => {
+      const firstPreset = presetsRef.current.find((p) => p.os_family === os);
+      setState((prev) => ({
+        ...prev,
+        selected_os: os,
+        selected_preset_id: firstPreset?.preset_id ?? prev.selected_preset_id,
+        portrait: firstPreset ? firstPreset.orientation === "portrait" : prev.portrait,
+      }));
+      if (isTauriRuntime()) {
+        void runAction(() => desktopApi.selectOsFamily(os), false);
+      }
+    },
+    [runAction],
+  );
+
+  const selectPreset = useCallback(
+    (presetId: string) => {
+      const found = presetsRef.current.find((p) => p.preset_id === presetId);
+      setState((prev) => ({
+        ...prev,
+        selected_preset_id: presetId,
+        portrait: found ? found.orientation === "portrait" : prev.portrait,
+      }));
+      if (isTauriRuntime()) {
+        void runAction(() => desktopApi.selectPreset(presetId), false);
+      }
+    },
+    [runAction],
+  );
+
+  const toggleOrientation = useCallback(
+    (portrait: boolean) => {
+      setState((prev) => ({ ...prev, portrait }));
+      if (isTauriRuntime()) {
+        void runAction(() => desktopApi.toggleOrientation(portrait), false);
+      }
+    },
+    [runAction],
+  );
+
+  const launchEngine = useCallback(
+    (engine: EngineFamily) => {
+      if (isTauriRuntime()) {
+        void runAction(() => desktopApi.launchEngine(engine), true);
+      } else {
+        pushToast(
+          `Preview mode: ${engine === "chromium" ? "Numera Chromium" : "Numera Firefox"} launch simulated.`,
+        );
+      }
+    },
+    [pushToast, runAction],
+  );
+
+  const createProfile = useCallback(
+    (name: string, engine: EngineFamily) => {
+      if (isTauriRuntime()) {
+        void runAction(() => desktopApi.createProfile(name, engine), true);
+      }
+    },
+    [runAction],
+  );
+
+  const startProfile = useCallback(
+    (profileId: string) => {
+      if (isTauriRuntime()) {
+        void runAction(() => desktopApi.startProfile(profileId), true);
+      }
+    },
+    [runAction],
+  );
+
+  const stopProfile = useCallback(
+    (profileId: string) => {
+      if (isTauriRuntime()) {
+        void runAction(() => desktopApi.stopProfile(profileId), true);
+      }
+    },
+    [runAction],
+  );
+
+  const deleteProfile = useCallback(
+    (profileId: string) => {
+      if (isTauriRuntime()) {
+        void runAction(() => desktopApi.deleteProfile(profileId), true);
+      }
+    },
+    [runAction],
+  );
+
+  const setWebsiteAppearance = useCallback(
+    (profileId: string, appearance: WebsiteAppearance) => {
+      if (isTauriRuntime()) {
+        void runAction(() => desktopApi.setWebsiteAppearance(profileId, appearance), true);
+      }
+    },
+    [runAction],
+  );
+
+  const inspectCache = useCallback(() => {
+    if (isTauriRuntime()) {
+      void runAction(() => desktopApi.inspectCache(), false);
+    }
+  }, [runAction]);
+
+  const purgeCache = useCallback(
+    (dryRun: boolean) => {
+      if (isTauriRuntime()) {
+        void runAction(() => desktopApi.purgeCache(dryRun), true);
+      }
+    },
+    [runAction],
+  );
+
+  const refreshDiagnostics = useCallback(() => {
+    if (isTauriRuntime()) {
+      void runAction(() => desktopApi.refreshDiagnostics(), false);
+    }
+  }, [runAction]);
+
+  const checkUpdates = useCallback(() => {
+    if (isTauriRuntime()) {
+      void runAction(() => desktopApi.checkUpdates(), true);
+    }
+  }, [runAction]);
+
+  const openExternalUrl = useCallback(
+    (url: string) => {
+      if (isTauriRuntime()) {
+        void desktopApi.openExternalUrl(url).catch(() => {
+          pushToast("Link could not be opened.", "error");
+        });
+      }
+    },
+    [pushToast],
+  );
 
   const value = useMemo<AppContextValue>(
     () => ({
@@ -220,7 +377,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       commandOpen,
       toasts,
       resolvedTheme,
-      toggleSidebar: () => setSidebarCollapsed((prev) => !prev),
+      toggleSidebar,
       setCommandOpen,
       pushToast,
       dismissToast,
@@ -228,110 +385,48 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setThemeMode,
       toggleTheme,
       setFontScale,
-      selectOsFamily: (os) => {
-        const firstPreset = state.presets.find((p) => p.os_family === os);
-        setState((prev) => ({
-          ...prev,
-          selected_os: os,
-          selected_preset_id: firstPreset?.preset_id ?? prev.selected_preset_id,
-          portrait: firstPreset ? firstPreset.orientation === "portrait" : prev.portrait,
-        }));
-        if (isTauriRuntime()) {
-          void runAction(() => desktopApi.selectOsFamily(os), false);
-        }
-      },
-      selectPreset: (presetId) => {
-        const found = state.presets.find((p) => p.preset_id === presetId);
-        setState((prev) => ({
-          ...prev,
-          selected_preset_id: presetId,
-          portrait: found ? found.orientation === "portrait" : prev.portrait,
-        }));
-        if (isTauriRuntime()) {
-          void runAction(() => desktopApi.selectPreset(presetId), false);
-        }
-      },
-      toggleOrientation: (portrait) => {
-        setState((prev) => ({ ...prev, portrait }));
-        if (isTauriRuntime()) {
-          void runAction(() => desktopApi.toggleOrientation(portrait), false);
-        }
-      },
-      launchEngine: (engine) => {
-        if (isTauriRuntime()) {
-          void runAction(() => desktopApi.launchEngine(engine), true);
-        } else {
-          pushToast(
-            `Preview mode: ${engine === "chromium" ? "Numera Chromium" : "Numera Firefox"} launch simulated.`,
-          );
-        }
-      },
-      createProfile: (name, engine) => {
-        if (isTauriRuntime()) {
-          void runAction(() => desktopApi.createProfile(name, engine), true);
-        }
-      },
-      startProfile: (profileId) => {
-        if (isTauriRuntime()) {
-          void runAction(() => desktopApi.startProfile(profileId), true);
-        }
-      },
-      stopProfile: (profileId) => {
-        if (isTauriRuntime()) {
-          void runAction(() => desktopApi.stopProfile(profileId), true);
-        }
-      },
-      deleteProfile: (profileId) => {
-        if (isTauriRuntime()) {
-          void runAction(() => desktopApi.deleteProfile(profileId), true);
-        }
-      },
-      setWebsiteAppearance: (profileId, appearance) => {
-        if (isTauriRuntime()) {
-          void runAction(() => desktopApi.setWebsiteAppearance(profileId, appearance), true);
-        }
-      },
-      inspectCache: () => {
-        if (isTauriRuntime()) {
-          void runAction(() => desktopApi.inspectCache(), false);
-        }
-      },
-      purgeCache: (dryRun) => {
-        if (isTauriRuntime()) {
-          void runAction(() => desktopApi.purgeCache(dryRun), true);
-        }
-      },
-      refreshDiagnostics: () => {
-        if (isTauriRuntime()) {
-          void runAction(() => desktopApi.refreshDiagnostics(), false);
-        }
-      },
-      checkUpdates: () => {
-        if (isTauriRuntime()) {
-          void runAction(() => desktopApi.checkUpdates(), true);
-        }
-      },
-      openExternalUrl: (url) => {
-        if (isTauriRuntime()) {
-          void desktopApi.openExternalUrl(url).catch(() => {
-            pushToast("Link could not be opened.", "error");
-          });
-        }
-      },
+      selectOsFamily,
+      selectPreset,
+      toggleOrientation,
+      launchEngine,
+      createProfile,
+      startProfile,
+      stopProfile,
+      deleteProfile,
+      setWebsiteAppearance,
+      inspectCache,
+      purgeCache,
+      refreshDiagnostics,
+      checkUpdates,
+      openExternalUrl,
     }),
     [
+      checkUpdates,
       commandOpen,
+      createProfile,
+      deleteProfile,
       dismissToast,
+      inspectCache,
+      launchEngine,
       loading,
+      openExternalUrl,
+      purgeCache,
       pushToast,
+      refreshDiagnostics,
       resolvedTheme,
-      runAction,
+      selectOsFamily,
+      selectPreset,
       setFontScale,
       setThemeMode,
+      setWebsiteAppearance,
       sidebarCollapsed,
+      startProfile,
       state,
+      stopProfile,
       switchView,
       toasts,
+      toggleOrientation,
+      toggleSidebar,
       toggleTheme,
     ],
   );

@@ -335,32 +335,38 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $null = New-Item -ItemType Directory -Force -Path 'publish'
           function Resolve-EngineRun([string] $wf, [string] $hint, [string] $artifactRegex) {
-            if ($hint) { return $hint }
-            $runs = gh api "repos/$($env:GITHUB_REPOSITORY)/actions/workflows/$wf/runs?status=success&per_page=30" --jq '.workflow_runs[].id'
-            foreach ($id in $runs) {
-              $names = gh api "repos/$($env:GITHUB_REPOSITORY)/actions/runs/$id/artifacts" --jq '.artifacts[].name'
-              if ($names | Where-Object { $_ -match $artifactRegex }) { return "$id" }
+            if ($hint) {
+              $names = @(gh api "repos/$($env:GITHUB_REPOSITORY)/actions/runs/$hint/artifacts" --jq '.artifacts[].name')
+              $match = $names | Where-Object { $_ -match $artifactRegex } | Select-Object -First 1
+              if (-not $match) { throw "Pinned run $hint in $wf has no artifact matching '$artifactRegex'." }
+              return @{ RunId = $hint; ArtifactName = "$match" }
             }
-            return ''
+            $runs = @(gh api "repos/$($env:GITHUB_REPOSITORY)/actions/workflows/$wf/runs?status=success&per_page=30" --jq '.workflow_runs[].id')
+            foreach ($id in $runs) {
+              $names = @(gh api "repos/$($env:GITHUB_REPOSITORY)/actions/runs/$id/artifacts" --jq '.artifacts[].name')
+              $match = $names | Where-Object { $_ -match $artifactRegex } | Select-Object -First 1
+              if ($match) { return @{ RunId = "$id"; ArtifactName = "$match" } }
+            }
+            return $null
           }
           $jobs = @(
-            @{ Label='chromium-win'; Wf='chromium-source.yml'; Hint=$env:CR_WIN_RUN; Pattern='windows.*x86_64|windows-x64'; OutBase="numera-chromium-$($env:VERSION)-windows-x64" },
-            @{ Label='chromium-lin'; Wf='chromium-source.yml'; Hint=$env:CR_LIN_RUN; Pattern='linux.*x86_64|linux-x64'; OutBase="numera-chromium-$($env:VERSION)-linux-x86_64" },
-            @{ Label='firefox-win';  Wf='firefox-source.yml';  Hint=$env:FF_WIN_RUN; Pattern='windows.*x86_64|windows-x64'; OutBase="numera-firefox-$($env:VERSION)-windows-x64" },
-            @{ Label='firefox-lin';  Wf='firefox-source.yml';  Hint=$env:FF_LIN_RUN; Pattern='linux.*x86_64|linux-x64'; OutBase="numera-firefox-$($env:VERSION)-linux-x86_64" }
+            @{ Label='chromium-win'; Wf='chromium-source.yml'; Hint=$env:CR_WIN_RUN; Pattern='^chromium-dev-unsigned-package-windows_x86_64-'; OutBase="numera-chromium-$($env:VERSION)-windows-x64" },
+            @{ Label='chromium-lin'; Wf='chromium-source.yml'; Hint=$env:CR_LIN_RUN; Pattern='^chromium-dev-unsigned-package-linux_x86_64-'; OutBase="numera-chromium-$($env:VERSION)-linux-x86_64" },
+            @{ Label='firefox-win';  Wf='firefox-source.yml';  Hint=$env:FF_WIN_RUN; Pattern='^firefox-dev-unsigned-windows_x86_64$'; OutBase="numera-firefox-$($env:VERSION)-windows-x64" },
+            @{ Label='firefox-lin';  Wf='firefox-source.yml';  Hint=$env:FF_LIN_RUN; Pattern='^firefox-dev-unsigned-linux_x86_64$'; OutBase="numera-firefox-$($env:VERSION)-linux-x86_64" }
           )
           foreach ($job in $jobs) {
-            $runId = Resolve-EngineRun $job.Wf $job.Hint $job.Pattern
-            if (-not $runId) { Write-Warning "No matching successful artifact run found for $($job.Label)"; continue }
+            $resolved = Resolve-EngineRun $job.Wf $job.Hint $job.Pattern
+            if (-not $resolved) { throw "Missing compiled engine archive for $($job.Label) (workflow $($job.Wf), pattern '$($job.Pattern)')." }
             $stage = Join-Path $env:RUNNER_TEMP ("eng-" + $job.Label)
             if (Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse -Force }
             $null = New-Item -ItemType Directory -Force -Path $stage
-            gh run download $runId --repo $env:GITHUB_REPOSITORY --dir $stage
+            gh run download $resolved.RunId --repo $env:GITHUB_REPOSITORY -n $resolved.ArtifactName --dir $stage
+            if ($LASTEXITCODE -ne 0) { throw "Failed to download $($resolved.ArtifactName) from run $($resolved.RunId)." }
             $archive = Get-ChildItem -LiteralPath $stage -Recurse -File | Where-Object { $_.Name -match '\.(zip|tar\.xz|tar\.gz|tar\.zst)$' } | Sort-Object Length -Descending | Select-Object -First 1
-            if ($archive) {
-              $ext = if ($archive.Name -match '\.tar\.xz$') { '.tar.xz' } elseif ($archive.Name -match '\.tar\.gz$') { '.tar.gz' } elseif ($archive.Name -match '\.tar\.zst$') { '.tar.zst' } else { '.zip' }
-              Copy-Item -LiteralPath $archive.FullName -Destination (Join-Path 'publish' ($job.OutBase + $ext)) -Force
-            }
+            if (-not $archive) { throw "Downloaded artifact $($resolved.ArtifactName) for $($job.Label) contains no archive." }
+            $ext = if ($archive.Name -match '\.tar\.xz$') { '.tar.xz' } elseif ($archive.Name -match '\.tar\.gz$') { '.tar.gz' } elseif ($archive.Name -match '\.tar\.zst$') { '.tar.zst' } else { '.zip' }
+            Copy-Item -LiteralPath $archive.FullName -Destination (Join-Path 'publish' ($job.OutBase + $ext)) -Force
           }
       - name: Require protected signing credentials
         env:

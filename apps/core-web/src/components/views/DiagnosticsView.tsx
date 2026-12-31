@@ -53,8 +53,18 @@ export function DiagnosticsView() {
       <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-xl border border-line bg-panel p-4">
           <div className="text-[11px] font-medium text-ink-muted">Readiness</div>
-          <div className="mt-1 inline-flex items-center gap-1.5 text-sm font-semibold text-ok">
-            <span className="h-2 w-2 rounded-full bg-ok" />
+          <div
+            className={cn(
+              "mt-1 inline-flex items-center gap-1.5 text-sm font-semibold",
+              d.readiness.toLowerCase() === "ready" ? "text-ok" : "text-warn",
+            )}
+          >
+            <span
+              className={cn(
+                "h-2 w-2 rounded-full",
+                d.readiness.toLowerCase() === "ready" ? "bg-ok" : "bg-warn",
+              )}
+            />
             {d.readiness}
           </div>
         </div>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Check, Copy, Info, RotateCw } from "lucide-react";
 import { useApp } from "@/lib/store";
 import type { OsFamily } from "@/lib/types";
@@ -19,23 +19,66 @@ export function DeviceSimCard() {
   const { state, selectOsFamily, selectPreset, toggleOrientation, pushToast } = useApp();
   const [copied, setCopied] = useState(false);
 
-  const osPresets = state.presets.filter((p) => p.os_family === state.selected_os);
+  const osPresets = useMemo(
+    () => state.presets.filter((p) => p.os_family === state.selected_os),
+    [state.presets, state.selected_os],
+  );
   const active =
     osPresets.find((p) => p.preset_id === state.selected_preset_id) ??
     osPresets[0] ??
     state.presets[0];
 
+  const isPortrait = active ? (active.is_desktop ? false : state.portrait) : false;
+  const vpW = active
+    ? isPortrait
+      ? Math.min(active.viewport_width, active.viewport_height)
+      : Math.max(active.viewport_width, active.viewport_height)
+    : 0;
+  const vpH = active
+    ? isPortrait
+      ? Math.max(active.viewport_width, active.viewport_height)
+      : Math.min(active.viewport_width, active.viewport_height)
+    : 0;
+
+  const rows = useMemo<Array<[string, string]>>(() => {
+    if (!active) {
+      return [];
+    }
+    const fp = active.fingerprint;
+    return [
+      ["Platform", `${fp.navigator_platform} · ${fp.navigator_vendor}`],
+      [
+        "Client Hints",
+        `${fp.ua_ch_platform} ${fp.ua_ch_platform_version}${fp.ua_ch_model ? ` · ${fp.ua_ch_model}` : ""}`,
+      ],
+      ["WebGL GPU", fp.webgl_renderer],
+      ["WebGPU", `${fp.webgpu_vendor} / ${fp.webgpu_architecture} · ${fp.webgpu_description}`],
+      [
+        "Display",
+        `${vpW} × ${vpH} @ ${active.device_pixel_ratio.toFixed(2)}× (${active.is_desktop ? "Maximized" : isPortrait ? "Portrait" : "Landscape"})`,
+      ],
+      [
+        "Input & Touch",
+        `${active.max_touch_points} touch · pointer: ${active.pointer} · hover: ${active.hover}`,
+      ],
+      [
+        "System Font",
+        `${fp.system_ui_font} · ${fp.color_gamut.toUpperCase()} / ${fp.dynamic_range}`,
+      ],
+      [
+        "Voices & Auth",
+        `${fp.speech_voices} · WebAuthn UVPAA: ${fp.webauthn_uvpaa ? "Yes" : "No"}`,
+      ],
+      [
+        "Hardware & EOL",
+        `${fp.hardware_concurrency} cores · ${fp.device_memory_gb} GB · ${fp.line_break}`,
+      ],
+    ];
+  }, [active, isPortrait, vpH, vpW]);
+
   if (!active) {
     return null;
   }
-
-  const isPortrait = active.is_desktop ? false : state.portrait;
-  const vpW = isPortrait
-    ? Math.min(active.viewport_width, active.viewport_height)
-    : Math.max(active.viewport_width, active.viewport_height);
-  const vpH = isPortrait
-    ? Math.max(active.viewport_width, active.viewport_height)
-    : Math.min(active.viewport_width, active.viewport_height);
 
   const fp = active.fingerprint;
 
@@ -49,30 +92,6 @@ export function DeviceSimCard() {
       pushToast("Clipboard access unavailable.", "error");
     }
   };
-
-  const rows: Array<[string, string]> = [
-    ["Platform", `${fp.navigator_platform} · ${fp.navigator_vendor}`],
-    [
-      "Client Hints",
-      `${fp.ua_ch_platform} ${fp.ua_ch_platform_version}${fp.ua_ch_model ? ` · ${fp.ua_ch_model}` : ""}`,
-    ],
-    ["WebGL GPU", fp.webgl_renderer],
-    ["WebGPU", `${fp.webgpu_vendor} / ${fp.webgpu_architecture} · ${fp.webgpu_description}`],
-    [
-      "Display",
-      `${vpW} × ${vpH} @ ${active.device_pixel_ratio.toFixed(2)}× (${active.is_desktop ? "Maximized" : isPortrait ? "Portrait" : "Landscape"})`,
-    ],
-    [
-      "Input & Touch",
-      `${active.max_touch_points} touch · pointer: ${active.pointer} · hover: ${active.hover}`,
-    ],
-    ["System Font", `${fp.system_ui_font} · ${fp.color_gamut.toUpperCase()} / ${fp.dynamic_range}`],
-    ["Voices & Auth", `${fp.speech_voices} · WebAuthn UVPAA: ${fp.webauthn_uvpaa ? "Yes" : "No"}`],
-    [
-      "Hardware & EOL",
-      `${fp.hardware_concurrency} cores · ${fp.device_memory_gb} GB · ${fp.line_break}`,
-    ],
-  ];
 
   return (
     <section className="rounded-xl border border-line bg-panel p-5">

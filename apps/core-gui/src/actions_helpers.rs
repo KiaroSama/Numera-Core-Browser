@@ -298,6 +298,13 @@ pub(crate) fn apply_device_preset_args(
     }
 }
 
+fn cached_exe_dir() -> Option<&'static std::path::Path> {
+    static EXE_DIR: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
+    EXE_DIR
+        .get_or_init(|| std::env::current_exe().ok()?.parent().map(PathBuf::from))
+        .as_deref()
+}
+
 pub(crate) fn find_installed_engine_binary(engine: EngineFamily) -> Option<PathBuf> {
     let env_key = match engine {
         EngineFamily::Chromium => "NUMERA_CORE_CHROMIUM_BIN",
@@ -326,7 +333,7 @@ pub(crate) fn find_installed_engine_binary(engine: EngineFamily) -> Option<PathB
             return Some(canon);
         }
     }
-    let exe_dir = std::env::current_exe().ok()?.parent()?.to_path_buf();
+    let exe_dir = cached_exe_dir()?;
     let candidates: &[&str] = match (engine, cfg!(windows)) {
         (EngineFamily::Chromium, true) => &[
             "engines/chromium/chrome.exe",
