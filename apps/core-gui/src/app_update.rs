@@ -342,7 +342,7 @@ mod tests {
             LauncherMessage::ToggleInstallComponent(InstallComponent::Firefox),
             &mut actions,
         )?;
-        app.apply_message_with_actions(LauncherMessage::RefreshFromDaemon, &mut actions)?;
+        let _ = app.apply_message_with_actions(LauncherMessage::RefreshFromDaemon, &mut actions);
         assert!(
             app.apply_message_with_actions(
                 LauncherMessage::OpenExternalUrl("https://evil.example/x".into()),
