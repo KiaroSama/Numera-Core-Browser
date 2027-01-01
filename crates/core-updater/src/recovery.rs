@@ -71,7 +71,11 @@ pub fn upgrade_profile_copy_first(
     let snapshot_id = Uuid::new_v4().to_string();
     let parent = snapshot_root.join(record.profile_id.as_str());
     fs::create_dir_all(&parent).map_err(|_| blocked())?;
-    if directory(&parent)?.parent() != Some(snapshot_root.as_path()) {
+    let parent = directory(&parent)?;
+    if parent.starts_with(&profile_dir) {
+        return Err(invalid("Snapshot storage must be outside the profile."));
+    }
+    if parent.parent() != Some(snapshot_root.as_path()) {
         return Err(invalid(
             "The snapshot parent redirects outside its storage root.",
         ));
@@ -321,6 +325,39 @@ fn recovery_required() -> CoreError {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn snapshot_parent_cannot_be_the_profile_directory() -> Result<(), Box<dyn std::error::Error>> {
+        let temp = tempfile::tempdir()?;
+        let mut record = ProfileSchemaRecord {
+            profile_id: ProfileId::new_v4(),
+            engine_family: EngineFamily::Chromium,
+            schema_version: 1,
+            last_package_digest: PackageDigest::from_bytes(b"v1"),
+        };
+        let original = record.clone();
+        let profile_dir = temp.path().join(record.profile_id.as_str());
+        fs::create_dir(&profile_dir)?;
+        fs::write(profile_dir.join("Prefs"), b"original")?;
+
+        // A root outside the profile can still resolve its per-profile
+        // snapshot parent to the profile itself.
+        let result = upgrade_profile_copy_first(
+            &profile_dir,
+            &mut record,
+            2,
+            &PackageDigest::from_bytes(b"v2"),
+            temp.path(),
+        );
+        assert!(matches!(
+            result,
+            Err(ref error) if error.code == ErrorCode::InvalidConfiguration
+        ));
+        assert_eq!(record, original);
+        assert_eq!(fs::read(profile_dir.join("Prefs"))?, b"original");
+        assert_eq!(fs::read_dir(&profile_dir)?.count(), 1);
+        Ok(())
+    }
 
     #[test]
     fn safe_key_and_upgrade_snapshot_tamper_detection() -> Result<(), Box<dyn std::error::Error>> {
