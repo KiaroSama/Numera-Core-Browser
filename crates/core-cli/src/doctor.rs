@@ -504,4 +504,57 @@ mod tests {
         assert_eq!(engines.browser_readiness(), "ready");
         Ok(())
     }
+
+    #[test]
+    fn inspect_and_write_text_cover_package_root_states() -> io::Result<()> {
+        let report = inspect(None);
+        assert_eq!(report.cli_status, "ok");
+        assert!(report.package_warning().is_none());
+        let mut buf = Vec::new();
+        report.write_text(&mut buf)?;
+        let text = String::from_utf8_lossy(&buf);
+        assert!(text.contains("CLI: ok"));
+        assert!(text.contains("Package root: not provided"));
+
+        let missing_tmp = tempfile::tempdir()?;
+        let missing = missing_tmp.path().join("does-not-exist");
+        let missing_report = inspect(Some(&missing));
+        assert!(missing_report.package_warning().is_some());
+
+        let empty = tempfile::tempdir()?;
+        assert_eq!(
+            inspect_package_root(empty.path()),
+            PackageRootStatus::Absent
+        );
+
+        let bad_manifest = tempfile::tempdir()?;
+        fs::write(bad_manifest.path().join("manifest.json"), b"{bad")?;
+        assert_eq!(
+            inspect_package_root(bad_manifest.path()),
+            PackageRootStatus::Malformed
+        );
+
+        let good_manifest = tempfile::tempdir()?;
+        fs::write(
+            good_manifest.path().join("manifest.json"),
+            br#"{"engine_family":"chromium","package_id":"pkg-1","upstream_version":"158.0"}"#,
+        )?;
+        assert_eq!(
+            inspect_package_root(good_manifest.path()),
+            PackageRootStatus::Unverified
+        );
+        let good_report = inspect(Some(good_manifest.path()));
+        assert!(good_report.package_warning().is_none());
+
+        let file_tmp = tempfile::tempdir()?;
+        let file_root = file_tmp.path().join("not-a-dir");
+        fs::write(&file_root, b"x")?;
+        assert_eq!(
+            inspect_package_root(&file_root),
+            PackageRootStatus::Malformed
+        );
+
+        let _ = shared_app_data_dir();
+        Ok(())
+    }
 }

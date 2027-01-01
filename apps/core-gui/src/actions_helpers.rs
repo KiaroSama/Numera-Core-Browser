@@ -324,6 +324,15 @@ fn cached_exe_dir() -> Option<&'static std::path::Path> {
         .as_deref()
 }
 
+fn find_engine_in_roots(roots: &[&std::path::Path], candidates: &[&str]) -> Option<PathBuf> {
+    roots.iter().find_map(|root| {
+        candidates
+            .iter()
+            .map(|rel| root.join(rel))
+            .find(|path| path.is_file())
+    })
+}
+
 pub(crate) fn find_installed_engine_binary(engine: EngineFamily) -> Option<PathBuf> {
     let env_key = match engine {
         EngineFamily::Chromium => "NUMERA_CORE_CHROMIUM_BIN",
@@ -376,19 +385,13 @@ pub(crate) fn find_installed_engine_binary(engine: EngineFamily) -> Option<PathB
             "engines/firefox/numera-firefox",
         ],
     };
-    if let Some(exe_dir) = cached_exe_dir()
-        && let Some(found) = candidates
-            .iter()
-            .map(|rel| exe_dir.join(rel))
-            .find(|path| path.is_file())
-    {
-        return Some(found);
-    }
     let shared_dir = crate::prefs::app_data_dir();
-    candidates
-        .iter()
-        .map(|rel| shared_dir.join(rel))
-        .find(|path| path.is_file())
+    let mut roots: Vec<&std::path::Path> = Vec::with_capacity(2);
+    if let Some(exe_dir) = cached_exe_dir() {
+        roots.push(exe_dir);
+    }
+    roots.push(shared_dir.as_path());
+    find_engine_in_roots(&roots, candidates)
 }
 
 pub(crate) fn profile_row(profile_id: ProfileId, engine_family: EngineFamily) -> ProfileRow {
@@ -634,5 +637,33 @@ mod tests {
         let mut cr_bad = std::process::Command::new("chrome");
         apply_device_preset_args(&mut cr_bad, EngineFamily::Chromium, &bad);
         assert_eq!(cr_bad.get_args().count(), 0);
+    }
+
+    #[test]
+    fn find_engine_in_roots_prefers_exe_dir_then_falls_back() -> std::io::Result<()> {
+        let exe_dir = tempfile::tempdir()?;
+        let shared_dir = tempfile::tempdir()?;
+        let shared_bin = shared_dir.path().join("engines/firefox/firefox/firefox");
+        std::fs::create_dir_all(
+            shared_bin
+                .parent()
+                .ok_or_else(|| std::io::Error::other("missing parent"))?,
+        )?;
+        std::fs::write(&shared_bin, b"ff")?;
+
+        let candidates = ["engines/firefox/firefox", "engines/firefox/firefox/firefox"];
+        let found = find_engine_in_roots(&[exe_dir.path(), shared_dir.path()], &candidates);
+        assert_eq!(found.as_deref(), Some(shared_bin.as_path()));
+
+        let exe_bin = exe_dir.path().join("engines/firefox/firefox");
+        std::fs::create_dir_all(
+            exe_bin
+                .parent()
+                .ok_or_else(|| std::io::Error::other("missing parent"))?,
+        )?;
+        std::fs::write(&exe_bin, b"ff-local")?;
+        let preferred = find_engine_in_roots(&[exe_dir.path(), shared_dir.path()], &candidates);
+        assert_eq!(preferred.as_deref(), Some(exe_bin.as_path()));
+        Ok(())
     }
 }
