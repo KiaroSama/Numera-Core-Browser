@@ -324,12 +324,33 @@ fn cached_exe_dir() -> Option<&'static std::path::Path> {
         .as_deref()
 }
 
+// A stale regular file without any Unix execute bit must not shadow a
+// usable installation in a lower-priority root. This is not an execution
+// permission guarantee (e.g. a noexec mount can still prevent launch).
+fn usable_engine_binary(path: &std::path::Path) -> bool {
+    let Ok(metadata) = std::fs::metadata(path) else {
+        return false;
+    };
+    if !metadata.is_file() {
+        return false;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        metadata.permissions().mode() & 0o111 != 0
+    }
+    #[cfg(not(unix))]
+    {
+        true
+    }
+}
+
 fn find_engine_in_roots(roots: &[&std::path::Path], candidates: &[&str]) -> Option<PathBuf> {
     roots.iter().find_map(|root| {
         candidates
             .iter()
             .map(|rel| root.join(rel))
-            .find(|path| path.is_file())
+            .find(|path| usable_engine_binary(path))
     })
 }
 
@@ -348,7 +369,7 @@ pub(crate) fn find_installed_engine_binary(engine: EngineFamily) -> Option<PathB
         let candidate = PathBuf::from(raw);
         if candidate.is_absolute()
             && let Ok(canon) = candidate.canonicalize()
-            && canon.is_file()
+            && usable_engine_binary(&canon)
             && canon
                 .file_name()
                 .and_then(|n| n.to_str())
@@ -641,6 +662,9 @@ mod tests {
 
     #[test]
     fn find_engine_in_roots_prefers_exe_dir_then_falls_back() -> std::io::Result<()> {
+        #[cfg(unix)]
+        use std::os::unix::fs::PermissionsExt;
+
         let exe_dir = tempfile::tempdir()?;
         let shared_dir = tempfile::tempdir()?;
         let shared_bin = shared_dir.path().join("engines/firefox/firefox/firefox");
@@ -650,6 +674,10 @@ mod tests {
                 .ok_or_else(|| std::io::Error::other("missing parent"))?,
         )?;
         std::fs::write(&shared_bin, b"ff")?;
+        #[cfg(unix)]
+        std::fs::set_permissions(&shared_bin, std::fs::Permissions::from_mode(0o755))?;
+        assert!(usable_engine_binary(&shared_bin));
+        assert!(!usable_engine_binary(shared_dir.path()));
 
         let candidates = ["engines/firefox/firefox", "engines/firefox/firefox/firefox"];
         let found = find_engine_in_roots(&[exe_dir.path(), shared_dir.path()], &candidates);
@@ -662,6 +690,20 @@ mod tests {
                 .ok_or_else(|| std::io::Error::other("missing parent"))?,
         )?;
         std::fs::write(&exe_bin, b"ff-local")?;
+        #[cfg(unix)]
+        {
+            std::fs::set_permissions(&exe_bin, std::fs::Permissions::from_mode(0o644))?;
+            assert!(!usable_engine_binary(&exe_bin));
+            let fallback = find_engine_in_roots(&[exe_dir.path(), shared_dir.path()], &candidates);
+            assert_eq!(fallback.as_deref(), Some(shared_bin.as_path()));
+
+            std::fs::set_permissions(&shared_bin, std::fs::Permissions::from_mode(0o644))?;
+            assert!(find_engine_in_roots(&[exe_dir.path(), shared_dir.path()], &candidates).is_none());
+
+            std::fs::set_permissions(&shared_bin, std::fs::Permissions::from_mode(0o755))?;
+            std::fs::set_permissions(&exe_bin, std::fs::Permissions::from_mode(0o710))?;
+        }
+        assert!(usable_engine_binary(&exe_bin));
         let preferred = find_engine_in_roots(&[exe_dir.path(), shared_dir.path()], &candidates);
         assert_eq!(preferred.as_deref(), Some(exe_bin.as_path()));
         Ok(())
