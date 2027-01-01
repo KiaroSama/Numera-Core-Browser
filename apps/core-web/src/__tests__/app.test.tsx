@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { act, render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { AppProvider, useApp } from "@/lib/store";
 import HomePage from "@/app/page";
 import { ProfilesSection } from "@/components/views/ProfilesSection";
@@ -467,11 +467,54 @@ describe("Numera Core Browser shell & all 5 views", () => {
       </AppProvider>,
     );
 
-    await vi.runOnlyPendingTimersAsync();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(50);
+    });
     expect(screen.getByText("Standalone")).toBeInTheDocument();
+    expect(calls).toBe(1);
 
-    await vi.advanceTimersByTimeAsync(950);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(950);
+    });
     expect(screen.getByText("Connected")).toBeInTheDocument();
     expect(calls).toBe(2);
+  });
+
+  it("applies pushed numera-state event immediately", async () => {
+    vi.useFakeTimers();
+    (window as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__ = {};
+    let pushedHandler: ((ev: { payload: AppSnapshot }) => void) | undefined;
+    listenMock.mockImplementation(
+      async (eventName: string, handler: (ev: { payload: AppSnapshot }) => void) => {
+        if (eventName === "numera-state") {
+          pushedHandler = handler;
+        }
+        return () => {};
+      },
+    );
+    invokeMock.mockImplementation(async (cmd: string) => {
+      if (cmd === "get_app_state") {
+        return buildRichSnapshot({ daemon_connected: false });
+      }
+      return undefined;
+    });
+
+    render(
+      <AppProvider>
+        <HomePage />
+      </AppProvider>,
+    );
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(50);
+    });
+    expect(screen.getByText("Standalone")).toBeInTheDocument();
+    expect(pushedHandler).toBeDefined();
+
+    await act(async () => {
+      pushedHandler?.({ payload: buildRichSnapshot({ daemon_connected: true }) });
+      await vi.advanceTimersByTimeAsync(10);
+    });
+    expect(screen.getByText("Connected")).toBeInTheDocument();
   });
 });
