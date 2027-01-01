@@ -1,17 +1,15 @@
 "use client";
 
 import { useState } from "react";
-import { Play, Plus, Square, Trash2 } from "lucide-react";
+import { Play, Plus, Square } from "lucide-react";
 import { useApp } from "@/lib/store";
 import type { EngineFamily, WebsiteAppearance } from "@/lib/types";
 import { truncateMiddle } from "@/lib/utils";
 
 export function ProfilesSection() {
-  const { state, createProfile, startProfile, stopProfile, deleteProfile, setWebsiteAppearance } =
-    useApp();
+  const { state, createProfile, startProfile, stopProfile, setWebsiteAppearance } = useApp();
   const [name, setName] = useState("");
   const [engine, setEngine] = useState<EngineFamily>("chromium");
-  const [confirmDelete, setConfirmDelete] = useState<{ id: string; name: string } | null>(null);
 
   const onCreate = () => {
     const trimmed = name.trim();
@@ -29,6 +27,9 @@ export function ProfilesSection() {
           <h2 className="text-[15px] font-semibold text-ink">Profiles</h2>
           <p className="mt-0.5 text-xs text-ink-secondary">
             Isolated local browser profiles with separate storage and identity seeds.
+          </p>
+          <p className="mt-0.5 text-xs text-ink-secondary">
+            Manage profile deletion in Numera Browser.
           </p>
         </div>
 
@@ -126,55 +127,12 @@ export function ProfilesSection() {
                           <span>Start</span>
                         </button>
                       )}
-                      <button
-                        type="button"
-                        aria-label={`Delete ${p.display_name}`}
-                        onClick={() => setConfirmDelete({ id: p.profile_id, name: p.display_name })}
-                        className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded border border-line bg-card text-ink-secondary hover:border-danger/50 hover:text-danger"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
                     </div>
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
-        </div>
-      )}
-
-      {confirmDelete && (
-        <div
-          role="alertdialog"
-          aria-modal="true"
-          aria-label="Delete profile confirmation"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4"
-        >
-          <div className="w-full max-w-sm rounded-xl border border-line bg-panel p-5 shadow-[var(--menu-shadow)]">
-            <h3 className="text-sm font-semibold text-ink">Delete {confirmDelete.name}?</h3>
-            <p className="mt-1.5 text-xs text-ink-secondary">
-              This removes the profile entry and its local browser session data.
-            </p>
-            <div className="mt-4 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setConfirmDelete(null)}
-                className="h-8 cursor-pointer rounded-lg border border-line bg-card px-3 text-xs font-medium text-ink hover:bg-hover"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  deleteProfile(confirmDelete.id);
-                  setConfirmDelete(null);
-                }}
-                className="h-8 cursor-pointer rounded-lg bg-danger px-3 text-xs font-medium text-white hover:opacity-90"
-              >
-                Delete profile
-              </button>
-            </div>
-          </div>
         </div>
       )}
     </section>
