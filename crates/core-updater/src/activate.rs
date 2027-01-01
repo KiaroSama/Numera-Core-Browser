@@ -162,11 +162,19 @@ impl ActiveStore {
         &self,
         component: UpdateComponent,
     ) -> Result<Option<PackageDigest>, CoreError> {
-        let file = match File::open(self.pointer_path(component)) {
-            Ok(file) => file,
+        let path = self.pointer_path(component);
+        // Active pointers are owned regular files, never links or special files.
+        // Inspect before opening so a named pipe cannot block update recovery.
+        match std::fs::symlink_metadata(&path) {
+            Ok(metadata) if is_regular_pointer(&metadata) => {}
+            Ok(_) => return Err(invalid_pointer()),
             Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
             Err(error) => return Err(storage_error(error)),
-        };
+        }
+        let file = File::open(&path).map_err(storage_error)?;
+        if !is_regular_pointer(&file.metadata().map_err(storage_error)?) {
+            return Err(invalid_pointer());
+        }
         let mut bytes = Vec::new();
         file.take(1025)
             .read_to_end(&mut bytes)
@@ -198,6 +206,17 @@ impl ActiveStore {
         let bytes = serde_json::to_vec(digest).map_err(|_| invalid_pointer())?;
         atomic_write_bytes(&self.pointer_path(component), &bytes)
     }
+}
+
+fn is_regular_pointer(metadata: &std::fs::Metadata) -> bool {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt as _;
+        if metadata.file_attributes() & 0x400 != 0 {
+            return false;
+        }
+    }
+    metadata.is_file() && !metadata.file_type().is_symlink()
 }
 
 fn invalid_pointer() -> CoreError {
@@ -328,6 +347,40 @@ pub fn apply_guarded_update(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn active_store_rejects_non_regular_pointer() -> Result<(), Box<dyn std::error::Error>> {
+        let temp = tempfile::tempdir()?;
+        let store = ActiveStore::new(temp.path());
+        let component = UpdateComponent::Chromium;
+        let pointer = store.pointer_path(component);
+        std::fs::create_dir_all(&pointer)?;
+        assert_eq!(
+            store.active_digest(component).err().map(|error| error.code),
+            Some(ErrorCode::RecoveryRequired)
+        );
+        std::fs::remove_dir(&pointer)?;
+
+        #[cfg(unix)]
+        {
+            let outside = temp.path().join("other.json");
+            let digest = PackageDigest::from_bytes(b"unrelated-package");
+            std::fs::write(&outside, serde_json::to_vec(&digest)?)?;
+            std::os::unix::fs::symlink(&outside, &pointer)?;
+            assert_eq!(
+                store.active_digest(component).err().map(|error| error.code),
+                Some(ErrorCode::RecoveryRequired)
+            );
+            assert_eq!(std::fs::read(&outside)?, serde_json::to_vec(&digest)?);
+            std::fs::remove_file(&pointer)?;
+        }
+
+        assert_eq!(store.active_digest(component)?, None);
+        let digest = PackageDigest::from_bytes(b"active-package");
+        store.set_active_digest(component, &digest)?;
+        assert_eq!(store.active_digest(component)?, Some(digest));
+        Ok(())
+    }
 
     #[test]
     fn lease_registry_and_active_store_handle_edges() -> Result<(), CoreError> {
