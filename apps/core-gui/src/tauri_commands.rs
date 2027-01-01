@@ -163,16 +163,8 @@ impl DesktopState {
     }
 
     pub fn delete_profile_cmd(&self, profile_id: &str) -> Result<AppSnapshotDto, String> {
-        let id = ProfileId::parse(profile_id).map_err(|_| "Invalid profile ID.")?;
-        let mut app = self.app.lock().map_err(|_| "UI state lock poisoned.")?;
-        let remaining: Vec<_> = app
-            .profiles()
-            .iter()
-            .filter(|p| p.profile_id != id)
-            .cloned()
-            .collect();
-        app.set_profiles(remaining);
-        Ok(snapshot_from(&app))
+        ProfileId::parse(profile_id).map_err(|_| "Invalid profile ID.")?;
+        Err("Core Browser cannot delete profiles. Use Numera Browser.".into())
     }
 
     pub fn set_website_appearance_cmd(
@@ -564,9 +556,30 @@ mod tests {
         assert!(state.stop_profile_cmd(&id).is_err());
         assert!(state.launch_engine_cmd("unknown").is_err());
 
-        assert!(state.delete_profile_cmd("bad-id").is_err());
-        let snap = state.delete_profile_cmd(&id)?;
-        assert!(snap.profiles.is_empty());
+        let snap = state.create_profile_cmd("Active fixture", "chromium")?;
+        assert_eq!(snap.profiles.len(), 2);
+        let active_id = snap.profiles[1].profile_id.clone();
+        let before = {
+            let mut app = state.app.lock().map_err(|_| "UI state lock poisoned.")?;
+            let mut rows = app.profiles().to_vec();
+            rows[1].active_session = true;
+            app.set_profiles(rows);
+            app.profiles().to_vec()
+        };
+        assert!(!before[0].active_session);
+        assert!(before[1].active_session);
+        assert_eq!(
+            state.delete_profile_cmd("bad-id").err().as_deref(),
+            Some("Invalid profile ID.")
+        );
+        for candidate in [&id, &active_id] {
+            assert_eq!(
+                state.delete_profile_cmd(candidate).err().as_deref(),
+                Some("Core Browser cannot delete profiles. Use Numera Browser.")
+            );
+            let app = state.app.lock().map_err(|_| "UI state lock poisoned.")?;
+            assert_eq!(app.profiles(), before.as_slice());
+        }
         Ok(())
     }
 

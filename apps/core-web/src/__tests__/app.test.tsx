@@ -318,13 +318,22 @@ describe("Numera Core Browser shell & all 5 views", () => {
     fireEvent.change(screen.getByLabelText("Website theme for Alpha Profile"), {
       target: { value: "light" },
     });
-    fireEvent.click(screen.getByLabelText("Delete Alpha Profile"));
+    expect(screen.queryAllByRole("button", { name: /^Delete/ })).toHaveLength(0);
     expect(
-      screen.getByRole("alertdialog", { name: "Delete profile confirmation" }),
-    ).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    fireEvent.click(screen.getByLabelText("Delete Alpha Profile"));
-    fireEvent.click(screen.getByRole("button", { name: "Delete profile" }));
+      screen.queryByRole("alertdialog", { name: "Delete profile confirmation" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText("Manage profile deletion in Numera Browser.")).toBeInTheDocument();
+    expect(screen.getByText("Alpha Profile")).toBeInTheDocument();
+    expect(screen.getByText("Beta Firefox")).toBeInTheDocument();
+    await waitFor(() => {
+      expect(invokeMock).toHaveBeenCalledWith("start_profile", {
+        profileId: "11111111-1111-4111-8111-111111111111",
+      });
+      expect(invokeMock).toHaveBeenCalledWith("stop_profile", {
+        profileId: "22222222-2222-4222-8222-222222222222",
+      });
+    });
+    expect(invokeMock.mock.calls.some(([cmd]) => cmd === "delete_profile")).toBe(false);
 
     fireEvent.change(screen.getByLabelText("New profile name"), { target: { value: "Gamma" } });
     fireEvent.click(screen.getByRole("button", { name: "Create profile" }));
