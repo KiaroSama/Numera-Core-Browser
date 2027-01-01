@@ -415,6 +415,62 @@ describe("Numera Core Browser shell & all 5 views", () => {
     expect(await screen.findByText("Clipboard access unavailable.")).toBeInTheDocument();
   });
 
+  it("reports a failed cache refresh, retains the previous report, and accepts a successful retry", async () => {
+    (window as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__ = {};
+    const snap = buildRichSnapshot({ view: "cache", daemon_connected: true });
+    const refreshed = buildRichSnapshot({
+      view: "cache",
+      daemon_connected: true,
+      cache: {
+        total_bytes: 1024,
+        file_count: 1,
+        skipped_locked_count: 0,
+        categories: [
+          {
+            category: "TempScratch",
+            label: "Temp",
+            bytes: 1024,
+            file_count: 1,
+            skipped_locked_count: 0,
+          },
+        ],
+      },
+    });
+    let attempts = 0;
+    invokeMock.mockImplementation(async (cmd: string) => {
+      if (cmd === "get_app_state") {
+        return snap;
+      }
+      if (cmd === "inspect_cache") {
+        attempts += 1;
+        if (attempts === 1) {
+          throw "Cache scan unavailable";
+        }
+        return refreshed;
+      }
+      return undefined;
+    });
+
+    render(
+      <AppProvider>
+        <HomePage />
+      </AppProvider>,
+    );
+    expect(await screen.findByText("5.0 MB")).toBeInTheDocument();
+    expect(screen.getByText("2 active files protected")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    expect(await screen.findByText("Cache scan unavailable")).toBeInTheDocument();
+    expect(screen.getByText("5.0 MB")).toBeInTheDocument();
+    expect(screen.getByText("2 active files protected")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    expect((await screen.findAllByText("1.0 KB")).length).toBeGreaterThanOrEqual(1);
+    expect(screen.queryByText("5.0 MB")).not.toBeInTheDocument();
+    expect(screen.queryByText("2 active files protected")).not.toBeInTheDocument();
+    expect(attempts).toBe(2);
+  });
+
   it("shows error toast when initial get_app_state fails", async () => {
     (window as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__ = {};
     invokeMock.mockImplementation(async (cmd: string) => {

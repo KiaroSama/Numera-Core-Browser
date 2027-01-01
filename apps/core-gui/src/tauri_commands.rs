@@ -207,7 +207,8 @@ impl DesktopState {
     pub fn inspect_cache_cmd(&self) -> Result<AppSnapshotDto, String> {
         let mut app = self.app.lock().map_err(|_| "UI state lock poisoned.")?;
         let mut actions = self.actions.lock().map_err(|_| "Actions lock poisoned.")?;
-        let _ = app.apply_message_with_actions(LauncherMessage::InspectCache, &mut *actions);
+        app.apply_message_with_actions(LauncherMessage::InspectCache, &mut *actions)
+            .map_err(|e| e.message)?;
         Ok(snapshot_from(&app))
     }
 
@@ -569,6 +570,61 @@ mod tests {
         assert!(state.delete_profile_cmd("bad-id").is_err());
         let snap = state.delete_profile_cmd(&id)?;
         assert!(snap.profiles.is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn cache_inspection_failure_is_returned_without_replacing_previous_report() -> TestResult {
+        use core_contracts::{CacheCategory, CacheCategorySummary, CacheInspectionReport};
+
+        let state = test_state(None)?;
+        // No endpoint, token, daemon or local fallback: failure precedes cache I/O.
+        *state.actions.lock().map_err(|_| "Actions lock poisoned.")? =
+            CoreClientActions::new(None, None);
+        let expected = "Connect Numera Browser daemon (set endpoint and token) first.";
+        assert_eq!(state.inspect_cache_cmd().unwrap_err(), expected);
+        assert!(
+            state
+                .app
+                .lock()
+                .map_err(|_| "UI state lock poisoned.")?
+                .cache_panel()
+                .report
+                .is_none()
+        );
+
+        let previous = CacheInspectionReport {
+            total_bytes: 1024,
+            file_count: 1,
+            skipped_locked_count: 1,
+            categories: vec![CacheCategorySummary {
+                category: CacheCategory::TempScratch,
+                bytes: 1024,
+                file_count: 1,
+                skipped_locked_count: 1,
+            }],
+        };
+        state
+            .app
+            .lock()
+            .map_err(|_| "UI state lock poisoned.")?
+            .cache_panel
+            .report = Some(previous.clone());
+        assert_eq!(state.inspect_cache_cmd().unwrap_err(), expected);
+        assert_eq!(
+            state
+                .app
+                .lock()
+                .map_err(|_| "UI state lock poisoned.")?
+                .cache_panel()
+                .report
+                .as_ref(),
+            Some(&previous)
+        );
+        let snapshot = state.snapshot()?;
+        assert_eq!(snapshot.cache.total_bytes, previous.total_bytes);
+        assert_eq!(snapshot.cache.file_count, previous.file_count);
+        assert_eq!(snapshot.status_message, expected);
         Ok(())
     }
 
