@@ -4,7 +4,8 @@ use core_contracts::CoreError;
 use core_domain::{EngineFamily, ErrorCode, LaunchId, PackageDigest, ProfileId, SessionId};
 use core_profiles::{
     AdmissionRequest, AdmissionService, Principal, ProfileService, RegisteredProfile,
-    canonicalize_profile_dir, read_profile_lock, update_profile_lock,
+    ProfileLockRecord, acquire_profile_lock, canonicalize_profile_dir, generate_lease_nonce,
+    lock_file_path, read_profile_lock, release_profile_lock, update_profile_lock,
 };
 
 fn profile(root: &Path, name: &str) -> RegisteredProfile {
@@ -142,6 +143,40 @@ fn stale_worker_bind_cannot_replace_existing_owner() -> Result<(), Box<dyn std::
     );
     assert_eq!(read_profile_lock(dir)?, Some(first));
     service.release_after_verified_cleanup(&admission, &admission.lease_nonce)?;
+    Ok(())
+}
+
+#[test]
+fn malformed_worker_binding_cannot_be_written_or_released() -> Result<(), Box<dyn std::error::Error>> {
+    let temp = tempfile::tempdir()?;
+    let dir = canonicalize_profile_dir(temp.path())?;
+    let path = lock_file_path(&dir);
+    for (pid, endpoint) in [(0, "test-control"), (4242, "")] {
+        let record = ProfileLockRecord {
+            pid,
+            session_id: SessionId::new_v4(),
+            launch_id: LaunchId::new_v4(),
+            lease_nonce: generate_lease_nonce(),
+            control_endpoint: endpoint.into(),
+        };
+        assert_code(
+            acquire_profile_lock(&dir, &record),
+            ErrorCode::RecoveryRequired,
+        );
+        assert!(!path.exists());
+
+        // Model a malformed record left on disk by an older build. Even the
+        // correct nonce must not let the malformed ownership record disappear.
+        let bytes = serde_json::to_vec(&record)?;
+        std::fs::write(&path, &bytes)?;
+        assert_code(read_profile_lock(&dir), ErrorCode::RecoveryRequired);
+        assert_code(
+            release_profile_lock(&dir, &record.lease_nonce),
+            ErrorCode::RecoveryRequired,
+        );
+        assert_eq!(std::fs::read(&path)?, bytes);
+        std::fs::remove_file(&path)?;
+    }
     Ok(())
 }
 

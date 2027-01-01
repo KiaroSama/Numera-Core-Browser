@@ -280,6 +280,11 @@ fn encode(record: &ProfileLockRecord) -> Result<Vec<u8>, CoreError> {
 }
 
 fn validate_record(record: &ProfileLockRecord) -> Result<(), CoreError> {
+    // An unbound reservation has neither worker field. Recovery uses PID zero
+    // to distinguish this state, so a partial binding must never be accepted.
+    if (record.pid == 0) != record.control_endpoint.is_empty() {
+        return Err(recovery("Profile lock worker binding is incomplete."));
+    }
     if record.lease_nonce.len() != 64
         || !record
             .lease_nonce
