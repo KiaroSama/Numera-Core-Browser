@@ -16,13 +16,14 @@ use core_contracts::{
     OperationPayload, RequestEnvelope, SessionFilter, SessionLaunchRequest, SessionStopRequest,
     SessionView, SuccessEnvelope, UpdatePolicyRequest, UpdateSelection,
 };
-use core_domain::{EngineFamily, ErrorCode, ProfileId, RequestId, SessionLifecycle};
+use core_domain::{EngineFamily, ErrorCode, ProfileId, RequestId};
 use core_updater::UpdateComponent;
 
 use crate::{
     ProfileRow,
     actions_helpers::{
-        default_snapshot, find_installed_engine_binary, profile_row, run_worker, unavailable,
+        default_snapshot, find_installed_engine_binary, is_active_session,
+        profile_activity_from_response, profile_row, run_worker, unavailable,
     },
     state::{engine_label, error},
 };
@@ -46,6 +47,9 @@ pub trait LauncherActions: fmt::Debug {
         self.launch_engine(engine)
     }
     fn stop_profile(&mut self, profile_id: &ProfileId) -> Result<String, CoreError>;
+    fn profile_session_active(&mut self, _profile_id: &ProfileId) -> Result<bool, CoreError> {
+        Err(unavailable("Profile session status is unavailable."))
+    }
     fn check_updates(&mut self, component: UpdateComponent) -> Result<String, CoreError>;
     fn apply_update(&mut self, component: UpdateComponent) -> Result<String, CoreError>;
     fn set_auto_stable(
@@ -162,10 +166,7 @@ impl CoreClientActions {
                     entry.insert(profile_row(info.profile_id, info.engine_family))
                 }
             };
-            row.active_session |= matches!(
-                session.lifecycle,
-                SessionLifecycle::Admitted | SessionLifecycle::Starting | SessionLifecycle::Running
-            );
+            row.active_session |= is_active_session(session.lifecycle);
         }
         self.engines = rows
             .values()
@@ -361,15 +362,9 @@ impl LauncherActions for CoreClientActions {
                     "The daemon returned an invalid session list.",
                 )
             })?;
-        let mut active = sessions.into_iter().filter(|s| {
-            &s.profile_id == profile_id
-                && matches!(
-                    s.lifecycle,
-                    SessionLifecycle::Admitted
-                        | SessionLifecycle::Starting
-                        | SessionLifecycle::Running
-                )
-        });
+        let mut active = sessions
+            .into_iter()
+            .filter(|s| &s.profile_id == profile_id && is_active_session(s.lifecycle));
         let session = active
             .next()
             .ok_or_else(|| unavailable("No active session was found for the selected profile."))?;
@@ -384,6 +379,13 @@ impl LauncherActions for CoreClientActions {
             stop_policy: "graceful".into(),
         }))?;
         Ok("Stop request accepted by the daemon.".into())
+    }
+
+    fn profile_session_active(&mut self, profile_id: &ProfileId) -> Result<bool, CoreError> {
+        let response = self.call(OperationPayload::SessionList(SessionFilter {
+            profile_id: Some(profile_id.clone()),
+        }))?;
+        profile_activity_from_response(profile_id, response)
     }
 
     fn check_updates(&mut self, component: UpdateComponent) -> Result<String, CoreError> {

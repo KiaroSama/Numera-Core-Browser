@@ -121,6 +121,7 @@ enum Call {
     Launch(ProfileId),
     LaunchEngine(EngineFamily),
     Stop(ProfileId),
+    ObserveSession(ProfileId),
     Check(UpdateComponent),
     Apply(UpdateComponent),
     AutoStable(UpdateComponent, bool),
@@ -130,11 +131,14 @@ enum Call {
 }
 
 #[derive(Debug, Default)]
-struct RecordedActions(Vec<Call>);
+struct RecordedActions(Vec<Call>, bool, bool, Option<bool>);
 
 impl LauncherActions for RecordedActions {
     fn launch_profile(&mut self, id: &ProfileId) -> Result<String, CoreError> {
         self.0.push(Call::Launch(id.clone()));
+        if self.1 {
+            return Err(fixture_session_error());
+        }
         Ok("Fixture launch accepted".into())
     }
     fn launch_engine(&mut self, engine: EngineFamily) -> Result<String, CoreError> {
@@ -143,7 +147,18 @@ impl LauncherActions for RecordedActions {
     }
     fn stop_profile(&mut self, id: &ProfileId) -> Result<String, CoreError> {
         self.0.push(Call::Stop(id.clone()));
+        if self.1 {
+            return Err(fixture_session_error());
+        }
         Ok("Fixture stop accepted".into())
+    }
+    fn profile_session_active(&mut self, id: &ProfileId) -> Result<bool, CoreError> {
+        let active = matches!(self.0.last(), Some(Call::Launch(profile)) if profile == id);
+        self.0.push(Call::ObserveSession(id.clone()));
+        if self.2 {
+            return Err(fixture_session_error());
+        }
+        Ok(self.3.unwrap_or(active))
     }
     fn check_updates(&mut self, component: UpdateComponent) -> Result<String, CoreError> {
         self.0.push(Call::Check(component));
@@ -312,7 +327,9 @@ fn theme_change_does_not_mutate_website_identity() -> TestResult {
             Call::LaunchEngine(EngineFamily::Chromium),
             Call::LaunchEngine(EngineFamily::Firefox),
             Call::Launch(profile_id.clone()),
+            Call::ObserveSession(profile_id.clone()),
             Call::Stop(profile_id.clone()),
+            Call::ObserveSession(profile_id.clone()),
             Call::Check(UpdateComponent::Firefox),
             Call::Apply(UpdateComponent::Firefox),
             Call::AutoStable(UpdateComponent::Firefox, false),
@@ -335,6 +352,107 @@ fn theme_change_does_not_mutate_website_identity() -> TestResult {
         .ok_or("Unconfigured update check succeeded")?;
     assert_eq!(failure.code, ErrorCode::UnsupportedCapability);
     assert_eq!(app.last_status(), failure.message);
+    Ok(())
+}
+
+fn fixture_session_error() -> CoreError {
+    CoreError {
+        code: ErrorCode::UnsupportedCapability,
+        message: "Synthetic daemon unavailable.".into(),
+        retry_hint: core_domain::RetryHint::Never,
+        operation_id: None,
+        safe_details: Default::default(),
+    }
+}
+
+#[test]
+fn selected_profile_session_actions_reconcile_only_the_authoritative_activity() -> TestResult {
+    use LauncherMessage::{LaunchSelectedProfile, SelectProfile, StopSelectedProfile};
+    let originals = [
+        profile(EngineFamily::Chromium, WebsiteAppearance::Light),
+        profile(EngineFamily::Firefox, WebsiteAppearance::Dark),
+    ];
+    let id = originals[1].profile_id.clone();
+    let mut app = LauncherApp::new(originals.to_vec(), true)?;
+    let mut actions = RecordedActions::default();
+    app.apply_message_with_actions(SelectProfile(id.clone()), &mut actions)?;
+
+    app.apply_message_with_actions(LaunchSelectedProfile, &mut actions)?;
+    let mut expected = originals.clone();
+    expected[1].active_session = true;
+    assert_eq!(app.profiles(), &expected);
+    assert_eq!(
+        actions.0,
+        [Call::Launch(id.clone()), Call::ObserveSession(id.clone())]
+    );
+
+    app.apply_message_with_actions(StopSelectedProfile, &mut actions)?;
+    assert_eq!(app.profiles(), &originals);
+    assert_eq!(
+        actions.0,
+        [
+            Call::Launch(id.clone()),
+            Call::ObserveSession(id.clone()),
+            Call::Stop(id.clone()),
+            Call::ObserveSession(id.clone()),
+        ]
+    );
+
+    // An accepted launch may already have exited; use the observed state, not the verb.
+    actions.3 = Some(false);
+    actions.0.clear();
+    app.apply_message_with_actions(LaunchSelectedProfile, &mut actions)?;
+    assert_eq!(
+        actions.0,
+        [Call::Launch(id.clone()), Call::ObserveSession(id.clone())]
+    );
+    assert_eq!(app.profiles(), &originals);
+    actions.3 = None;
+
+    // A failed mutation must not perform the post-action query.
+    actions.1 = true;
+    actions.0.clear();
+    assert!(
+        app.apply_message_with_actions(LaunchSelectedProfile, &mut actions)
+            .is_err()
+    );
+    assert_eq!(actions.0, [Call::Launch(id.clone())]);
+    assert_eq!(app.profiles(), &originals);
+
+    // An accepted mutation followed by an unavailable status read remains accepted.
+    actions.1 = false;
+    actions.2 = true;
+    actions.0.clear();
+    app.apply_message_with_actions(LaunchSelectedProfile, &mut actions)?;
+    assert_eq!(
+        actions.0,
+        [Call::Launch(id.clone()), Call::ObserveSession(id.clone())]
+    );
+    assert_eq!(app.profiles(), &originals);
+    assert!(app.last_status().contains("Fixture launch accepted"));
+    assert!(app.last_status().contains("Session status unavailable"));
+
+    // Likewise, a rejected stop does not change a running row or fetch state.
+    app.set_profiles(expected.to_vec());
+    actions.1 = true;
+    actions.0.clear();
+    assert!(
+        app.apply_message_with_actions(StopSelectedProfile, &mut actions)
+            .is_err()
+    );
+    assert_eq!(actions.0, [Call::Stop(id.clone())]);
+    assert_eq!(app.profiles(), &expected);
+
+    actions.1 = false;
+    actions.0.clear();
+    app.apply_message_with_actions(StopSelectedProfile, &mut actions)?;
+    assert_eq!(
+        actions.0,
+        [Call::Stop(id.clone()), Call::ObserveSession(id)]
+    );
+    assert_eq!(app.profiles(), &expected);
+    assert!(app.last_status().contains("Fixture stop accepted"));
+    assert!(app.last_status().contains("Session status unavailable"));
     Ok(())
 }
 

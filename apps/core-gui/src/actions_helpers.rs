@@ -2,8 +2,8 @@
 
 use std::path::PathBuf;
 
-use core_contracts::{CoreError, LaunchSnapshot};
-use core_domain::{EngineFamily, ErrorCode, ProfileId, RequestId};
+use core_contracts::{CoreError, LaunchSnapshot, SessionView};
+use core_domain::{EngineFamily, ErrorCode, ProfileId, RequestId, SessionLifecycle};
 
 use crate::{ProfileRow, state::error};
 
@@ -404,6 +404,52 @@ pub(crate) fn profile_row(profile_id: ProfileId, engine_family: EngineFamily) ->
     }
 }
 
+pub(crate) fn is_active_session(lifecycle: SessionLifecycle) -> bool {
+    matches!(
+        lifecycle,
+        SessionLifecycle::Admitted | SessionLifecycle::Starting | SessionLifecycle::Running
+    )
+}
+
+pub(crate) fn profile_activity_from_response(
+    profile_id: &ProfileId,
+    value: serde_json::Value,
+) -> Result<bool, CoreError> {
+    let invalid = || {
+        error(
+            ErrorCode::ProtocolMismatch,
+            "The daemon returned an invalid profile session list.",
+        )
+    };
+    let sessions: Vec<SessionView> = serde_json::from_value(value).map_err(|_| invalid())?;
+    let mut seen = std::collections::BTreeSet::new();
+    let mut active = false;
+    for session in sessions {
+        if &session.profile_id != profile_id || !seen.insert(session.session_id) {
+            return Err(invalid());
+        }
+        if matches!(
+            session.lifecycle,
+            SessionLifecycle::Stopping | SessionLifecycle::RecoveryRequired
+        ) {
+            return Err(error(
+                ErrorCode::RecoveryRequired,
+                "The profile's current session state is uncertain.",
+            ));
+        }
+        if is_active_session(session.lifecycle) {
+            if active {
+                return Err(error(
+                    ErrorCode::OwnershipConflict,
+                    "More than one active session is bound to that profile.",
+                ));
+            }
+            active = true;
+        }
+    }
+    Ok(active)
+}
+
 pub(crate) fn default_snapshot(
     profile: &ProfileId,
     engine: EngineFamily,
@@ -446,6 +492,53 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn exact_profile_activity_refuses_ambiguous_or_malformed_session_lists() -> Result<(), CoreError> {
+        let id = ProfileId::new_v4();
+        let row = |profile_id: &ProfileId, lifecycle| SessionView {
+            session_id: core_domain::SessionId::new_v4(),
+            profile_id: profile_id.clone(),
+            lifecycle,
+            package_digest: core_domain::PackageDigest::from_bytes(b"synthetic fixture"),
+        };
+        let response = |sessions: Vec<SessionView>| serde_json::json!(sessions);
+        for lifecycle in [
+            SessionLifecycle::Admitted,
+            SessionLifecycle::Starting,
+            SessionLifecycle::Running,
+        ] {
+            let observed = profile_activity_from_response(
+                &id,
+                response(vec![
+                    row(&id, lifecycle),
+                    row(&id, SessionLifecycle::Stopped),
+                ]),
+            )?;
+            assert!(observed);
+        }
+        assert!(!profile_activity_from_response(&id, response(Vec::new()))?);
+        let observed = profile_activity_from_response(
+            &id,
+            response(vec![
+                row(&id, SessionLifecycle::Stopped),
+                row(&id, SessionLifecycle::Failed),
+            ]),
+        )?;
+        assert!(!observed);
+        let active = row(&id, SessionLifecycle::Running);
+        for malformed in [
+            serde_json::json!({"sessions": []}),
+            response(vec![row(&ProfileId::new_v4(), SessionLifecycle::Stopped)]),
+            response(vec![active.clone(), active.clone()]),
+            response(vec![active.clone(), row(&id, SessionLifecycle::Running)]),
+            response(vec![row(&id, SessionLifecycle::Stopping)]),
+            response(vec![row(&id, SessionLifecycle::RecoveryRequired)]),
+        ] {
+            assert!(profile_activity_from_response(&id, malformed).is_err());
+        }
+        Ok(())
+    }
 
     #[test]
     fn helpers_build_profile_row_snapshots_and_unavailable_errors() -> Result<(), CoreError> {
