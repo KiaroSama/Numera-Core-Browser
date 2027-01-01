@@ -119,7 +119,8 @@ pub(crate) fn canonical_existing_dir(path: &Path) -> Result<PathBuf, CoreError> 
     }
 }
 
-fn resolve_profile_path(path: &Path) -> Result<PathBuf, CoreError> {
+/// Resolve existing ancestors and lexical missing suffixes without creating any storage.
+pub fn resolve_profile_path(path: &Path) -> Result<PathBuf, CoreError> {
     validate_absolute(path)?;
     let mut existing = path;
     let mut missing = Vec::new();

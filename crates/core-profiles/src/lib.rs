@@ -12,6 +12,7 @@ pub use admission::{
 pub use snapshot::validate_launch_snapshot;
 pub use store::{
     Principal, ProfileService, RegisteredProfile, canonicalize_profile_dir, paths_overlap,
+    resolve_profile_path,
 };
 
 use core_contracts::CoreError;

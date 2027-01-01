@@ -281,6 +281,32 @@ async fn aliased_native_path_conflicts() -> TestResult {
 }
 
 #[tokio::test]
+async fn rejected_profile_registration_leaves_unowned_storage_untouched() -> TestResult {
+    let h = Harness::start(true)?;
+    let mut c = h.connect().await?;
+    Harness::register(&mut c, PROFILE_A, PROFILE_A).await?;
+    let unused = h.config.profile_root.join(PROFILE_B);
+    assert!(!unused.exists());
+    let alias = request(
+        "profile.register",
+        json!({"profile_id":PROFILE_B,"resource_grant":"alias-storage"}),
+        &Uuid::new_v4().to_string(),
+    )?;
+    assert!(matches!(c.call(&alias).await,Err(e) if e.error.code==ErrorCode::OwnershipConflict));
+    assert!(
+        !unused.exists(),
+        "Rejected ownership must not create cache or data directories"
+    );
+
+    // The legitimate independent registration remains possible afterwards.
+    Harness::register(&mut c, PROFILE_B, PROFILE_B).await?;
+    assert!(unused.join("data").is_dir());
+    assert!(unused.join("cache").is_dir());
+    Harness::register(&mut c, PROFILE_B, PROFILE_B).await?;
+    Ok(())
+}
+
+#[tokio::test]
 async fn different_profiles_are_independent() -> TestResult {
     let h = Harness::start(false)?;
     let mut c = h.connect().await?;

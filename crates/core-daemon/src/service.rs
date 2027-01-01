@@ -21,7 +21,7 @@ use core_domain::{
 };
 use core_profiles::{
     ProfileLockRecord, acquire_profile_lock, canonicalize_profile_dir, generate_lease_nonce,
-    paths_overlap,
+    paths_overlap, resolve_profile_path,
 };
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -161,15 +161,14 @@ impl DaemonService {
                         "Storage grant was not authorized.",
                     ));
                 };
-                let data = canonicalize_profile_dir(&data)?;
-                let cache = canonicalize_profile_dir(&cache)?;
+                let data = resolve_profile_path(&data)?;
+                let cache = resolve_profile_path(&cache)?;
                 if paths_overlap(&data, &cache) {
                     return Err(error(
                         ErrorCode::OwnershipConflict,
                         "Profile storage overlaps.",
                     ));
                 }
-                validate_profile_family(engine, &data)?;
                 let record = ProfileRecord {
                     id: reg.profile_id,
                     engine,
@@ -178,7 +177,18 @@ impl DaemonService {
                     format: native_profile_format(engine).into(),
                     owner: principal.into(),
                 };
-                self.journal.register(&record)?;
+                let record = self.journal.register(record, |data, cache| {
+                    let data = canonicalize_profile_dir(data)?;
+                    let cache = canonicalize_profile_dir(cache)?;
+                    if paths_overlap(&data, &cache) {
+                        return Err(error(
+                            ErrorCode::OwnershipConflict,
+                            "Profile storage overlaps.",
+                        ));
+                    }
+                    validate_profile_family(engine, &data)?;
+                    Ok((data, cache))
+                })?;
                 Ok(profile_view(&record))
             }
             P::ProfileInspect(reg) => Ok(profile_view(
