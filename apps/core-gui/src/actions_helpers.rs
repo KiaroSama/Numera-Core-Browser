@@ -347,11 +347,13 @@ pub(crate) fn find_installed_engine_binary(engine: EngineFamily) -> Option<PathB
         ],
         (EngineFamily::Firefox, true) => &[
             "engines/firefox/firefox.exe",
+            "engines/firefox/firefox/firefox.exe",
             "engines/firefox/runtime/firefox.exe",
             "engines/firefox/numera-firefox.exe",
         ],
         (EngineFamily::Firefox, false) => &[
             "engines/firefox/firefox",
+            "engines/firefox/firefox/firefox",
             "engines/firefox/runtime/firefox",
             "engines/firefox/numera-firefox",
         ],

@@ -117,7 +117,11 @@ impl Engines {
             firefox: EngineStatus::probe(
                 exe_dir,
                 lookup("NUMERA_CORE_FIREFOX_EXE"),
-                &["engines/firefox/runtime/firefox", "engines/firefox/firefox"],
+                &[
+                    "engines/firefox/runtime/firefox",
+                    "engines/firefox/firefox/firefox",
+                    "engines/firefox/firefox",
+                ],
             ),
         }
     }

@@ -523,7 +523,7 @@ dependencies = [
 
 [[package]]
 name = "core-acceptance"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "base64 0.23.1",
  "core-cli",
@@ -555,7 +555,7 @@ dependencies = [
 
 [[package]]
 name = "core-cli"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "clap",
  "core-client",
@@ -577,7 +577,7 @@ dependencies = [
 
 [[package]]
 name = "core-client"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "core-contracts",
  "core-domain",
@@ -589,7 +589,7 @@ dependencies = [
 
 [[package]]
 name = "core-contracts"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "core-domain",
  "proptest",
@@ -600,7 +600,7 @@ dependencies = [
 
 [[package]]
 name = "core-daemon"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "clap",
  "core-client",
@@ -627,7 +627,7 @@ dependencies = [
 
 [[package]]
 name = "core-domain"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "hex",
  "schemars 1.2.3",
@@ -640,7 +640,7 @@ dependencies = [
 
 [[package]]
 name = "core-engine-host"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "clap",
  "core-contracts",
@@ -658,7 +658,7 @@ dependencies = [
 
 [[package]]
 name = "core-gui"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "core-client",
  "core-contracts",
@@ -679,7 +679,7 @@ dependencies = [
 
 [[package]]
 name = "core-identity"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "core-contracts",
  "core-domain",
@@ -691,7 +691,7 @@ dependencies = [
 
 [[package]]
 name = "core-network"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "base64 0.23.1",
  "core-contracts",
@@ -709,7 +709,7 @@ dependencies = [
 
 [[package]]
 name = "core-profiles"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "core-contracts",
  "core-domain",
@@ -723,7 +723,7 @@ dependencies = [
 
 [[package]]
 name = "core-uninstaller"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "clap",
  "core-contracts",
@@ -735,7 +735,7 @@ dependencies = [
 
 [[package]]
 name = "core-updater"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "core-contracts",
  "core-domain",
@@ -1121,7 +1121,7 @@ checksum = "4ef6b89e5b37196644d8796de5268852ff179b44e96276cf4290264843743bb7"
 
 [[package]]
 name = "engine-chromium"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "core-contracts",
  "core-domain",
@@ -1135,7 +1135,7 @@ dependencies = [
 
 [[package]]
 name = "engine-firefox"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "core-contracts",
  "core-domain",
@@ -5026,7 +5026,7 @@ dependencies = [
 
 [[package]]
 name = "xtask"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "clap",
  "core-contracts",

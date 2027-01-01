@@ -19,6 +19,24 @@ pub fn verify_packaging_and_theme_contracts(root: &Path) -> Result<Vec<String>, 
         }
     }
     require_text(root, "assets/branding/numera-core.rc", &["numera-core.ico"])?;
+    for (tauri_rel, brand_rel) in [
+        (
+            "apps/core-gui/icons/icon.ico",
+            "assets/branding/numera-core.ico",
+        ),
+        (
+            "apps/core-gui/icons/icon.png",
+            "assets/branding/numera-core-512.png",
+        ),
+    ] {
+        let tauri_bytes =
+            fs::read(root.join(tauri_rel)).map_err(|err| format!("{tauri_rel}: {err}"))?;
+        let brand_bytes =
+            fs::read(root.join(brand_rel)).map_err(|err| format!("{brand_rel}: {err}"))?;
+        if tauri_bytes != brand_bytes {
+            return Err(format!("{tauri_rel} does not match canonical {brand_rel}"));
+        }
+    }
     require_text(
         root,
         "packaging/windows/numera-core.wxs",

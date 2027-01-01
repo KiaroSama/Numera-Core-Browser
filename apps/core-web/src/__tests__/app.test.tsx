@@ -140,7 +140,7 @@ describe("Numera Core Browser shell & all 5 views", () => {
     );
     expect(screen.getByText("Launch Numera Chromium")).toBeInTheDocument();
     expect(screen.getByText("Launch Numera Firefox")).toBeInTheDocument();
-    expect(screen.getByText("v0.9.0")).toBeInTheDocument();
+    expect(screen.getByText("v0.9.1")).toBeInTheDocument();
     expect(screen.getByText("Website theme isolated")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Launch Numera Chromium" }));
@@ -421,5 +421,22 @@ describe("Numera Core Browser shell & all 5 views", () => {
       </AppProvider>,
     );
     expect(await screen.findByText("boot failure")).toBeInTheDocument();
+  });
+
+  it("keeps sidebar nav labels accessible when collapsed and closes command palette via button", () => {
+    render(
+      <AppProvider>
+        <HomePage />
+      </AppProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Toggle sidebar" }));
+    expect(screen.getByRole("button", { name: "Engines & Updates" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Storage & Cache" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Open command palette" }));
+    const closeBtn = screen.getByRole("button", { name: "Close command palette" });
+    expect(closeBtn).toBeInTheDocument();
+    fireEvent.click(closeBtn);
+    expect(screen.queryByRole("dialog", { name: "Command palette" })).not.toBeInTheDocument();
   });
 });

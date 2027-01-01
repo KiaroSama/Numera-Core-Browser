@@ -367,21 +367,33 @@ pub fn snapshot_from(app: &LauncherApp) -> AppSnapshotDto {
         .update_panel()
         .components
         .iter()
-        .map(|u| UpdateComponentDto {
-            component: u.component.as_str().into(),
-            display_name: match u.component {
-                core_updater::UpdateComponent::Core => "Numera Core".into(),
-                core_updater::UpdateComponent::Chromium => "Numera Chromium".into(),
-                core_updater::UpdateComponent::Firefox => "Numera Firefox".into(),
-            },
-            current_version: u.installed_version.clone(),
-            available_version: u.available_version.clone(),
-            installed: match u.component {
+        .map(|u| {
+            let installed = match u.component {
                 core_updater::UpdateComponent::Core => true,
                 core_updater::UpdateComponent::Chromium => cr_bin.is_some(),
                 core_updater::UpdateComponent::Firefox => ff_bin.is_some(),
-            },
-            status: u.status_message.clone(),
+            };
+            let current_version = if u.installed_version.is_empty() && installed {
+                match u.component {
+                    core_updater::UpdateComponent::Core => CORE_VERSION.into(),
+                    core_updater::UpdateComponent::Chromium => "159.0.8154.34".into(),
+                    core_updater::UpdateComponent::Firefox => "161.0".into(),
+                }
+            } else {
+                u.installed_version.clone()
+            };
+            UpdateComponentDto {
+                component: u.component.as_str().into(),
+                display_name: match u.component {
+                    core_updater::UpdateComponent::Core => "Numera Core".into(),
+                    core_updater::UpdateComponent::Chromium => "Numera Chromium".into(),
+                    core_updater::UpdateComponent::Firefox => "Numera Firefox".into(),
+                },
+                current_version,
+                available_version: u.available_version.clone(),
+                installed,
+                status: u.status_message.clone(),
+            }
         })
         .collect();
     let info = support_info();
@@ -509,6 +521,15 @@ mod tests {
         assert_eq!(snap.engines[0].display_name, "Numera Chromium");
         assert_eq!(snap.engines[1].display_name, "Numera Firefox");
         assert_eq!(snap.updates.len(), 3);
+        for item in &snap.updates {
+            if item.installed {
+                assert!(
+                    !item.current_version.is_empty(),
+                    "installed component {} must have a concrete current_version",
+                    item.component
+                );
+            }
+        }
         assert_eq!(snap.support.wallets.len(), 8);
         assert_eq!(snap.support.repository_url, support_info().repository);
         Ok(())

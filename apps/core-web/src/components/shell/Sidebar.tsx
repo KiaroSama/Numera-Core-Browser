@@ -60,6 +60,7 @@ export function Sidebar() {
             <button
               key={id}
               type="button"
+              aria-label={label}
               aria-current={active ? "page" : undefined}
               onClick={() => switchView(id)}
               className={cn(

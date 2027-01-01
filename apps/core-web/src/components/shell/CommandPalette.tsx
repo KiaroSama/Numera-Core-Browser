@@ -120,9 +120,14 @@ export function CommandPalette() {
             placeholder="Search views, engines, or actions"
             className="w-full bg-transparent text-sm text-ink placeholder:text-ink-muted focus:outline-none"
           />
-          <kbd className="rounded border border-line px-1.5 py-0.5 text-[10px] text-ink-muted">
+          <button
+            type="button"
+            aria-label="Close command palette"
+            onClick={closePalette}
+            className="cursor-pointer rounded border border-line px-1.5 py-0.5 font-mono text-[10px] text-ink-muted hover:bg-hover hover:text-ink"
+          >
             Esc
-          </kbd>
+          </button>
         </div>
         <div className="max-h-72 overflow-y-auto p-1.5">
           {filtered.length === 0 ? (

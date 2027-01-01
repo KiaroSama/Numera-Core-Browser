@@ -1,7 +1,7 @@
 import type { AppSnapshot } from "./types";
 
 export const FALLBACK_SNAPSHOT: AppSnapshot = {
-  version: "0.9.0",
+  version: "0.9.1",
   view: "runtime",
   theme_mode: "system",
   resolved_theme: "dark",
@@ -175,7 +175,7 @@ export const FALLBACK_SNAPSHOT: AppSnapshot = {
     firefox_path: null,
   },
   support: {
-    version: "0.9.0",
+    version: "0.9.1",
     repository_url: "https://github.com/KiaroSama/Numera-Core-Browser",
     releases_url: "https://github.com/KiaroSama/Numera-Core-Browser/releases",
     issues_url: "https://github.com/KiaroSama/Numera-Core-Browser/issues",
