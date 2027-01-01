@@ -1,7 +1,7 @@
 //! Handle `LauncherMessage` transitions cleanly without any GUI framework coupling.
 
 use core_contracts::{CachePurgeRequest, CoreError};
-use core_domain::{ChromeThemeMode, EngineFamily, ErrorCode};
+use core_domain::{ChromeThemeMode, EngineFamily, ErrorCode, ProfileId};
 
 use crate::{
     FocusTarget, LauncherActions, LauncherApp, LauncherMessage, UiView,
@@ -12,6 +12,24 @@ use crate::{
 };
 
 impl LauncherApp {
+    // A successful mutation and a subsequent status read are separate outcomes.
+    // Keep local profile metadata intact and never automatically retry a mutation.
+    fn reconcile_profile_activity(&mut self, id: &ProfileId, actions: &mut dyn LauncherActions) {
+        match actions.profile_session_active(id) {
+            Ok(active) => {
+                if let Some(row) = self.profiles.iter_mut().find(|row| &row.profile_id == id) {
+                    row.active_session = active;
+                } else {
+                    self.last_status
+                        .push_str(" Profile is absent from the current list; refresh diagnostics.");
+                }
+            }
+            Err(_) => self.last_status.push_str(
+                " Session status unavailable; refresh diagnostics before retrying.",
+            ),
+        }
+    }
+
     pub fn apply_message_with_actions(
         &mut self,
         msg: LauncherMessage,
@@ -117,6 +135,7 @@ impl LauncherApp {
                     } else {
                         msg
                     };
+                    self.reconcile_profile_activity(&id, actions);
                 }
             }
             StopSelectedProfile => {
@@ -133,6 +152,7 @@ impl LauncherApp {
                     } else {
                         msg
                     };
+                    self.reconcile_profile_activity(&id, actions);
                 }
             }
             FocusNext => {
