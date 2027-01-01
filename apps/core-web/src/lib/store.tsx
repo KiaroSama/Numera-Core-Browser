@@ -73,6 +73,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   );
   const fontScaleRef = useRef(state.font_scale);
   const presetsRef = useRef(state.presets);
+  const startupRetryGeneration = useRef(0);
 
   useEffect(() => {
     fontScaleRef.current = state.font_scale;
@@ -96,6 +97,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const applySnapshot = useCallback(
     (next: AppSnapshot, announce = false) => {
+      startupRetryGeneration.current += 1;
       setState(next);
       setResolvedTheme((prev) => {
         const resolved = next.resolved_theme;
@@ -119,6 +121,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (!isTauriRuntime()) {
         return;
       }
+      // Even an outstanding action may already have changed optimistic UI state.
+      // Invalidate only the older background startup retry, not action responses.
+      startupRetryGeneration.current += 1;
       try {
         const next = await action();
         applySnapshot(next, announce);
@@ -166,14 +171,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
         if (!cancelled) {
           applySnapshot(snap, false);
           if (!snap.daemon_connected) {
+            const generation = startupRetryGeneration.current;
             retryTimer = window.setTimeout(() => {
-              if (cancelled) {
+              if (cancelled || startupRetryGeneration.current !== generation) {
                 return;
               }
               void desktopApi
                 .getAppState()
                 .then((refreshed) => {
-                  if (!cancelled) {
+                  if (!cancelled && startupRetryGeneration.current === generation) {
                     applySnapshot(refreshed, false);
                   }
                 })
