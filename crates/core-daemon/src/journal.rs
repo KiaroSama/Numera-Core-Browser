@@ -277,21 +277,25 @@ impl Journal {
         self.read(|db| sql(db.query_row("SELECT profile_id, engine_family, canonical_data_dir, canonical_cache_dir, native_profile_format, owner_principal FROM profiles WHERE profile_id=?1", [id.as_str()], profile_row)))
     }
 
-    pub(crate) fn register(&self, profile: &ProfileRecord) -> Result<(), CoreError> {
+    pub(crate) fn register(
+        &self,
+        mut profile: ProfileRecord,
+        prepare: impl FnOnce(&Path, &Path) -> Result<(PathBuf, PathBuf), CoreError>,
+    ) -> Result<ProfileRecord, CoreError> {
         self.write(|tx| {
-            let mut statement = sql(tx.prepare("SELECT profile_id, engine_family, canonical_data_dir, canonical_cache_dir, native_profile_format, owner_principal FROM profiles"))?;
-            let mut found = sql(statement.query([]))?;
-            while let Some(row) = sql(found.next())? {
-                let existing = sql(profile_row(row))?;
-                if existing.id == profile.id && existing.owner == profile.owner && existing.engine == profile.engine && existing.data == profile.data && existing.cache == profile.cache {
-                    return Ok(());
-                }
-                if existing.id == profile.id || [&existing.data, &existing.cache].into_iter().any(|a| [&profile.data, &profile.cache].into_iter().any(|b| overlaps(a, b))) {
-                    return Err(error(ErrorCode::OwnershipConflict, "The profile or native storage is already registered."));
-                }
+            // Reject already-owned paths before changing the filesystem. Keep the
+            // immediate transaction across preparation so another daemon registration
+            // cannot interleave between the ownership check and insert.
+            registration_exists(tx, &profile)?;
+            let (data, cache) = prepare(&profile.data, &profile.cache)?;
+            profile.data = data;
+            profile.cache = cache;
+            // Recheck the actual canonical paths, not just the preflight resolution.
+            if registration_exists(tx, &profile)? {
+                return Ok(profile);
             }
             sql(tx.execute("INSERT INTO profiles VALUES (?1,?2,?3,?4,?5,?6,?7)", params![profile.id.as_str(), tag(&profile.engine)?, path(&profile.data)?, path(&profile.cache)?, profile.format, profile.owner, now()]))?;
-            Ok(())
+            Ok(profile)
         })
     }
 
@@ -520,6 +524,35 @@ pub(crate) fn path(value: &Path) -> Result<&str, CoreError> {
             "Storage must have a UTF-8 path.",
         )
     })
+}
+
+fn registration_exists(db: &Connection, profile: &ProfileRecord) -> Result<bool, CoreError> {
+    let mut statement = sql(db.prepare("SELECT profile_id, engine_family, canonical_data_dir, canonical_cache_dir, native_profile_format, owner_principal FROM profiles"))?;
+    let mut found = sql(statement.query([]))?;
+    while let Some(row) = sql(found.next())? {
+        let existing = sql(profile_row(row))?;
+        if existing.id == profile.id
+            && existing.owner == profile.owner
+            && existing.engine == profile.engine
+            && existing.data == profile.data
+            && existing.cache == profile.cache
+        {
+            return Ok(true);
+        }
+        if existing.id == profile.id
+            || [&existing.data, &existing.cache].into_iter().any(|a| {
+                [&profile.data, &profile.cache]
+                    .into_iter()
+                    .any(|b| overlaps(a, b))
+            })
+        {
+            return Err(error(
+                ErrorCode::OwnershipConflict,
+                "The profile or native storage is already registered.",
+            ));
+        }
+    }
+    Ok(false)
 }
 
 pub(crate) fn overlaps(a: &Path, b: &Path) -> bool {
