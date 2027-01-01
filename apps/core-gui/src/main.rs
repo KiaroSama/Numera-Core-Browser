@@ -3,13 +3,15 @@
 #![forbid(unsafe_code)]
 
 use std::{
+    ffi::OsString,
     sync::{Arc, Mutex, atomic::AtomicBool},
     time::Duration,
 };
 
+use core_client::{CredentialRef, LocalEndpoint};
 use core_domain::ChromeThemeMode;
 use core_gui::{
-    CORE_VERSION, CoreClientActions, LauncherApp,
+    CORE_VERSION, CoreClientActions, LauncherActions, LauncherApp, LauncherMessage,
     managed_daemon::start_managed_daemon,
     prefs::{detect_host_dark_mode, load_prefs_from, prefs_path},
     tauri_commands::{self, DesktopState, reveal_main_window},
@@ -40,15 +42,24 @@ fn parse_cli_args<I: IntoIterator<Item = String>>(args: I) -> CliAction {
             "--version" | "-V" => return CliAction::Version,
             "--audit-cycle" => audit_mode = true,
             "--endpoint" | "--token" => {
-                if iter.peek().is_some_and(|v| !v.starts_with('-'))
-                    && let Some(val) = iter.next().filter(|v| !v.trim().is_empty())
-                {
-                    if arg == "--endpoint" {
-                        endpoint = Some(val);
-                    } else {
-                        token = Some(val);
-                    }
+                // Preserve explicit missing/blank values: they must not
+                // fall back to another daemon or an environment credential.
+                let value = if iter.peek().is_some_and(|v| !v.starts_with('-')) {
+                    iter.next().unwrap_or_default()
+                } else {
+                    String::new()
+                };
+                if arg == "--endpoint" {
+                    endpoint = Some(value);
+                } else {
+                    token = Some(value);
                 }
+            }
+            _ if arg.starts_with("--endpoint=") => {
+                endpoint = arg.strip_prefix("--endpoint=").map(str::to_owned);
+            }
+            _ if arg.starts_with("--token=") => {
+                token = arg.strip_prefix("--token=").map(str::to_owned);
             }
             _ => {}
         }
@@ -58,6 +69,46 @@ fn parse_cli_args<I: IntoIterator<Item = String>>(args: I) -> CliAction {
         token,
         audit_mode,
     }
+}
+
+/// Resolve only absent settings through fallback; explicit malformed values
+/// are kept disconnected rather than causing a managed daemon to be started.
+#[derive(Debug)]
+struct DaemonStartup {
+    explicit: bool,
+    endpoint: Option<LocalEndpoint>,
+    credential: Option<CredentialRef>,
+}
+
+fn daemon_startup(
+    cli_endpoint: Option<String>,
+    cli_token: Option<String>,
+    env_endpoint: Option<OsString>,
+    env_token: Option<OsString>,
+) -> DaemonStartup {
+    let explicit = cli_endpoint.is_some()
+        || cli_token.is_some()
+        || env_endpoint.is_some()
+        || env_token.is_some();
+    let endpoint = cli_endpoint
+        .or_else(|| env_endpoint.map(|value| value.into_string().unwrap_or_default()));
+    let token = cli_token.or_else(|| env_token.map(|value| value.into_string().unwrap_or_default()));
+    let endpoint = match endpoint {
+        None => Some(LocalEndpoint::default_for_user()),
+        Some(value) if value.trim().is_empty() => None,
+        Some(value) => Some(LocalEndpoint::new(value)),
+    };
+    DaemonStartup {
+        explicit,
+        endpoint,
+        credential: token.and_then(|value| CredentialRef::new(value).ok()),
+    }
+}
+
+fn refresh_configured_daemon(app: &mut LauncherApp, actions: &mut impl LauncherActions) {
+    // The existing refresh owns profile/session reconciliation and records the
+    // error status. Only a successful refresh sets daemon_connected.
+    let _ = app.apply_message_with_actions(LauncherMessage::RefreshFromDaemon, actions);
 }
 
 fn initial_window_appearance(
@@ -95,7 +146,11 @@ fn init_app_state(
 }
 
 fn main() {
-    let (endpoint, token, audit_mode) = match parse_cli_args(std::env::args().skip(1)) {
+    let (endpoint, token, audit_mode) = match parse_cli_args(
+        std::env::args_os()
+            .skip(1)
+            .map(|value| value.into_string().unwrap_or_default()),
+    ) {
         CliAction::Help => {
             println!(
                 "Numera Core Browser {CORE_VERSION}\n\n\
@@ -126,7 +181,14 @@ fn main() {
     let (initial_theme_str, initial_bg, initial_tauri_theme) =
         initial_window_appearance(app_state.palette().resolved_mode);
 
-    let actions = CoreClientActions::from_cli_or_env(endpoint.clone(), token.clone())
+    let startup = daemon_startup(
+        endpoint,
+        token,
+        std::env::var_os("NUMERA_CORE_ENDPOINT"),
+        std::env::var_os("NUMERA_CORE_AUTH_TOKEN"),
+    );
+    let external_daemon = startup.explicit;
+    let actions = CoreClientActions::new(startup.endpoint, startup.credential)
         .with_local_fallback(true);
     let shared = DesktopState {
         app: Mutex::new(app_state),
@@ -154,8 +216,25 @@ fn main() {
                 std::thread::sleep(Duration::from_millis(900));
                 reveal_main_window(&reveal_handle);
             });
-            // Boot managed daemon off the UI thread so startup stays instant.
-            if endpoint.is_none() && token.is_none() {
+            // A caller-provided daemon is never replaced with an owned managed
+            // process. Reuse the normal authenticated refresh on a worker; its
+            // app/actions locks can delay snapshot IPC until the requests finish.
+            if external_daemon {
+                let daemon_handle = handle.clone();
+                std::thread::spawn(move || {
+                    if let Some(state) = daemon_handle.try_state::<DesktopState>()
+                        && let Ok(mut app_guard) = state.app.lock()
+                        && let Ok(mut actions_guard) = state.actions.lock()
+                    {
+                        refresh_configured_daemon(&mut app_guard, &mut *actions_guard);
+                        let snap = snapshot_from(&app_guard);
+                        drop(actions_guard);
+                        drop(app_guard);
+                        let _ = daemon_handle.emit("numera-state", snap);
+                    }
+                });
+            } else {
+                // Keep the existing managed daemon startup and ownership path.
                 let daemon_handle = handle.clone();
                 std::thread::spawn(move || {
                     if let Some(daemon) = start_managed_daemon()
@@ -234,11 +313,155 @@ mod tests {
         assert_eq!(
             empty,
             CliAction::Run {
-                endpoint: None,
+                endpoint: Some(" ".into()),
                 token: None,
                 audit_mode: false,
             }
         );
+    }
+
+    #[test]
+    fn explicit_daemon_settings_prevent_managed_fallback() {
+        let managed = daemon_startup(None, None, None, None);
+        assert!(!managed.explicit);
+        let env_pair = daemon_startup(
+            None,
+            None,
+            Some(OsString::from("configured-endpoint")),
+            Some(OsString::from("configured-token")),
+        );
+        assert!(env_pair.explicit);
+        assert_eq!(
+            env_pair.endpoint.as_ref().map(LocalEndpoint::as_str),
+            Some("configured-endpoint")
+        );
+        assert!(env_pair.credential.is_some());
+        let mixed = daemon_startup(
+            Some("cli-endpoint".into()),
+            None,
+            Some(OsString::from("env-endpoint")),
+            Some(OsString::from("env-token")),
+        );
+        assert!(mixed.explicit);
+        assert_eq!(
+            mixed.endpoint.as_ref().map(LocalEndpoint::as_str),
+            Some("cli-endpoint")
+        );
+        assert!(mixed.credential.is_some());
+        let token_only = daemon_startup(None, Some("token".into()), None, None);
+        assert!(token_only.explicit);
+        assert_eq!(token_only.endpoint, Some(LocalEndpoint::default_for_user()));
+        assert!(token_only.credential.is_some());
+        for startup in [
+            daemon_startup(Some("endpoint".into()), None, None, None),
+            daemon_startup(None, None, Some(OsString::from("endpoint")), None),
+            daemon_startup(
+                None,
+                Some(" ".into()),
+                None,
+                Some(OsString::from("env-token")),
+            ),
+            daemon_startup(None, None, None, Some(OsString::from(""))),
+        ] {
+            assert!(startup.explicit);
+            assert!(startup.credential.is_none());
+        }
+        let blank_endpoint = daemon_startup(
+            Some(String::new()),
+            Some("token".into()),
+            Some(OsString::from("environment-endpoint")),
+            None,
+        );
+        assert!(blank_endpoint.explicit);
+        assert!(blank_endpoint.endpoint.is_none());
+        let blank_env = daemon_startup(
+            None,
+            Some("token".into()),
+            Some(OsString::from("")),
+            None,
+        );
+        assert!(blank_env.explicit);
+        assert!(blank_env.endpoint.is_none());
+        assert_eq!(
+            parse_cli_args(["--endpoint".into(), "--token=".into()]),
+            CliAction::Run {
+                endpoint: Some(String::new()),
+                token: Some(String::new()),
+                audit_mode: false,
+            }
+        );
+    }
+
+    #[test]
+    fn configured_startup_records_refresh_result_without_managed_process() -> TestResult {
+        use core_contracts::{CacheInspectionReport, CachePurgeReport, CachePurgeRequest, CoreError};
+        use core_domain::{EngineFamily, ProfileId, WebsiteAppearance};
+        use core_gui::ProfileRow;
+        use core_updater::UpdateComponent;
+        use std::path::{Path, PathBuf};
+
+        #[derive(Debug)]
+        struct MockRefresh {
+            row: ProfileRow,
+            calls: usize,
+        }
+        impl LauncherActions for MockRefresh {
+            fn refresh_profiles(&mut self) -> Result<Vec<ProfileRow>, CoreError> {
+                self.calls += 1;
+                Ok(vec![self.row.clone()])
+            }
+            fn launch_profile(&mut self, _: &ProfileId) -> Result<String, CoreError> {
+                Ok(String::new())
+            }
+            fn stop_profile(&mut self, _: &ProfileId) -> Result<String, CoreError> {
+                Ok(String::new())
+            }
+            fn check_updates(&mut self, _: UpdateComponent) -> Result<String, CoreError> {
+                Ok(String::new())
+            }
+            fn apply_update(&mut self, _: UpdateComponent) -> Result<String, CoreError> {
+                Ok(String::new())
+            }
+            fn set_auto_stable(&mut self, _: UpdateComponent, _: bool) -> Result<(), CoreError> {
+                Ok(())
+            }
+            fn export_diagnostics(&mut self, _: &Path) -> Result<PathBuf, CoreError> {
+                Ok(PathBuf::new())
+            }
+            fn inspect_cache(&mut self) -> Result<CacheInspectionReport, CoreError> {
+                CoreClientActions::new(None, None).inspect_cache()
+            }
+            fn purge_cache(&mut self, req: CachePurgeRequest) -> Result<CachePurgeReport, CoreError> {
+                CoreClientActions::new(None, None).purge_cache(req)
+            }
+        }
+        let mut good = init_app_state(false, None, false)?;
+        let row = ProfileRow {
+            profile_id: ProfileId::new_v4(),
+            display_name: "Synthetic profile".into(),
+            engine_family: EngineFamily::Firefox,
+            device_preset_id: "desktop-default".into(),
+            data_dir: PathBuf::new(),
+            website_appearance: WebsiteAppearance::FollowProfileDefault,
+            identity_seed_commitment: String::new(),
+            active_session: false,
+        };
+        let mut mock = MockRefresh { row: row.clone(), calls: 0 };
+        assert!(!good.daemon_connected());
+        assert!(good.profiles().is_empty());
+        refresh_configured_daemon(&mut good, &mut mock);
+        assert_eq!(mock.calls, 1);
+        assert!(good.daemon_connected());
+        assert_eq!(good.profiles(), &[row]);
+        assert_eq!(good.last_status(), "Synchronized with daemon.");
+
+        let mut bad = init_app_state(false, None, false)?;
+        let mut incomplete = CoreClientActions::new(None, None);
+        refresh_configured_daemon(&mut bad, &mut incomplete);
+        assert!(!bad.daemon_connected());
+        assert!(bad.profiles().is_empty());
+        assert!(bad.last_status().contains("endpoint and token"));
+        Ok(())
     }
 
     #[test]
