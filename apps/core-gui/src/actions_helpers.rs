@@ -49,6 +49,25 @@ pub(crate) fn apply_device_preset_args(
     let crlf = usize::from(device.os_family == crate::state::OsFamilyFilter::Windows);
     match engine {
         EngineFamily::Chromium => {
+            // Isolate quick-launch profile so Chromium never reads stale global User Data icons.
+            let safe_preset: String = id
+                .as_str()
+                .chars()
+                .filter(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == '-')
+                .collect();
+            if !safe_preset.is_empty() {
+                let quick_root = crate::prefs::app_data_dir().join("quick-profiles");
+                let dir_name = format!("chromium-{safe_preset}");
+                let dir = quick_root.join(&dir_name);
+                if !dir_name.contains("..")
+                    && !dir_name.contains('/')
+                    && !dir_name.contains('\\')
+                    && dir.parent() == Some(quick_root.as_path())
+                {
+                    let _ = std::fs::create_dir_all(&dir);
+                    cmd.arg(format!("--user-data-dir={}", dir.display()));
+                }
+            }
             // A3 / #27: Desktop profiles launch maximized; mobile presets keep real mobile viewport.
             if is_desktop {
                 cmd.arg("--start-maximized");
@@ -333,7 +352,6 @@ pub(crate) fn find_installed_engine_binary(engine: EngineFamily) -> Option<PathB
             return Some(canon);
         }
     }
-    let exe_dir = cached_exe_dir()?;
     let candidates: &[&str] = match (engine, cfg!(windows)) {
         (EngineFamily::Chromium, true) => &[
             "engines/chromium/chrome.exe",
@@ -358,9 +376,18 @@ pub(crate) fn find_installed_engine_binary(engine: EngineFamily) -> Option<PathB
             "engines/firefox/numera-firefox",
         ],
     };
+    if let Some(exe_dir) = cached_exe_dir()
+        && let Some(found) = candidates
+            .iter()
+            .map(|rel| exe_dir.join(rel))
+            .find(|path| path.is_file())
+    {
+        return Some(found);
+    }
+    let shared_dir = crate::prefs::app_data_dir();
     candidates
         .iter()
-        .map(|rel| exe_dir.join(rel))
+        .map(|rel| shared_dir.join(rel))
         .find(|path| path.is_file())
 }
 
@@ -512,6 +539,12 @@ mod tests {
             assert!(
                 cr_args.iter().any(|a| a == expected_flag),
                 "missing {expected_flag} in {cr_args:?}"
+            );
+            assert!(
+                cr_args
+                    .iter()
+                    .any(|a| a.starts_with("--user-data-dir=") && a.contains("quick-profiles")),
+                "missing isolated --user-data-dir in {cr_args:?}"
             );
             assert!(
                 cr_args

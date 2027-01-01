@@ -140,11 +140,46 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
 
     let cancelled = false;
+    let retryTimer: number | undefined;
+    let unlisten: (() => void) | undefined;
+
+    void import("@tauri-apps/api/event")
+      .then(({ listen }) =>
+        listen<AppSnapshot>("numera-state", (ev) => {
+          if (!cancelled) {
+            applySnapshot(ev.payload, false);
+          }
+        }),
+      )
+      .then((fn) => {
+        if (cancelled) {
+          fn();
+        } else {
+          unlisten = fn;
+        }
+      })
+      .catch(() => {});
+
     void (async () => {
       try {
         const snap = await desktopApi.getAppState();
         if (!cancelled) {
           applySnapshot(snap, false);
+          if (!snap.daemon_connected) {
+            retryTimer = window.setTimeout(() => {
+              if (cancelled) {
+                return;
+              }
+              void desktopApi
+                .getAppState()
+                .then((refreshed) => {
+                  if (!cancelled) {
+                    applySnapshot(refreshed, false);
+                  }
+                })
+                .catch(() => {});
+            }, 900);
+          }
         }
       } catch (error) {
         const msg = error instanceof Error ? error.message : String(error);
@@ -163,6 +198,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
     return () => {
       cancelled = true;
+      if (retryTimer !== undefined) {
+        window.clearTimeout(retryTimer);
+      }
+      if (unlisten) {
+        unlisten();
+      }
     };
   }, [applySnapshot, pushToast]);
 

@@ -13,9 +13,10 @@ use core_gui::{
     managed_daemon::start_managed_daemon,
     prefs::{detect_host_dark_mode, load_prefs_from, prefs_path},
     tauri_commands::{self, DesktopState, reveal_main_window},
+    tauri_dto::snapshot_from,
     theme::ResolvedChromeMode,
 };
-use tauri::Manager;
+use tauri::{Emitter, Manager};
 
 #[derive(Debug, PartialEq, Eq)]
 enum CliAction {
@@ -133,6 +134,7 @@ fn main() {
         prefs_file,
         audit_mode,
         revealed: Arc::new(AtomicBool::new(false)),
+        daemon: Mutex::new(None),
     };
 
     let init_script = format!("window.__NUMERA_INITIAL_THEME__ = '{initial_theme_str}';");
@@ -165,19 +167,38 @@ fn main() {
                                 daemon.token.clone(),
                             );
                         }
-                        if let Ok(mut app_guard) = state.app.lock() {
+                        let snap = if let Ok(mut app_guard) = state.app.lock() {
                             app_guard.set_daemon_connected(true);
+                            Some(snapshot_from(&app_guard))
+                        } else {
+                            None
+                        };
+                        if let Ok(mut slot) = state.daemon.lock() {
+                            *slot = Some(daemon);
                         }
-                        // Leak daemon handle until process exit so it stays owned for this session.
-                        std::mem::forget(daemon);
+                        if let Some(snap) = snap {
+                            let _ = daemon_handle.emit("numera-state", snap);
+                        }
                     }
                 });
             }
             Ok(())
         });
 
-    if let Err(err) = builder.run(tauri::generate_context!()) {
-        eprintln!("Tauri runtime error: {err}");
+    match builder.build(tauri::generate_context!()) {
+        Ok(app) => {
+            app.run(|app_handle, event| {
+                if let tauri::RunEvent::Exit = event
+                    && let Some(state) = app_handle.try_state::<DesktopState>()
+                    && let Ok(mut guard) = state.daemon.lock()
+                {
+                    *guard = None;
+                }
+            });
+        }
+        Err(err) => {
+            eprintln!("Tauri runtime error: {err}");
+        }
     }
 }
 

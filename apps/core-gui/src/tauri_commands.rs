@@ -19,6 +19,7 @@ pub struct DesktopState {
     pub prefs_file: Option<std::path::PathBuf>,
     pub audit_mode: bool,
     pub revealed: Arc<std::sync::atomic::AtomicBool>,
+    pub daemon: Mutex<Option<crate::managed_daemon::ManagedDaemon>>,
 }
 
 impl DesktopState {
@@ -486,6 +487,7 @@ mod tests {
             prefs_file,
             audit_mode: false,
             revealed: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            daemon: Mutex::new(None),
         })
     }
 

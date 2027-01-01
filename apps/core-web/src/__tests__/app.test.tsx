@@ -18,9 +18,14 @@ import { isTauriRuntime } from "@/lib/tauri";
 type InvokeArgs = Record<string, string | number | boolean | null | undefined>;
 
 const invokeMock = vi.fn();
+const listenMock = vi.fn().mockResolvedValue(() => {});
 
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: (...args: Array<unknown>) => invokeMock(...args),
+}));
+
+vi.mock("@tauri-apps/api/event", () => ({
+  listen: (...args: Array<unknown>) => listenMock(...args),
 }));
 
 function BadConsumer() {
@@ -30,7 +35,10 @@ function BadConsumer() {
 
 afterEach(() => {
   invokeMock.mockReset();
+  listenMock.mockReset();
+  listenMock.mockResolvedValue(() => {});
   delete (window as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__;
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
@@ -140,7 +148,7 @@ describe("Numera Core Browser shell & all 5 views", () => {
     );
     expect(screen.getByText("Launch Numera Chromium")).toBeInTheDocument();
     expect(screen.getByText("Launch Numera Firefox")).toBeInTheDocument();
-    expect(screen.getByText("v0.9.1")).toBeInTheDocument();
+    expect(screen.getByText("v0.9.2")).toBeInTheDocument();
     expect(screen.getByText("Website theme isolated")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Launch Numera Chromium" }));
@@ -438,5 +446,32 @@ describe("Numera Core Browser shell & all 5 views", () => {
     expect(closeBtn).toBeInTheDocument();
     fireEvent.click(closeBtn);
     expect(screen.queryByRole("dialog", { name: "Command palette" })).not.toBeInTheDocument();
+  });
+
+  it("refreshes daemon connection state via retry timer when initial snapshot is standalone", async () => {
+    vi.useFakeTimers();
+    (window as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__ = {};
+    let calls = 0;
+    listenMock.mockResolvedValue(() => {});
+    invokeMock.mockImplementation(async (cmd: string) => {
+      if (cmd === "get_app_state") {
+        calls += 1;
+        return buildRichSnapshot({ daemon_connected: calls >= 2 });
+      }
+      return undefined;
+    });
+
+    render(
+      <AppProvider>
+        <HomePage />
+      </AppProvider>,
+    );
+
+    await vi.runOnlyPendingTimersAsync();
+    expect(screen.getByText("Standalone")).toBeInTheDocument();
+
+    await vi.advanceTimersByTimeAsync(950);
+    expect(screen.getByText("Connected")).toBeInTheDocument();
+    expect(calls).toBe(2);
   });
 });

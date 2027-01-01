@@ -80,16 +80,20 @@ struct EngineStatus {
 impl EngineStatus {
     fn probe(
         exe_dir: Option<&Path>,
+        fallback_dir: Option<&Path>,
         override_path: Option<OsString>,
         entrypoints: &[&str],
     ) -> Self {
         let path = override_path.map(PathBuf::from).or_else(|| {
-            exe_dir.and_then(|dir| {
-                entrypoints
-                    .iter()
-                    .map(|entry| dir.join(format!("{entry}{}", env::consts::EXE_SUFFIX)))
-                    .find(|candidate| runtime_entrypoint_present(candidate))
-            })
+            [exe_dir, fallback_dir]
+                .into_iter()
+                .flatten()
+                .find_map(|dir| {
+                    entrypoints
+                        .iter()
+                        .map(|entry| dir.join(format!("{entry}{}", env::consts::EXE_SUFFIX)))
+                        .find(|candidate| runtime_entrypoint_present(candidate))
+                })
         });
         let status = if path.as_deref().is_some_and(runtime_entrypoint_present) {
             RuntimePresence::Present
@@ -100,6 +104,25 @@ impl EngineStatus {
     }
 }
 
+fn shared_app_data_dir() -> Option<PathBuf> {
+    fn absolute_env(name: &str) -> Option<PathBuf> {
+        env::var_os(name)
+            .map(PathBuf::from)
+            .filter(|path| path.is_absolute())
+    }
+    let dir = if cfg!(windows) {
+        absolute_env("LOCALAPPDATA").map(|path| path.join("NumeraCoreBrowser"))
+    } else {
+        absolute_env("XDG_DATA_HOME")
+            .or_else(|| absolute_env("HOME").map(|home| home.join(".local/share")))
+            .map(|path| path.join("numera-core-browser"))
+    }?;
+    (!dir
+        .components()
+        .any(|c| matches!(c, std::path::Component::ParentDir)))
+    .then_some(dir)
+}
+
 #[derive(Debug, Serialize)]
 struct Engines {
     chromium: EngineStatus,
@@ -107,15 +130,26 @@ struct Engines {
 }
 
 impl Engines {
+    #[cfg(test)]
     fn probe(exe_dir: Option<&Path>, lookup: impl Fn(&'static str) -> Option<OsString>) -> Self {
+        Self::probe_with_fallback(exe_dir, None, lookup)
+    }
+
+    fn probe_with_fallback(
+        exe_dir: Option<&Path>,
+        fallback_dir: Option<&Path>,
+        lookup: impl Fn(&'static str) -> Option<OsString>,
+    ) -> Self {
         Self {
             chromium: EngineStatus::probe(
                 exe_dir,
+                fallback_dir,
                 lookup("NUMERA_CORE_CHROMIUM_EXE"),
                 &["engines/chromium/runtime/chrome", "engines/chromium/chrome"],
             ),
             firefox: EngineStatus::probe(
                 exe_dir,
+                fallback_dir,
                 lookup("NUMERA_CORE_FIREFOX_EXE"),
                 &[
                     "engines/firefox/runtime/firefox",
@@ -228,7 +262,12 @@ impl DoctorReport {
 #[must_use]
 pub fn inspect(package_root: Option<&Path>) -> DoctorReport {
     let executable = env::current_exe().ok();
-    let engines = Engines::probe(executable.as_deref().and_then(Path::parent), env::var_os);
+    let shared_dir = shared_app_data_dir();
+    let engines = Engines::probe_with_fallback(
+        executable.as_deref().and_then(Path::parent),
+        shared_dir.as_deref(),
+        env::var_os,
+    );
     let (device_catalog_version, device_preset_count) = match core_identity::builtin_catalog() {
         Ok(catalog) => (Some(catalog.catalog_version), catalog.presets.len()),
         Err(_) => (None, 0),
@@ -443,6 +482,26 @@ mod tests {
         });
         assert_eq!(engines.chromium.status, RuntimePresence::NotInstalled);
         assert_eq!(engines.browser_readiness(), "not_ready");
+        Ok(())
+    }
+
+    #[test]
+    fn probe_falls_back_to_shared_app_data_dir() -> io::Result<()> {
+        let exe_root = tempfile::tempdir()?;
+        let shared_root = tempfile::tempdir()?;
+        runtime_fixture(&shared_root.path().join(format!(
+            "engines/chromium/runtime/chrome{}",
+            env::consts::EXE_SUFFIX
+        )))?;
+        runtime_fixture(&shared_root.path().join(format!(
+            "engines/firefox/firefox/firefox{}",
+            env::consts::EXE_SUFFIX
+        )))?;
+        let engines =
+            Engines::probe_with_fallback(Some(exe_root.path()), Some(shared_root.path()), |_| None);
+        assert_eq!(engines.chromium.status, RuntimePresence::Present);
+        assert_eq!(engines.firefox.status, RuntimePresence::Present);
+        assert_eq!(engines.browser_readiness(), "ready");
         Ok(())
     }
 }
