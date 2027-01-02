@@ -5,7 +5,7 @@ use core_contracts::{
     CachePurgeRequest, CoreError,
 };
 use core_domain::{
-    ChromeThemeMode, EngineFamily, ErrorCode, ProfileId, WebsiteAppearance, support_info,
+    ChromeThemeMode, EngineFamily, ErrorCode, ProfileId, RetryHint, WebsiteAppearance, support_info,
 };
 use core_gui::{
     CORE_VERSION, CoreClientActions, FocusTarget, InkVioletPalette, InstallComponent,
@@ -130,7 +130,7 @@ enum Call {
 }
 
 #[derive(Debug, Default)]
-struct RecordedActions(Vec<Call>);
+struct RecordedActions(Vec<Call>, Option<Result<CacheInspectionReport, CoreError>>);
 
 impl LauncherActions for RecordedActions {
     fn launch_profile(&mut self, id: &ProfileId) -> Result<String, CoreError> {
@@ -167,7 +167,7 @@ impl LauncherActions for RecordedActions {
     }
     fn inspect_cache(&mut self) -> Result<CacheInspectionReport, CoreError> {
         self.0.push(Call::InspectCache);
-        Ok(fixture_cache_report())
+        self.1.take().unwrap_or_else(|| Ok(fixture_cache_report()))
     }
     fn purge_cache(&mut self, req: CachePurgeRequest) -> Result<CachePurgeReport, CoreError> {
         self.0.push(Call::PurgeCache(req.dry_run));
@@ -489,5 +489,73 @@ fn modular_setup_donate_and_state_helpers_work() -> TestResult {
     app.apply_message_with_actions(LauncherMessage::ToggleDonate, &mut actions)?;
     assert!(!app.show_donate());
     assert_eq!(app.active_view(), UiView::Runtime);
+    Ok(())
+}
+
+#[test]
+fn cache_inspection_evidence_survives_only_verified_reports() -> TestResult {
+    use core_gui::tauri_dto::snapshot_from;
+    let mut app = LauncherApp::new(Vec::new(), true)?;
+    let mut actions = RecordedActions::default();
+    assert!(!snapshot_from(&app).cache.inspected);
+
+    app.apply_message_with_actions(LauncherMessage::InspectCache, &mut actions)?;
+    let known = snapshot_from(&app).cache;
+    assert!(known.inspected);
+    assert_eq!(known.total_bytes, fixture_cache_report().total_bytes);
+
+    app.apply_message_with_actions(
+        LauncherMessage::PurgeCache {
+            categories: None,
+            dry_run: true,
+        },
+        &mut actions,
+    )?;
+    assert!(snapshot_from(&app).cache.inspected);
+    assert!(app.cache_panel().last_purge.as_ref().unwrap().dry_run);
+
+    actions.1 = Some(Err(CoreError {
+        code: ErrorCode::UnsupportedCapability,
+        message: "Fixture inspection unavailable".into(),
+        retry_hint: RetryHint::Never,
+        operation_id: None,
+        safe_details: Default::default(),
+    }));
+    app.apply_message_with_actions(
+        LauncherMessage::PurgeCache {
+            categories: None,
+            dry_run: false,
+        },
+        &mut actions,
+    )?;
+    let after = snapshot_from(&app);
+    assert!(!after.cache.inspected);
+    assert!(after.status_message.starts_with("Removed "));
+    assert!(after.status_message.contains("Remaining cache could not be inspected"));
+    assert_eq!(
+        app.cache_panel().last_purge.as_ref().unwrap().reclaimed_bytes,
+        5 * 1024 * 1024
+    );
+    assert_eq!(
+        actions.0,
+        vec![
+            Call::InspectCache,
+            Call::PurgeCache(true),
+            Call::PurgeCache(false),
+            Call::InspectCache,
+        ]
+    );
+
+    actions.1 = Some(Ok(CacheInspectionReport {
+        total_bytes: 0,
+        file_count: 0,
+        skipped_locked_count: 0,
+        categories: Vec::new(),
+    }));
+    app.apply_message_with_actions(LauncherMessage::InspectCache, &mut actions)?;
+    let empty = snapshot_from(&app).cache;
+    assert!(empty.inspected);
+    assert_eq!(empty.total_bytes, 0);
+    assert!(empty.categories.is_empty());
     Ok(())
 }

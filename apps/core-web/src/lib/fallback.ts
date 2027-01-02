@@ -161,7 +161,13 @@ export const FALLBACK_SNAPSHOT: AppSnapshot = {
     },
   ],
   profiles: [],
-  cache: { total_bytes: 0, file_count: 0, skipped_locked_count: 0, categories: [] },
+  cache: {
+    inspected: false,
+    total_bytes: 0,
+    file_count: 0,
+    skipped_locked_count: 0,
+    categories: [],
+  },
   updates: [],
   tuf_spec_version: "v1.0.37",
   diagnostics: {

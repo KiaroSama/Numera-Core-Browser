@@ -68,6 +68,7 @@ function buildRichSnapshot(overrides?: Partial<AppSnapshot>): AppSnapshot {
       },
     ],
     cache: {
+      inspected: true,
       total_bytes: 5_242_880,
       file_count: 14,
       skipped_locked_count: 2,
@@ -277,6 +278,74 @@ describe("Numera Core Browser shell & all 5 views", () => {
     fireEvent.keyDown(window, { key: "=", ctrlKey: true });
     fireEvent.keyDown(window, { key: "0", ctrlKey: true });
     expect(screen.getByRole("button", { name: "Reset text size" })).toHaveTextContent("100%");
+  });
+
+  it("reports unknown cache amounts before inspection rather than claiming an empty cache", async () => {
+    render(
+      <AppProvider>
+        <HomePage />
+      </AppProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Storage & Cache" }));
+    expect(
+      await screen.findByText("Cache contents are not currently verified. Refresh to inspect."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("No cached scratch files found.")).not.toBeInTheDocument();
+    expect(screen.getByText(/^Total reclaimable:/)).toHaveTextContent("Unknown");
+    fireEvent.click(screen.getByRole("button", { name: "Clean cache" }));
+    const dialog = screen.getByRole("alertdialog");
+    expect(dialog).toHaveTextContent("The reclaimable amount is unknown.");
+    expect(dialog).not.toHaveTextContent("0 B");
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  });
+
+  it("keeps accepted cleanup visible but marks a failed follow-up scan unknown until refreshed", async () => {
+    (window as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__ = {};
+    const known = buildRichSnapshot({ view: "cache", daemon_connected: true });
+    const empty = {
+      inspected: true,
+      total_bytes: 0,
+      file_count: 0,
+      skipped_locked_count: 0,
+      categories: [],
+    };
+    const status =
+      "Removed 5.0 MiB of cached files. Remaining cache could not be inspected; refresh to verify.";
+    invokeMock.mockImplementation(async (cmd: string) => {
+      if (cmd === "reveal_window") {
+        return undefined;
+      }
+      if (cmd === "purge_cache") {
+        return { ...known, cache: { ...empty, inspected: false }, status_message: status };
+      }
+      if (cmd === "inspect_cache") {
+        return { ...known, cache: empty };
+      }
+      return known;
+    });
+    render(
+      <AppProvider>
+        <HomePage />
+      </AppProvider>,
+    );
+    expect(await screen.findByText(/2 active files protected/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Clean cache" }));
+    expect(screen.getByRole("alertdialog")).toHaveTextContent("Removes 5.0 MB");
+    fireEvent.click(screen.getByRole("button", { name: "Delete cached files" }));
+    expect(await screen.findByText(status)).toBeInTheDocument();
+    expect(
+      screen.getByText("Cache contents are not currently verified. Refresh to inspect."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("No cached scratch files found.")).not.toBeInTheDocument();
+    expect(invokeMock.mock.calls.filter(([cmd]) => cmd === "purge_cache")).toEqual([
+      ["purge_cache", { dryRun: false }],
+    ]);
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    expect(await screen.findByText("No cached scratch files found.")).toBeInTheDocument();
+    expect(screen.getByText(/^Total reclaimable:/)).toHaveTextContent("0 B");
+    fireEvent.click(screen.getByRole("button", { name: "Clean cache" }));
+    expect(screen.getByRole("alertdialog")).toHaveTextContent("Removes 0 B");
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
   });
 
   it("drives Tauri IPC across profiles, cache, updates, diagnostics, and donate", async () => {

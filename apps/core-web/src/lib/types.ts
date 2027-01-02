@@ -79,6 +79,7 @@ export interface CacheCategoryInfo {
 }
 
 export interface CacheReport {
+  inspected: boolean;
   total_bytes: number;
   file_count: number;
   skipped_locked_count: number;
