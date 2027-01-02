@@ -439,8 +439,8 @@ pub fn window_toggle_maximize(window: WebviewWindow) -> bool {
 }
 
 #[tauri::command]
-pub fn window_close(window: WebviewWindow) {
-    let _ = window.close();
+pub fn window_close(window: WebviewWindow) -> Result<(), String> {
+    window.close().map_err(|_| "Window could not be closed.".to_owned())
 }
 
 /// Build the Tauri IPC handler inside this module so `__cmd__*` macros resolve locally.
