@@ -12,27 +12,6 @@ use crate::{
 };
 
 impl LauncherApp {
-    pub(crate) fn check_all_updates(
-        &mut self,
-        actions: &mut dyn LauncherActions,
-    ) -> Result<(), String> {
-        let mut failed = Vec::new();
-        for component in core_updater::UpdateComponent::ALL {
-            if self
-                .apply_message_with_actions(LauncherMessage::CheckComponentUpdate(component), actions)
-                .is_err()
-            {
-                failed.push(component.as_str());
-            }
-        }
-        if failed.is_empty() {
-            return Ok(());
-        }
-        let message = format!("Update check failed for: {}.", failed.join(", "));
-        self.last_status = message.clone();
-        Err(message)
-    }
-
     pub fn apply_message_with_actions(
         &mut self,
         msg: LauncherMessage,
@@ -312,6 +291,27 @@ impl LauncherApp {
             }
         }
         Ok(())
+    }
+
+    pub(crate) fn check_all_updates(
+        &mut self,
+        actions: &mut dyn LauncherActions,
+    ) -> Result<(), String> {
+        let mut failed = Vec::new();
+        for component in core_updater::UpdateComponent::ALL {
+            if self
+                .apply_message_with_actions(LauncherMessage::CheckComponentUpdate(component), actions)
+                .is_err()
+            {
+                failed.push(component.as_str());
+            }
+        }
+        if failed.is_empty() {
+            return Ok(());
+        }
+        let message = format!("Update check failed for: {}.", failed.join(", "));
+        self.last_status = message.clone();
+        Err(message)
     }
 }
 
