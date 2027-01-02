@@ -228,7 +228,8 @@ impl DesktopState {
     pub fn refresh_diagnostics_cmd(&self) -> Result<AppSnapshotDto, String> {
         let mut app = self.app.lock().map_err(|_| "UI state lock poisoned.")?;
         let mut actions = self.actions.lock().map_err(|_| "Actions lock poisoned.")?;
-        let _ = app.apply_message_with_actions(LauncherMessage::RefreshFromDaemon, &mut *actions);
+        app.apply_message_with_actions(LauncherMessage::RefreshFromDaemon, &mut *actions)
+            .map_err(|e| e.message)?;
         Ok(snapshot_from(&app))
     }
 
@@ -577,7 +578,17 @@ mod tests {
         let state = test_state(None)?;
         assert!(state.inspect_cache_cmd().is_ok());
         assert!(state.purge_cache_cmd(true).is_ok());
-        assert!(state.refresh_diagnostics_cmd().is_ok());
+        let before = state.create_profile_cmd("Offline fixture", "chromium")?;
+        let expected = "Connect Numera Browser daemon (set endpoint and token) first.";
+        assert_eq!(
+            state.refresh_diagnostics_cmd().err().as_deref(),
+            Some(expected)
+        );
+        let after = state.snapshot()?;
+        assert_eq!(after.status_message, expected);
+        assert_eq!(after.daemon_connected, before.daemon_connected);
+        assert_eq!(after.profiles.len(), before.profiles.len());
+        assert_eq!(after.profiles[0].profile_id, before.profiles[0].profile_id);
         assert!(state.check_updates_cmd().is_ok());
         assert!(open_external_url("https://evil.example/phish".into()).is_err());
         let _ = build_invoke_handler();
