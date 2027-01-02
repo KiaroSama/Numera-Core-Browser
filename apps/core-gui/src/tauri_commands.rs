@@ -3,7 +3,7 @@
 use std::sync::{Arc, Mutex};
 
 use core_domain::{ChromeThemeMode, EngineFamily, ProfileId, WebsiteAppearance};
-use tauri::{AppHandle, Manager, State, WebviewWindow};
+use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
 
 use crate::{
     CoreClientActions, LauncherApp, LauncherMessage, ProfileRow,
@@ -235,16 +235,7 @@ impl DesktopState {
     pub fn check_updates_cmd(&self) -> Result<AppSnapshotDto, String> {
         let mut app = self.app.lock().map_err(|_| "UI state lock poisoned.")?;
         let mut actions = self.actions.lock().map_err(|_| "Actions lock poisoned.")?;
-        for component in [
-            core_updater::UpdateComponent::Core,
-            core_updater::UpdateComponent::Chromium,
-            core_updater::UpdateComponent::Firefox,
-        ] {
-            let _ = app.apply_message_with_actions(
-                LauncherMessage::CheckComponentUpdate(component),
-                &mut *actions,
-            );
-        }
+        app.check_all_updates(&mut *actions)?;
         Ok(snapshot_from(&app))
     }
 }
@@ -387,8 +378,19 @@ pub fn refresh_diagnostics(state: State<'_, DesktopState>) -> Result<AppSnapshot
 }
 
 #[tauri::command]
-pub fn check_updates(state: State<'_, DesktopState>) -> Result<AppSnapshotDto, String> {
-    state.check_updates_cmd()
+pub fn check_updates(
+    app: AppHandle,
+    state: State<'_, DesktopState>,
+) -> Result<AppSnapshotDto, String> {
+    let result = state.check_updates_cmd();
+    if result.is_err()
+        && let Ok(snapshot) = state.snapshot()
+    {
+        // Keep the successful and failed rows visible while the rejected command
+        // drives the existing error toast instead of announcing false success.
+        let _ = app.emit("numera-state", snapshot);
+    }
+    result
 }
 
 #[tauri::command]

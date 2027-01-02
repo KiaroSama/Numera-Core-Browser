@@ -155,6 +155,8 @@ impl LauncherApp {
                 let status = match actions.check_updates(component) {
                     Ok(s) => s,
                     Err(err) => {
+                        self.update_panel
+                            .set_status(component, "Update check failed.");
                         self.last_status = err.message.clone();
                         return Err(err);
                     }
@@ -290,6 +292,27 @@ impl LauncherApp {
         }
         Ok(())
     }
+
+    pub(crate) fn check_all_updates(
+        &mut self,
+        actions: &mut dyn LauncherActions,
+    ) -> Result<(), String> {
+        let mut failed = Vec::new();
+        for component in core_updater::UpdateComponent::ALL {
+            if self
+                .apply_message_with_actions(LauncherMessage::CheckComponentUpdate(component), actions)
+                .is_err()
+            {
+                failed.push(component.as_str());
+            }
+        }
+        if failed.is_empty() {
+            return Ok(());
+        }
+        let message = format!("Update check failed for: {}.", failed.join(", "));
+        self.last_status = message.clone();
+        Err(message)
+    }
 }
 
 #[cfg(test)]
@@ -350,6 +373,92 @@ mod tests {
             )
             .is_err()
         );
+        Ok(())
+    }
+
+    #[test]
+    fn batch_update_checks_keep_failures_and_attempt_every_component() -> Result<(), CoreError> {
+        use core_contracts::{CacheInspectionReport, CachePurgeReport};
+        use std::path::{Path, PathBuf};
+
+        #[derive(Debug)]
+        struct Checks {
+            fail: Vec<UpdateComponent>,
+            attempted: Vec<UpdateComponent>,
+        }
+
+        impl LauncherActions for Checks {
+            fn launch_profile(&mut self, _: &ProfileId) -> Result<String, CoreError> {
+                Err(error(ErrorCode::UnsupportedCapability, "Not used."))
+            }
+            fn stop_profile(&mut self, _: &ProfileId) -> Result<String, CoreError> {
+                Err(error(ErrorCode::UnsupportedCapability, "Not used."))
+            }
+            fn check_updates(&mut self, component: UpdateComponent) -> Result<String, CoreError> {
+                self.attempted.push(component);
+                if self.fail.contains(&component) {
+                    Err(error(ErrorCode::UpdateBlocked, "Synthetic failure."))
+                } else {
+                    Ok(format!("{component} checked"))
+                }
+            }
+            fn apply_update(&mut self, _: UpdateComponent) -> Result<String, CoreError> {
+                Err(error(ErrorCode::UnsupportedCapability, "Not used."))
+            }
+            fn set_auto_stable(&mut self, _: UpdateComponent, _: bool) -> Result<(), CoreError> {
+                Err(error(ErrorCode::UnsupportedCapability, "Not used."))
+            }
+            fn export_diagnostics(&mut self, _: &Path) -> Result<PathBuf, CoreError> {
+                Err(error(ErrorCode::UnsupportedCapability, "Not used."))
+            }
+            fn inspect_cache(&mut self) -> Result<CacheInspectionReport, CoreError> {
+                Err(error(ErrorCode::UnsupportedCapability, "Not used."))
+            }
+            fn purge_cache(&mut self, _: CachePurgeRequest) -> Result<CachePurgeReport, CoreError> {
+                Err(error(ErrorCode::UnsupportedCapability, "Not used."))
+            }
+        }
+
+        for fail in [
+            vec![],
+            vec![UpdateComponent::Core],
+            vec![UpdateComponent::Chromium],
+            vec![UpdateComponent::Firefox],
+            UpdateComponent::ALL.to_vec(),
+        ] {
+            let mut app = LauncherApp::new(Vec::new(), true)?;
+            let mut actions = Checks {
+                fail,
+                attempted: Vec::new(),
+            };
+            for component in UpdateComponent::ALL {
+                app.update_panel.set_status(component, "stale");
+            }
+            let result = app.check_all_updates(&mut actions);
+            assert_eq!(actions.attempted, UpdateComponent::ALL);
+            if actions.fail.is_empty() {
+                assert!(result.is_ok());
+            } else {
+                let expected = format!(
+                    "Update check failed for: {}.",
+                    actions
+                        .fail
+                        .iter()
+                        .map(|c| c.as_str())
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                );
+                assert_eq!(result, Err(expected.clone()));
+                assert_eq!(app.last_status(), expected);
+            }
+            for row in &app.update_panel().components {
+                if actions.fail.contains(&row.component) {
+                    assert_eq!(row.status_message, "Update check failed.");
+                } else {
+                    assert_eq!(row.status_message, format!("{} checked", row.component));
+                }
+            }
+        }
         Ok(())
     }
 
