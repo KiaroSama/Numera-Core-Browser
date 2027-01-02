@@ -232,7 +232,15 @@ impl LauncherApp {
                 };
                 self.cache_panel.last_purge = Some(report);
                 if !dry_run {
-                    self.cache_panel.report = actions.inspect_cache().ok();
+                    match actions.inspect_cache() {
+                        Ok(report) => self.cache_panel.report = Some(report),
+                        Err(_) => {
+                            self.cache_panel.report = None;
+                            self.last_status.push_str(
+                                " Remaining cache could not be inspected; refresh to verify.",
+                            );
+                        }
+                    }
                 }
             }
             RefreshFromDaemon => {

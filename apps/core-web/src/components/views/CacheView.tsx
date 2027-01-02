@@ -46,10 +46,12 @@ export function CacheView() {
       </div>
 
       <section className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        {state.cache.categories.length === 0 ? (
+        {!state.cache.inspected || state.cache.categories.length === 0 ? (
           <div className="col-span-full rounded-xl border border-line bg-panel p-6 text-center text-xs text-ink-muted">
             <HardDrive className="mx-auto mb-2 h-5 w-5 text-ink-muted" />
-            No cached scratch files found.
+            {state.cache.inspected
+              ? "No cached scratch files found."
+              : "Cache contents are not currently verified. Refresh to inspect."}
           </div>
         ) : (
           state.cache.categories.map((cat) => (
@@ -70,10 +72,12 @@ export function CacheView() {
       <footer className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line-subtle bg-elev px-4 py-3 text-xs text-ink-secondary">
         <span>
           Total reclaimable:{" "}
-          <strong className="tabular-nums text-ink">{formatBytes(state.cache.total_bytes)}</strong>{" "}
-          ({state.cache.file_count} files)
+          <strong className="tabular-nums text-ink">
+            {state.cache.inspected ? formatBytes(state.cache.total_bytes) : "Unknown"}
+          </strong>
+          {state.cache.inspected && ` (${state.cache.file_count} files)`}
         </span>
-        {state.cache.skipped_locked_count > 0 && (
+        {state.cache.inspected && state.cache.skipped_locked_count > 0 && (
           <span className="tabular-nums text-ink-muted">
             {state.cache.skipped_locked_count} active files protected
           </span>
@@ -90,8 +94,10 @@ export function CacheView() {
           <div className="w-full max-w-sm rounded-xl border border-line bg-panel p-5 shadow-[var(--menu-shadow)]">
             <h3 className="text-sm font-semibold text-ink">Delete cached files?</h3>
             <p className="mt-1.5 text-xs text-ink-secondary">
-              Removes {formatBytes(state.cache.total_bytes)} of temporary and stale files. Active
-              profiles and installed engines stay untouched.
+              {state.cache.inspected
+                ? `Removes ${formatBytes(state.cache.total_bytes)} of temporary and stale files.`
+                : "The reclaimable amount is unknown. Cleanup removes eligible temporary and stale files."}{" "}
+              Active profiles and installed engines stay untouched.
             </p>
             <div className="mt-4 flex justify-end gap-2">
               <button

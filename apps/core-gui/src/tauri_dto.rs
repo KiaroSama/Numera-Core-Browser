@@ -91,6 +91,7 @@ pub struct CacheCategoryDto {
 
 #[derive(Debug, Clone, Serialize)]
 pub struct CacheReportDto {
+    pub inspected: bool,
     pub total_bytes: u64,
     pub file_count: u64,
     pub skipped_locked_count: u64,
@@ -342,6 +343,7 @@ pub fn snapshot_from(app: &LauncherApp) -> AppSnapshotDto {
         .report
         .as_ref()
         .map(|r| CacheReportDto {
+            inspected: true,
             total_bytes: r.total_bytes,
             file_count: r.file_count,
             skipped_locked_count: r.skipped_locked_count,
@@ -358,6 +360,7 @@ pub fn snapshot_from(app: &LauncherApp) -> AppSnapshotDto {
                 .collect(),
         })
         .unwrap_or(CacheReportDto {
+            inspected: false,
             total_bytes: 0,
             file_count: 0,
             skipped_locked_count: 0,
