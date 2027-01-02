@@ -426,16 +426,32 @@ pub fn window_minimize(window: WebviewWindow) {
     let _ = window.minimize();
 }
 
+fn toggle_maximized(
+    read: impl FnOnce() -> Result<bool, String>,
+    set: impl FnOnce(bool) -> Result<(), String>,
+) -> Result<bool, String> {
+    let desired = !read()?;
+    set(desired)?;
+    Ok(desired)
+}
+
 #[tauri::command]
-pub fn window_toggle_maximize(window: WebviewWindow) -> bool {
-    let max = window.is_maximized().unwrap_or(false);
-    if max {
-        let _ = window.unmaximize();
-        false
-    } else {
-        let _ = window.maximize();
-        true
-    }
+pub fn window_toggle_maximize(window: WebviewWindow) -> Result<bool, String> {
+    toggle_maximized(
+        || {
+            window
+                .is_maximized()
+                .map_err(|_| "Window state could not be read.".to_owned())
+        },
+        |desired| {
+            let result = if desired {
+                window.maximize()
+            } else {
+                window.unmaximize()
+            };
+            result.map_err(|_| "Window could not be maximized or restored.".to_owned())
+        },
+    )
 }
 
 #[tauri::command]
@@ -489,6 +505,50 @@ mod tests {
             revealed: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             daemon: Mutex::new(None),
         })
+    }
+
+    #[test]
+    fn maximize_toggle_propagates_query_and_action_failures() {
+        use std::cell::Cell;
+
+        let requested = Cell::new(None);
+        for maximized in [false, true] {
+            requested.set(None);
+            let result = toggle_maximized(
+                || Ok(maximized),
+                |desired| {
+                    requested.set(Some(desired));
+                    Ok(())
+                },
+            );
+            assert_eq!(result, Ok(!maximized));
+            assert_eq!(requested.get(), Some(!maximized));
+
+            requested.set(None);
+            let result = toggle_maximized(
+                || Ok(maximized),
+                |desired| {
+                    requested.set(Some(desired));
+                    Err("Window could not be maximized or restored.".into())
+                },
+            );
+            assert_eq!(
+                result,
+                Err("Window could not be maximized or restored.".into())
+            );
+            assert_eq!(requested.get(), Some(!maximized));
+        }
+
+        requested.set(None);
+        let result = toggle_maximized(
+            || Err("Window state could not be read.".into()),
+            |desired| {
+                requested.set(Some(desired));
+                Ok(())
+            },
+        );
+        assert_eq!(result, Err("Window state could not be read.".into()));
+        assert_eq!(requested.get(), None);
     }
 
     #[test]

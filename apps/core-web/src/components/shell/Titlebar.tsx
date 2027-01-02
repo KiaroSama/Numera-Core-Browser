@@ -108,20 +108,7 @@ export function Titlebar() {
               <Minus className="h-3.5 w-3.5" strokeWidth={1.7} />
             </button>
           </Hint>
-          <Hint label="Maximize or restore">
-            <button
-              type="button"
-              aria-label="Maximize or restore window"
-              onClick={() => {
-                if (isTauriRuntime()) {
-                  void desktopApi.windowToggleMaximize();
-                }
-              }}
-              className="inline-flex h-full w-11 cursor-pointer items-center justify-center text-ink-secondary transition-colors hover:bg-hover hover:text-ink"
-            >
-              <Square className="h-3 w-3" strokeWidth={1.7} />
-            </button>
-          </Hint>
+          <MaximizeRestoreButton />
           <Hint label="Close">
             <button
               type="button"
@@ -135,5 +122,28 @@ export function Titlebar() {
         </div>
       </div>
     </header>
+  );
+}
+
+function MaximizeRestoreButton() {
+  const { pushToast } = useApp();
+
+  return (
+    <Hint label="Maximize or restore">
+      <button
+        type="button"
+        aria-label="Maximize or restore window"
+        onClick={() => {
+          if (isTauriRuntime()) {
+            void desktopApi.windowToggleMaximize().catch(() => {
+              pushToast("Window could not be maximized or restored.", "error");
+            });
+          }
+        }}
+        className="inline-flex h-full w-11 cursor-pointer items-center justify-center text-ink-secondary transition-colors hover:bg-hover hover:text-ink"
+      >
+        <Square className="h-3 w-3" strokeWidth={1.7} />
+      </button>
+    </Hint>
   );
 }
