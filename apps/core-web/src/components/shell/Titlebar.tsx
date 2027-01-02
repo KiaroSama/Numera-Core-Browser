@@ -1,5 +1,6 @@
 "use client";
 
+import { useRef } from "react";
 import { ChevronRight, Minus, Moon, PanelLeft, Search, Square, Sun, X } from "lucide-react";
 import { desktopApi, isTauriRuntime } from "@/lib/tauri";
 import { useApp } from "@/lib/store";
@@ -14,20 +15,41 @@ const VIEW_LABELS: Record<UiView, string> = {
   donate: "Support & Donate",
 };
 
-function handleSmoothClose(): void {
-  if (!isTauriRuntime()) {
+function handleSmoothClose(pending: { current: boolean }, onError: () => void): void {
+  if (!isTauriRuntime() || pending.current) {
     return;
   }
-  document.body.style.transition = "opacity 180ms cubic-bezier(0.4, 0, 1, 1)";
-  document.body.style.opacity = "0";
-  window.setTimeout(() => {
-    void desktopApi.windowClose();
+  pending.current = true;
+  const style = document.body.style;
+  const opacity = style.getPropertyValue("opacity");
+  const opacityPriority = style.getPropertyPriority("opacity");
+  const transition = style.getPropertyValue("transition");
+  const transitionPriority = style.getPropertyPriority("transition");
+  style.transition = "opacity 180ms cubic-bezier(0.4, 0, 1, 1)";
+  style.opacity = "0";
+  window.setTimeout(async () => {
+    try {
+      await desktopApi.windowClose();
+    } catch {
+      style.setProperty("transition", transition, transitionPriority);
+      style.setProperty("opacity", opacity, opacityPriority);
+      pending.current = false;
+      onError();
+    }
   }, 180);
 }
 
 export function Titlebar() {
-  const { state, resolvedTheme, toggleTheme, toggleSidebar, setCommandOpen, setFontScale } =
-    useApp();
+  const {
+    state,
+    resolvedTheme,
+    toggleTheme,
+    toggleSidebar,
+    setCommandOpen,
+    setFontScale,
+    pushToast,
+  } = useApp();
+  const closePending = useRef(false);
 
   return (
     <header
@@ -126,7 +148,11 @@ export function Titlebar() {
             <button
               type="button"
               aria-label="Close window"
-              onClick={handleSmoothClose}
+              onClick={() =>
+                handleSmoothClose(closePending, () =>
+                  pushToast("Window could not be closed.", "error"),
+                )
+              }
               className="inline-flex h-full w-11 cursor-pointer items-center justify-center text-ink-secondary transition-colors hover:bg-[#c42b1c] hover:text-white"
             >
               <X className="h-3.5 w-3.5" strokeWidth={1.8} />
