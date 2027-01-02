@@ -395,6 +395,9 @@ describe("Numera Core Browser shell & all 5 views", () => {
       if (cmd === "launch_engine" || cmd === "open_external_url") {
         throw new Error("daemon offline");
       }
+      if (cmd === "refresh_diagnostics") {
+        throw new Error("Diagnostics refresh failed: daemon offline");
+      }
       return snap;
     });
 
@@ -406,6 +409,12 @@ describe("Numera Core Browser shell & all 5 views", () => {
     await screen.findByText("Alpha Profile");
     fireEvent.click(screen.getByRole("button", { name: "Launch Numera Chromium" }));
     expect(await screen.findByText("daemon offline")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Diagnostics" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Refresh" }));
+    expect(
+      await screen.findByText("Diagnostics refresh failed: daemon offline"),
+    ).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Support & Donate" }));
     fireEvent.click(await screen.findByRole("button", { name: "Repository" }));
